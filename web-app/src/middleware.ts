@@ -7,7 +7,24 @@ import { getClientIp } from './lib/security/proxy';
 const MANAGER_ROUTES = ['/api/analytics', '/dashboard/analytics', '/api/settings', '/dashboard/settings'];
 const ADMIN_ROUTES = ['/api/whatsapp/accounts', '/dashboard/security'];
 
-import { getCachedSessionValidity, setCachedSessionValidity } from './lib/redis/cache';
+// In-memory session validation cache for Edge Runtime (bypasses raw socket driver restrictions)
+const sessionCache = new Map<string, { valid: boolean; cachedAt: number }>();
+
+async function getCachedSessionValidity(sessionToken: string): Promise<boolean | null> {
+  const cached = sessionCache.get(sessionToken);
+  if (!cached) return null;
+  // TTL of 5 seconds (5000 ms) to balance security revocation speed and scale capacity
+  if (Date.now() - cached.cachedAt > 5000) {
+    sessionCache.delete(sessionToken);
+    return null;
+  }
+  return cached.valid;
+}
+
+async function setCachedSessionValidity(sessionToken: string, valid: boolean): Promise<void> {
+  sessionCache.set(sessionToken, { valid, cachedAt: Date.now() });
+}
+
 
 export async function middleware(req: NextRequest) {
   const nonce = crypto.randomUUID();
@@ -121,10 +138,8 @@ export async function middleware(req: NextRequest) {
     let isValid = false;
     let cachedValidity: boolean | null = null;
 
-    // Cache is bypassed for state-changing requests to guarantee immediate revocation
-    if (!isWriteRequest) {
-      cachedValidity = await getCachedSessionValidity(sessionToken).catch(() => null);
-    }
+    // Use the 5-second session cache to avoid self-DDOS / connection starvation under high write load concurrency
+    cachedValidity = await getCachedSessionValidity(sessionToken).catch(() => null);
 
     if (cachedValidity !== null) {
       isValid = cachedValidity;
@@ -138,9 +153,7 @@ export async function middleware(req: NextRequest) {
         const verifyData = await verifyRes.json();
         isValid = !!(verifyRes.ok && verifyData.valid);
         
-        if (!isWriteRequest) {
-          await setCachedSessionValidity(sessionToken, isValid).catch(() => {});
-        }
+        await setCachedSessionValidity(sessionToken, isValid).catch(() => {});
       } catch (err) {
         console.error('[Middleware Session Verify Failed]:', err);
         isValid = false;

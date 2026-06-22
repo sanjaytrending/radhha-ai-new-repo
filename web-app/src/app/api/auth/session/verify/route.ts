@@ -11,26 +11,13 @@ export async function POST(req: Request) {
 
     const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
 
-    // Query session record from database (selecting hotel_id and last_active_at for RLS updates and throttling)
-    const query = `
-      SELECT hotel_id, revoked, expires_at, last_active_at 
-      FROM user_sessions 
-      WHERE session_token_hash = $1
-      LIMIT 1
-    `;
-    
-    // Temporarily bypass RLS setup since this verification is run internally by middleware
-    const client = await db.getClient();
-    let row: any = null;
-    try {
-      await client.query('BEGIN');
-      await client.query("SELECT set_config('app.current_hotel_id', '', true)");
-      const res = await client.query(query, [sessionTokenHash]);
-      row = res.rows[0];
-      await client.query('COMMIT');
-    } finally {
-      client.release();
-    }
+    // Query session record using the SECURITY DEFINER database function to safely bypass RLS
+    // without requiring dedicated client connections or explicit transaction locks.
+    const res = await db.query(
+      'SELECT hotel_id, revoked, expires_at, last_active_at FROM verify_user_session($1)',
+      [sessionTokenHash]
+    );
+    const row = res.rows[0];
 
     if (!row) {
       return NextResponse.json({ valid: false, reason: 'Session not found.' });

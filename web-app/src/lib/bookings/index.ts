@@ -9,7 +9,7 @@ export function generateBookingReference(): string {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   let randStr = '';
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     randStr += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return `RDH-${dateStr}-${randStr}`;

@@ -251,3 +251,34 @@ export const db = {
     }
   }
 };
+
+/**
+ * Runs an asynchronous function with retries on transient database errors (deadlocks/timeouts)
+ */
+export async function runWithRetry<T>(
+  fn: () => Promise<T>,
+  retries = 3,
+  delayMs = 100
+): Promise<T> {
+  let lastError: any;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      lastError = err;
+      const isTransient =
+        err.message?.includes('deadlock') ||
+        err.code === '40P01' || // pg deadlock code
+        err.message?.includes('timeout') ||
+        err.message?.includes('connection');
+      if (!isTransient || attempt === retries) {
+        throw err;
+      }
+      const jitter = Math.random() * 50;
+      const backoff = delayMs * Math.pow(2, attempt - 1) + jitter;
+      await new Promise((resolve) => setTimeout(resolve, backoff));
+    }
+  }
+  throw lastError;
+}
+

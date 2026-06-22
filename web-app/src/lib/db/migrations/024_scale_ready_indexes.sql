@@ -15,3 +15,10 @@ CREATE INDEX IF NOT EXISTS idx_conversations_guest ON conversations (guest_id);
 
 -- 5. Index payments by booking_id to accelerate transaction audit mappings
 CREATE INDEX IF NOT EXISTS idx_payments_booking ON payments (booking_id);
+
+-- 6. Index booking_history by booking_id to accelerate history auditing and prevent FK deadlocks
+CREATE INDEX IF NOT EXISTS idx_booking_history_booking ON booking_history (booking_id);
+
+-- 7. Index booking_history by user_id to optimize user history cascades and queries
+CREATE INDEX IF NOT EXISTS idx_booking_history_user ON booking_history (user_id);
+

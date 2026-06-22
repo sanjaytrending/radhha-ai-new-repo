@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../auth/[...nextauth]/route';
 import { z } from 'zod';
-import { db } from '@/lib/db/client';
+import { db, runWithRetry } from '@/lib/db/client';
 import { logger } from '@/lib/logger';
 import { 
   generateBookingReference, 
@@ -272,60 +272,68 @@ export async function POST(req: Request) {
     pgClient = null;
 
     // 6. Asynchronous Event Logging (Outside transaction boundaries - non-blocking)
-    // Run history logging, analytics, socket relays, and webhooks in the background
+    // Run history logging, analytics, socket relays, and webhooks in the background with individual retries
     (async () => {
-      try {
-        // Log modification history audit trail
-        await logBookingHistory(
-          db as any,
-          hotel_id,
-          booking.id,
-          staffUserId || null,
-          null,
-          bookingStatus,
-          {
-            action: 'create',
-            room_number,
-            pricing,
-            source: bookingSource,
-            payment_status: payStatus,
-          }
-        );
-
-        // Log Analytics Event
-        await logAnalyticsEvent(
-          db as any,
-          hotel_id,
-          'booking_created',
-          'bookings',
-          booking.id,
-          {
-            total_amount: pricing.totalAmount,
-            source: bookingSource,
-            room_number,
-          }
-        );
-
-        // Relays realtime Socket.io notification to dashboard staff
-        await relaySocketEvent(hotel_id, 'booking_created', {
-          booking_id: booking.id,
-          booking_reference: bookingRef,
-          guest_name: guest_name || 'Guest',
+      // 1. Log modification history audit trail
+      runWithRetry(() => logBookingHistory(
+        db as any,
+        hotel_id,
+        booking.id,
+        staffUserId || null,
+        null,
+        bookingStatus,
+        {
+          action: 'create',
           room_number,
+          pricing,
+          source: bookingSource,
+          payment_status: payStatus,
+        }
+      )).catch((err) => {
+        logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Booking History Failed]: ${err.message}`);
+      });
+
+      // 2. Log Analytics Event
+      runWithRetry(() => logAnalyticsEvent(
+        db as any,
+        hotel_id,
+        'booking_created',
+        'bookings',
+        booking.id,
+        {
           total_amount: pricing.totalAmount,
-        });
-
-        // Persistent notification for dashboard notification center
-        await notifyBookingCreated(
-          hotel_id,
-          guest_name || 'Guest',
-          booking.id,
+          source: bookingSource,
           room_number,
-          check_in
-        );
+        }
+      )).catch((err) => {
+        logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Analytics Failed]: ${err.message}`);
+      });
 
-        // Optional WhatsApp confirmation dispatch
-        if (guest_phone && (bookingSource === 'whatsapp' || bookingSource === 'website')) {
+      // 3. Relays realtime Socket.io notification to dashboard staff
+      runWithRetry(() => relaySocketEvent(hotel_id, 'booking_created', {
+        booking_id: booking.id,
+        booking_reference: bookingRef,
+        guest_name: guest_name || 'Guest',
+        room_number,
+        total_amount: pricing.totalAmount,
+      })).catch((err) => {
+        logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Socket Relay Failed]: ${err.message}`);
+      });
+
+      // 4. Persistent notification for dashboard notification center
+      runWithRetry(() => notifyBookingCreated(
+        hotel_id,
+        guest_name || 'Guest',
+        booking.id,
+        room_number,
+        check_in
+      )).catch((err) => {
+        logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Notification Failed]: ${err.message}`);
+      });
+
+      // 5. Optional WhatsApp confirmation dispatch
+      if (guest_phone && (bookingSource === 'whatsapp' || bookingSource === 'website')) {
+        runWithRetry(async () => {
           const convQuery = `
             SELECT id FROM conversations 
             WHERE hotel_id = $1 AND guest_id = $2 AND platform = 'whatsapp' 
@@ -365,9 +373,9 @@ export async function POST(req: Request) {
               ]
             }
           );
-        }
-      } catch (postCommitErr: any) {
-        logger.error({ type: 'post_commit_error', error: postCommitErr.message }, `[Post Commit Job Failed]: ${postCommitErr.message}`);
+        }).catch((err) => {
+          logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit WhatsApp Failed]: ${err.message}`);
+        });
       }
     })();
 

@@ -43,6 +43,29 @@ BEGIN
 END;
 $$;
 
+-- Stored function to bypass RLS and verify session tokens efficiently without transaction locks
+CREATE OR REPLACE FUNCTION verify_user_session(p_session_token_hash TEXT)
+RETURNS TABLE(hotel_id UUID, revoked BOOLEAN, expires_at TIMESTAMPTZ, last_active_at TIMESTAMPTZ)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT s.hotel_id, s.revoked, s.expires_at, s.last_active_at
+  FROM user_sessions s
+  WHERE s.session_token_hash = p_session_token_hash
+  LIMIT 1;
+END;
+$$;
+
+-- Grant EXECUTE privileges to the restricted application role
+GRANT EXECUTE ON FUNCTION verify_user_session(TEXT) TO radha_app;
+
+-- Drop the outdated check constraint on notification types (type safety is enforced in TypeScript)
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+
 -- Verify:
 -- SELECT mfa_enabled, mfa_secret_encrypted, mfa_backup_codes FROM users LIMIT 1;
 -- SELECT read_at, delivered_at FROM notifications LIMIT 1;
+

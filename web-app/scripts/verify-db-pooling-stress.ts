@@ -145,6 +145,7 @@ function makeRequest(
       res.on('end', () => {
         resolve({
           statusCode: res.statusCode,
+          errorMsg: res.statusCode !== 200 && res.statusCode !== 201 ? data : undefined,
           latency: Date.now() - start,
         });
       });
@@ -212,6 +213,7 @@ async function runIteration(concurrency: number, cookieHeader: string, csrfToken
   let timeoutCount = 0;
   let errorCount = 0;
   const latencies: number[] = [];
+  const sampleErrors: any[] = [];
 
   results.forEach((r) => {
     latencies.push(r.latency);
@@ -221,8 +223,15 @@ async function runIteration(concurrency: number, cookieHeader: string, csrfToken
       timeoutCount++;
     } else {
       errorCount++;
+      if (sampleErrors.length < 5) {
+        sampleErrors.push({ statusCode: r.statusCode, errorMsg: r.errorMsg });
+      }
     }
   });
+
+  if (sampleErrors.length > 0) {
+    console.log('Sample Error Responses:', JSON.stringify(sampleErrors, null, 2));
+  }
 
   const p = calculatePercentiles(latencies);
   console.log(`Results for ${concurrency} concurrent writes:`);
