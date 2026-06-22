@@ -108,31 +108,29 @@ async function processWhatsAppAIResponse(
     });
 
     if (agentResult.text.trim()) {
-      // Fetch saved AI message row to get ID
-      const lastMsgRes = await db.query(
-        'SELECT * FROM messages WHERE conversation_id = $1 AND sender_type = \'ai\' ORDER BY timestamp DESC LIMIT 1',
-        [conversation.id]
+      // Save AI message to db first
+      const savedMsg = await saveMessage(
+        conversation.id,
+        'ai',
+        'Radha AI',
+        agentResult.text
       );
-      
-      if (lastMsgRes.rowCount && lastMsgRes.rowCount > 0) {
-        const aiMessageObj = lastMsgRes.rows[0];
 
-        // Send Outbound WhatsApp text reply
-        const outRes = await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
-          type: 'text',
-          text: agentResult.text
-        }, aiMessageObj.id);
+      // Send Outbound WhatsApp text reply
+      await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+        type: 'text',
+        text: agentResult.text
+      }, savedMsg.id);
 
-        // Fetch refreshed message containing status & Meta message ID
-        const refreshedMsgRes = await db.query('SELECT * FROM messages WHERE id = $1', [aiMessageObj.id]);
-        const finalMsg = refreshedMsgRes.rows[0] || aiMessageObj;
+      // Fetch refreshed message containing status & Meta message ID
+      const refreshedMsgRes = await db.query('SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+      const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
 
-        // Broadcast to Dashboard via Socket.io
-        await relaySocketEvent(hotelId, 'new_message', {
-          conversation_id: conversation.id,
-          message: finalMsg
-        });
-      }
+      // Broadcast to Dashboard via Socket.io
+      await relaySocketEvent(hotelId, 'new_message', {
+        conversation_id: conversation.id,
+        message: finalMsg
+      });
     }
 
     // Handle automated tool triggers with secure executor

@@ -85,16 +85,16 @@ async function processAIResponseInBackground(
     });
 
     if (agentResult.text.trim()) {
-      const lastMsgRes = await db.query(
-        'SELECT * FROM messages WHERE conversation_id = $1 AND sender_type = \'ai\' ORDER BY timestamp DESC LIMIT 1',
-        [conversation.id]
+      const savedMsg = await saveMessage(
+        conversation.id,
+        'ai',
+        'Radha AI',
+        agentResult.text
       );
-      if (lastMsgRes.rowCount && lastMsgRes.rowCount > 0) {
-        await relaySocketEvent(hotelId, 'new_message', {
-          conversation_id: conversation.id,
-          message: lastMsgRes.rows[0]
-        });
-      }
+      await relaySocketEvent(hotelId, 'new_message', {
+        conversation_id: conversation.id,
+        message: savedMsg
+      });
     }
 
     if (agentResult.toolCalls) {

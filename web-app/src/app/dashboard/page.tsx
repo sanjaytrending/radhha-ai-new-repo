@@ -168,9 +168,9 @@ export default function DashboardOverview() {
             <Building className="h-4 w-4" />
           </div>
           <div className="mt-2">
-            <span className="text-xl font-bold">{stats?.occupancy.percentage}%</span>
+            <span className="text-xl font-bold">{stats?.occupancy.percentage ?? 0}%</span>
             <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              {stats?.occupancy.booked_rooms} Booked | {stats?.occupancy.vacant_rooms} Vacant
+              {stats?.occupancy.booked_rooms ?? 0} Booked | {stats?.occupancy.vacant_rooms ?? 0} Vacant
             </div>
           </div>
           <div className="mt-3.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-neutral-900 overflow-hidden">
@@ -188,13 +188,17 @@ export default function DashboardOverview() {
             <DollarSign className="h-4 w-4" />
           </div>
           <div className="mt-2">
-            <span className="text-xl font-bold">${stats?.revenue.amount_30_days}</span>
+            <span className="text-xl font-bold">
+              {stats?.revenue.amount_30_days != null
+                ? `₹${Number(stats.revenue.amount_30_days).toLocaleString('en-IN')}`
+                : '₹0'}
+            </span>
             <div className="mt-1 text-[10px] text-neutral-500 font-mono">
               Inc. taxes, less discounts
             </div>
           </div>
-          <div className="mt-3 text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
-            +12.4% vs last period
+          <div className="mt-3 text-[10px] text-neutral-400 font-mono">
+            Last 30 days
           </div>
         </div>
 

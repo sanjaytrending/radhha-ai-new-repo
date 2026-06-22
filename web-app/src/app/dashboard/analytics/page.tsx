@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   BarChart3, 
@@ -59,7 +60,6 @@ interface AnalyticsRow {
   booking_sources?: Record<string, number>;
 }
 
-const MOCK_HOTEL_ID = '88a381de-8408-410a-8bf8-2b8a0dd3039d';
 
 // Comprehensive mockup dataset for fallback demo presentation
 const PMS_MOCKUP_ROWS: AnalyticsRow[] = [
@@ -112,6 +112,8 @@ const MOCK_STAFF = [
 ];
 
 export default function AnalyticsDashboard() {
+  const { data: session } = useSession();
+  const hotelId = (session?.user as any)?.hotel_id;
   const [range, setRange] = useState<'7d' | '30d' | '90d'>('30d');
   const [kpi, setKpi] = useState<KPITargets>({
     target_occupancy: 75.00,
@@ -138,8 +140,8 @@ export default function AnalyticsDashboard() {
   async function loadAnalyticsData() {
     try {
       setLoading(true);
-      const kpiRes = await fetch(`/api/analytics/kpi?hotel_id=${MOCK_HOTEL_ID}`);
-      const summaryRes = await fetch(`/api/analytics/summary?hotel_id=${MOCK_HOTEL_ID}&range=${range}`);
+      const kpiRes = await fetch(`/api/analytics/kpi?hotel_id=${hotelId}`);
+      const summaryRes = await fetch(`/api/analytics/summary?hotel_id=${hotelId}&range=${range}`);
 
       const kpiData = await kpiRes.json();
       const summaryData = await summaryRes.json();
@@ -169,8 +171,8 @@ export default function AnalyticsDashboard() {
   }
 
   useEffect(() => {
-    loadAnalyticsData();
-  }, [range]);
+    if (hotelId) loadAnalyticsData();
+  }, [range, hotelId]);
 
   const handleUpdateKPIs = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,7 +181,7 @@ export default function AnalyticsDashboard() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hotel_id: MOCK_HOTEL_ID,
+          hotel_id: hotelId,
           target_occupancy: targetOccupancy,
           target_adr: targetADR,
           target_revpar: (parseFloat(targetOccupancy) / 100 * parseFloat(targetADR)).toFixed(2),
@@ -209,7 +211,7 @@ export default function AnalyticsDashboard() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hotel_id: MOCK_HOTEL_ID,
+          hotel_id: hotelId,
           report_type: 'daily',
           date: todayStr
         })
@@ -231,7 +233,7 @@ export default function AnalyticsDashboard() {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const today = new Date();
     const todayStr = today.toISOString().slice(0, 10);
-    const url = `/api/analytics/reports?hotel_id=${MOCK_HOTEL_ID}&report_type=daily&date=${todayStr}&export=${format}`;
+    const url = `/api/analytics/reports?hotel_id=${hotelId}&report_type=daily&date=${todayStr}&export=${format}`;
     window.open(url, '_blank');
   };
 

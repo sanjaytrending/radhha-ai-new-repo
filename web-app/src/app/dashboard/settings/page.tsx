@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
+import { 
+  User, Building, Shield, Activity, Save, Loader2, 
+  Smartphone, Eye, LogOut, CheckCircle2, AlertTriangle, Key
+} from 'lucide-react';
 
 interface UserSessionData {
   id: string;
@@ -15,12 +19,31 @@ interface UserSessionData {
 
 export default function SettingsPage() {
   const { data: session } = useSession();
-  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'sessions'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'hotel' | 'security' | 'sessions'>('profile');
   
+  const hotelId = (session?.user as any)?.hotel_id;
+  const userRole = (session?.user as any)?.role || 'Staff';
+
   // Profile settings
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('');
+
+  // Hotel settings
+  const [hotelName, setHotelName] = useState('');
+  const [hotelAddress, setHotelAddress] = useState('');
+  const [hotelPhone, setHotelPhone] = useState('');
+  const [hotelEmail, setHotelEmail] = useState('');
+  const [aiPersonaName, setAiPersonaName] = useState('Radha');
+  const [welcomeMessage, setWelcomeMessage] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('#6366f1');
+  const [aiProvider, setAiProvider] = useState('gemini');
+  const [aiModel, setAiModel] = useState('gemini-2.0-flash');
+  
+  const [hotelLoading, setHotelLoading] = useState(false);
+  const [hotelSaveLoading, setHotelSaveLoading] = useState(false);
+  const [hotelSuccess, setHotelSuccess] = useState('');
+  const [hotelError, setHotelError] = useState('');
 
   // Security password settings
   const [currentPassword, setCurrentPassword] = useState('');
@@ -58,6 +81,43 @@ export default function SettingsPage() {
     fetchActiveSessions();
   }, [session]);
 
+  const fetchHotelSettings = useCallback(async () => {
+    if (!hotelId) return;
+    setHotelLoading(true);
+    setHotelError('');
+    try {
+      const res = await fetch(`/api/settings?hotel_id=${hotelId}`);
+      const data = await res.json();
+      if (data.success && data.hotel) {
+        setHotelName(data.hotel.name || '');
+        setHotelAddress(data.hotel.address || '');
+        
+        const settings = data.hotel.settings || {};
+        setHotelPhone(settings.hotel_phone || '');
+        setHotelEmail(settings.hotel_email || '');
+        setAiPersonaName(settings.ai_persona_name || 'Radha');
+        setWelcomeMessage(settings.welcome_message || '');
+        setPrimaryColor(settings.primary_color || '#6366f1');
+        
+        const modelConfig = data.hotel.model_config || {};
+        setAiProvider(modelConfig.provider || 'gemini');
+        setAiModel(modelConfig.model || 'gemini-2.0-flash');
+      } else {
+        setHotelError(data.error || 'Failed to fetch hotel settings');
+      }
+    } catch (err) {
+      setHotelError('Failed to fetch hotel settings');
+    } finally {
+      setHotelLoading(false);
+    }
+  }, [hotelId]);
+
+  useEffect(() => {
+    if (activeTab === 'hotel') {
+      fetchHotelSettings();
+    }
+  }, [activeTab, fetchHotelSettings]);
+
   async function fetchMfaStatus() {
     try {
       const res = await fetch('/api/auth/mfa/setup');
@@ -85,6 +145,47 @@ export default function SettingsPage() {
       setSessionsError('Failed to fetch active sessions.');
     } finally {
       setSessionsLoading(false);
+    }
+  }
+
+  // Handle Save Hotel Settings
+  async function handleSaveHotelSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hotelId) return;
+    setHotelSaveLoading(true);
+    setHotelSuccess('');
+    setHotelError('');
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: hotelId,
+          name: hotelName,
+          address: hotelAddress,
+          settings: {
+            hotel_phone: hotelPhone,
+            hotel_email: hotelEmail,
+            ai_persona_name: aiPersonaName,
+            welcome_message: welcomeMessage,
+            primary_color: primaryColor,
+          },
+          model_config: {
+            provider: aiProvider,
+            model: aiModel,
+          }
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setHotelSuccess('Hotel settings updated successfully.');
+      } else {
+        setHotelError(data.error || 'Failed to update settings.');
+      }
+    } catch (err) {
+      setHotelError('Failed to update hotel settings.');
+    } finally {
+      setHotelSaveLoading(false);
     }
   }
 
@@ -239,205 +340,525 @@ export default function SettingsPage() {
     }
   }
 
+  const modelOptions: Record<string, string[]> = {
+    gemini: ['gemini-2.0-flash', 'gemini-2.0-pro', 'gemini-1.5-flash', 'gemini-1.5-pro'],
+    openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
+  };
+
   return (
-    <div style={{
-      padding: '40px', background: '#0a0a0f', minHeight: '100vh', color: '#e4e4ef',
-      fontFamily: "'Inter', -apple-system, sans-serif"
-    }}>
-      <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-        <h1 style={{ fontSize: '28px', fontWeight: 'bold', marginBottom: '24px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-          Account Settings
-        </h1>
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight">Settings</h1>
+        <p className="text-xs text-neutral-500 mt-0.5">Manage your personal profile, security configuration, active sessions, and hotel preferences.</p>
+      </div>
 
-        {/* Tab navigation */}
-        <div style={{ display: 'flex', borderBottom: '1px solid #1e1e2e', marginBottom: '32px' }}>
-          <button onClick={() => setActiveTab('profile')} style={{ padding: '12px 24px', background: 'none', border: 'none', borderBottom: activeTab === 'profile' ? '2px solid #6366f1' : '2px solid transparent', color: activeTab === 'profile' ? '#6366f1' : '#8a8a9a', fontWeight: '600', cursor: 'pointer' }}>Profile</button>
-          <button onClick={() => setActiveTab('security')} style={{ padding: '12px 24px', background: 'none', border: 'none', borderBottom: activeTab === 'security' ? '2px solid #6366f1' : '2px solid transparent', color: activeTab === 'security' ? '#6366f1' : '#8a8a9a', fontWeight: '600', cursor: 'pointer' }}>Security</button>
-          <button onClick={() => setActiveTab('sessions')} style={{ padding: '12px 24px', background: 'none', border: 'none', borderBottom: activeTab === 'sessions' ? '2px solid #6366f1' : '2px solid transparent', color: activeTab === 'sessions' ? '#6366f1' : '#8a8a9a', fontWeight: '600', cursor: 'pointer' }}>Active Sessions</button>
+      {/* Tab navigation */}
+      <div className="flex border-b border-neutral-200 dark:border-neutral-800 space-x-1 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('profile')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+            activeTab === 'profile'
+              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+              : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+          }`}
+        >
+          <User className="h-4 w-4" />
+          Profile
+        </button>
+        {['Super Admin', 'Hotel Admin', 'Manager'].includes(userRole) && (
+          <button
+            onClick={() => setActiveTab('hotel')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+              activeTab === 'hotel'
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+            }`}
+          >
+            <Building className="h-4 w-4" />
+            Hotel Settings
+          </button>
+        )}
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+            activeTab === 'security'
+              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+              : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+          }`}
+        >
+          <Shield className="h-4 w-4" />
+          Security & 2FA
+        </button>
+        <button
+          onClick={() => setActiveTab('sessions')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+            activeTab === 'sessions'
+              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+              : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+          }`}
+        >
+          <Activity className="h-4 w-4" />
+          Active Sessions
+        </button>
+      </div>
+
+      {/* PROFILE TAB */}
+      {activeTab === 'profile' && (
+        <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+          <div>
+            <h2 className="text-base font-bold text-neutral-900 dark:text-white">Profile Information</h2>
+            <p className="text-xs text-neutral-500 mt-0.5">Your personal user account details assignment.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Name</label>
+              <div className="w-full bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-100 dark:border-neutral-900 rounded-lg px-3 py-2 text-sm text-neutral-800 dark:text-neutral-200 font-medium">
+                {name}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Email Address</label>
+              <div className="w-full bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-100 dark:border-neutral-900 rounded-lg px-3 py-2 text-sm text-neutral-800 dark:text-neutral-200 font-medium">
+                {email}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Assigned Role</label>
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-100 px-3 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/30 dark:border-indigo-900/50 dark:text-indigo-300">
+                  {role}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
+      )}
 
-        {/* PROFILE TAB */}
-        {activeTab === 'profile' && (
-          <div style={{ background: '#13131a', border: '1px solid #1e1e2e', borderRadius: '12px', padding: '32px' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '20px' }}>Profile Information</h2>
-            <div style={{ display: 'grid', gap: '20px' }}>
-              <div>
-                <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Name</label>
-                <div style={{ padding: '12px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef' }}>{name}</div>
-              </div>
-              <div>
-                <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Email</label>
-                <div style={{ padding: '12px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef' }}>{email}</div>
-              </div>
-              <div>
-                <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Assigned Role</label>
-                <div style={{ padding: '12px 16px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.3)', borderRadius: '20px', color: '#818cf8', display: 'inline-block', fontSize: '13px', fontWeight: '600' }}>{role}</div>
-              </div>
-            </div>
+      {/* HOTEL SETTINGS TAB */}
+      {activeTab === 'hotel' && (
+        <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+          <div>
+            <h2 className="text-base font-bold text-neutral-900 dark:text-white">Hotel Configuration</h2>
+            <p className="text-xs text-neutral-500 mt-0.5">Modify hotel branding, contact settings, and AI concierge preferences.</p>
           </div>
-        )}
 
-        {/* SECURITY TAB */}
-        {activeTab === 'security' && (
-          <div style={{ display: 'grid', gap: '32px' }}>
-            {/* Password Change Form */}
-            <div style={{ background: '#13131a', border: '1px solid #1e1e2e', borderRadius: '12px', padding: '32px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '20px' }}>Update Password</h2>
-              {passSuccess && <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '20px' }}>{passSuccess}</div>}
-              {passError && <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '20px' }}>{passError}</div>}
-              
-              <form onSubmit={handlePasswordChange}>
-                <div style={{ display: 'grid', gap: '16px', marginBottom: '24px' }}>
-                  <div>
-                    <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Current Password</label>
-                    <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required placeholder="••••••••" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>New Password</label>
-                    <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required placeholder="••••••••" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Confirm New Password</label>
-                    <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required placeholder="••••••••" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box' }} />
-                  </div>
-                </div>
-                <button type="submit" disabled={!!passLoading} style={{ padding: '12px 24px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer' }}>
-                  {passLoading ? 'Updating…' : 'Update Password'}
-                </button>
-              </form>
+          {hotelLoading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
             </div>
-
-            {/* MFA Setup/Disable */}
-            <div style={{ background: '#13131a', border: '1px solid #1e1e2e', borderRadius: '12px', padding: '32px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '8px' }}>Two-Factor Authentication (2FA)</h2>
-              <p style={{ color: '#8a8a9a', fontSize: '14px', marginBottom: '24px' }}>Two-factor authentication adds an extra layer of security to your account by requiring an authenticator code at sign in.</p>
-
-              {mfaError && <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '20px' }}>{mfaError}</div>}
-
-              {mfaEnabled ? (
-                /* MFA Enabled view -> allow disabling */
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#10b981', fontWeight: '600', marginBottom: '20px', fontSize: '15px' }}>
-                    <span style={{ height: '8px', width: '8px', borderRadius: '50%', background: '#10b981' }} />
-                    MFA is currently enabled on your account
-                  </div>
-                  
-                  <form onSubmit={handleMfaDisable} style={{ borderTop: '1px solid #1e1e2e', paddingTop: '20px' }}>
-                    <h3 style={{ fontSize: '15px', fontWeight: '600', marginBottom: '12px' }}>Disable Two-Factor Authentication</h3>
-                    <div style={{ display: 'grid', gap: '16px', maxWidth: '360px', marginBottom: '20px' }}>
-                      <div>
-                        <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Current Password</label>
-                        <input type="password" value={confirmPasswordMfa} onChange={e => setConfirmPasswordMfa(e.target.value)} required placeholder="••••••••" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box' }} />
-                      </div>
-                      <div>
-                        <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>6-Digit TOTP Code</label>
-                        <input type="text" value={totpVerifyToken} onChange={e => setTotpVerifyToken(e.target.value.replace(/\D/g, ''))} maxLength={6} required placeholder="000000" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box', letterSpacing: '2px' }} />
-                      </div>
-                    </div>
-                    <button type="submit" style={{ padding: '12px 24px', background: '#ef4444', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer' }}>Disable MFA</button>
-                  </form>
-                </div>
-              ) : (
-                /* MFA Disabled view -> allow setup */
-                <div>
-                  {!mfaSetupData ? (
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ef4444', fontWeight: '600', marginBottom: '20px', fontSize: '15px' }}>
-                        <span style={{ height: '8px', width: '8px', borderRadius: '50%', background: '#ef4444' }} />
-                        MFA is currently disabled
-                      </div>
-                      <button onClick={handleMfaSetupInit} style={{ padding: '12px 24px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer' }}>Enable MFA</button>
-                    </div>
-                  ) : (
-                    /* MFA setup qr screen */
-                    <div style={{ borderTop: '1px solid #1e1e2e', paddingTop: '20px' }}>
-                      <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px' }}>Setup Two-Factor Authentication</h3>
-                      
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', marginBottom: '24px' }}>
-                        <div style={{ background: '#fff', padding: '10px', borderRadius: '8px', display: 'inline-block' }}>
-                          <img src={mfaSetupData.qr_code_url} alt="MFA QR Code" style={{ display: 'block', width: '180px', height: '180px' }} />
-                        </div>
-                        <div style={{ flex: 1, minWidth: '240px' }}>
-                          <p style={{ fontSize: '14px', marginBottom: '12px', color: '#c4c4df' }}>
-                            1. Scan the QR code with your authenticator app (Google Authenticator, Duo, or Bitwarden).
-                          </p>
-                          <p style={{ fontSize: '14px', color: '#8a8a9a', marginBottom: '16px' }}>
-                            Manual key: <code style={{ color: '#818cf8', padding: '2px 6px', background: '#0a0a0f', borderRadius: '4px' }}>{mfaSetupData.secret}</code>
-                          </p>
-                          
-                          <div style={{ border: '1px dashed #2a2a3a', borderRadius: '8px', padding: '12px', background: 'rgba(234, 179, 8, 0.05)' }}>
-                            <div style={{ fontSize: '12px', color: '#eab308', fontWeight: '600', marginBottom: '6px' }}>BACKUP RECOVERY CODES</div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '11px', fontFamily: 'monospace' }}>
-                              {mfaSetupData.backup_codes.map((code, idx) => <span key={idx} style={{ color: '#e4e4ef' }}>{code}</span>)}
-                            </div>
-                            <div style={{ fontSize: '10px', color: '#8a8a9a', marginTop: '8px' }}>Store these codes in a safe place. They will allow you to access your account if you lose your MFA device.</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <form onSubmit={handleMfaConfirm} style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', maxWidth: '360px' }}>
-                        <div style={{ flex: 1 }}>
-                          <label style={{ display: 'block', color: '#8a8a9a', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Verification Code</label>
-                          <input type="text" value={totpVerifyToken} onChange={e => setTotpVerifyToken(e.target.value.replace(/\D/g, ''))} maxLength={6} required placeholder="000000" style={{ width: '100%', padding: '11px 14px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef', boxSizing: 'border-box', letterSpacing: '4px', textAlign: 'center' }} />
-                        </div>
-                        <button type="submit" style={{ padding: '12px 24px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer', height: '42px' }}>Verify & Enable</button>
-                      </form>
-                    </div>
-                  )}
+          ) : (
+            <form onSubmit={handleSaveHotelSettings} className="space-y-6">
+              {hotelSuccess && (
+                <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {hotelSuccess}
                 </div>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* SESSIONS TAB */}
-        {activeTab === 'sessions' && (
-          <div style={{ background: '#13131a', border: '1px solid #1e1e2e', borderRadius: '12px', padding: '32px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: '600' }}>Active Sessions</h2>
-              {userSessions.length > 1 && (
-                <button onClick={handleRevokeAllSessions} style={{ padding: '8px 16px', background: 'none', border: '1px solid #ef4444', borderRadius: '8px', color: '#ef4444', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                  Log Out All Other Devices
-                </button>
+              {hotelError && (
+                <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4" />
+                  {hotelError}
+                </div>
               )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Hotel Name</label>
+                  <input
+                    type="text"
+                    value={hotelName}
+                    onChange={e => setHotelName(e.target.value)}
+                    required
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Address</label>
+                  <input
+                    type="text"
+                    value={hotelAddress}
+                    onChange={e => setHotelAddress(e.target.value)}
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Contact Phone</label>
+                  <input
+                    type="tel"
+                    value={hotelPhone}
+                    onChange={e => setHotelPhone(e.target.value)}
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Contact Email</label>
+                  <input
+                    type="email"
+                    value={hotelEmail}
+                    onChange={e => setHotelEmail(e.target.value)}
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-neutral-100 dark:border-neutral-900 pt-5 space-y-4">
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-white">AI Concierge Settings</h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">AI Persona Name</label>
+                    <input
+                      type="text"
+                      value={aiPersonaName}
+                      onChange={e => setAiPersonaName(e.target.value)}
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Brand Color</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="color"
+                        value={primaryColor}
+                        onChange={e => setPrimaryColor(e.target.value)}
+                        className="h-9 w-12 cursor-pointer rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent"
+                      />
+                      <input
+                        type="text"
+                        value={primaryColor}
+                        onChange={e => setPrimaryColor(e.target.value)}
+                        className="flex-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">AI Welcome Message</label>
+                  <textarea
+                    value={welcomeMessage}
+                    onChange={e => setWelcomeMessage(e.target.value)}
+                    rows={3}
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-neutral-100 dark:border-neutral-900 pt-5 space-y-4">
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-white">LLM Provider Configuration</h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">LLM Provider</label>
+                    <select
+                      value={aiProvider}
+                      onChange={e => {
+                        const prov = e.target.value;
+                        setAiProvider(prov);
+                        setAiModel(modelOptions[prov][0]);
+                      }}
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                    >
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai">OpenAI GPT</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Model Selection</label>
+                    <select
+                      value={aiModel}
+                      onChange={e => setAiModel(e.target.value)}
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                    >
+                      {modelOptions[aiProvider]?.map(model => (
+                        <option key={model} value={model}>{model}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={hotelSaveLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  {hotelSaveLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  Save Hotel Configuration
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* SECURITY TAB */}
+      {activeTab === 'security' && (
+        <div className="space-y-6">
+          {/* Password Change Form */}
+          <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+            <div>
+              <h2 className="text-base font-bold text-neutral-900 dark:text-white">Update Password</h2>
+              <p className="text-xs text-neutral-500 mt-0.5">Ensure your account uses a secure password hold.</p>
+            </div>
+            
+            {passSuccess && (
+              <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                {passSuccess}
+              </div>
+            )}
+            {passError && (
+              <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" />
+                {passError}
+              </div>
+            )}
+            
+            <form onSubmit={handlePasswordChange} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Current Password</label>
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={e => setCurrentPassword(e.target.value)}
+                    required
+                    placeholder="••••••••"
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">New Password</label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    required
+                    placeholder="••••••••"
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Confirm New Password</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={e => setConfirmPassword(e.target.value)}
+                    required
+                    placeholder="••••••••"
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={!!passLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  {passLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Key className="h-3.5 w-3.5" />}
+                  Update Password
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* MFA Setup/Disable */}
+          <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+            <div>
+              <h2 className="text-base font-bold text-neutral-900 dark:text-white">Two-Factor Authentication (2FA)</h2>
+              <p className="text-xs text-neutral-500 mt-0.5">Two-factor authentication adds an extra layer of security to your account by requiring an authenticator code at sign in.</p>
             </div>
 
-            {sessionsError && <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '20px' }}>{sessionsError}</div>}
+            {mfaError && (
+              <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" />
+                {mfaError}
+              </div>
+            )}
 
-            {sessionsLoading ? (
-              <div style={{ color: '#8a8a9a', fontSize: '14px' }}>Loading sessions...</div>
-            ) : userSessions.length === 0 ? (
-              <div style={{ color: '#8a8a9a', fontSize: '14px' }}>No active sessions found.</div>
+            {mfaEnabled ? (
+              /* MFA Enabled view -> allow disabling */
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold text-sm">
+                  <CheckCircle2 className="h-4.5 w-4.5 text-emerald-500" />
+                  MFA is currently enabled on your account
+                </div>
+                
+                <form onSubmit={handleMfaDisable} className="border-t border-neutral-100 dark:border-neutral-900 pt-5 space-y-4">
+                  <h3 className="text-sm font-bold text-neutral-900 dark:text-white">Disable Two-Factor Authentication</h3>
+                  <div className="grid gap-4 sm:grid-cols-2 max-w-md">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Current Password</label>
+                      <input
+                        type="password"
+                        value={confirmPasswordMfa}
+                        onChange={e => setConfirmPasswordMfa(e.target.value)}
+                        required
+                        placeholder="••••••••"
+                        className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">6-Digit TOTP Code</label>
+                      <input
+                        type="text"
+                        value={totpVerifyToken}
+                        onChange={e => setTotpVerifyToken(e.target.value.replace(/\D/g, ''))}
+                        maxLength={6}
+                        required
+                        placeholder="000000"
+                        className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 text-center font-mono letter-spacing-2"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold transition-colors"
+                  >
+                    Disable MFA
+                  </button>
+                </form>
+              </div>
             ) : (
-              <div style={{ display: 'grid', gap: '16px' }}>
-                {userSessions.map((s) => (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', background: '#0a0a0f', border: '1px solid #2a2a3a', borderRadius: '8px' }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600', fontSize: '14px', color: '#e4e4ef' }}>
-                        {s.device_name}
-                        {s.is_current && (
-                          <span style={{ fontSize: '11px', color: '#10b981', background: 'rgba(16,185,129,0.1)', padding: '2px 8px', borderRadius: '12px' }}>Current Session</span>
-                        )}
+              /* MFA Disabled view -> allow setup */
+              <div className="space-y-4">
+                {!mfaSetupData ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-semibold text-sm">
+                      <AlertTriangle className="h-4.5 w-4.5 text-red-500" />
+                      MFA is currently disabled
+                    </div>
+                    <button
+                      onClick={handleMfaSetupInit}
+                      className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors"
+                    >
+                      Enable MFA
+                    </button>
+                  </div>
+                ) : (
+                  /* MFA setup qr screen */
+                  <div className="border-t border-neutral-100 dark:border-neutral-900 pt-5 space-y-6">
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white">Setup Two-Factor Authentication</h3>
+                    
+                    <div className="flex flex-col md:flex-row gap-6">
+                      <div className="bg-white p-3 rounded-lg border border-neutral-200 inline-block self-start">
+                        <img src={mfaSetupData.qr_code_url} alt="MFA QR Code" className="w-44 h-44 block" />
                       </div>
-                      <div style={{ fontSize: '12px', color: '#8a8a9a', marginTop: '4px' }}>
-                        IP: {s.ip_address} | Location: {s.location}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#6b6b80', marginTop: '2px' }}>
-                        Last Active: {new Date(s.last_active).toLocaleString()}
+                      <div className="flex-1 space-y-4">
+                        <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                          1. Scan the QR code with your authenticator app (Google Authenticator, Duo, or Bitwarden).
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          Manual key: <code className="text-indigo-600 dark:text-indigo-400 bg-neutral-50 dark:bg-neutral-900 px-1.5 py-0.5 rounded font-mono font-bold text-[11px]">{mfaSetupData.secret}</code>
+                        </p>
+                        
+                        <div className="border border-amber-200 dark:border-amber-900/50 rounded-lg p-4 bg-amber-50/50 dark:bg-amber-950/10 space-y-2">
+                          <div className="text-[10px] text-amber-800 dark:text-amber-400 font-bold uppercase tracking-wider">BACKUP RECOVERY CODES</div>
+                          <div className="grid grid-cols-2 gap-2 text-xs font-mono font-bold">
+                            {mfaSetupData.backup_codes.map((code, idx) => (
+                              <span key={idx} className="text-neutral-700 dark:text-neutral-300">{code}</span>
+                            ))}
+                          </div>
+                          <div className="text-[10px] text-neutral-400 mt-2">Store these codes in a safe place. They will allow you to access your account if you lose your MFA device.</div>
+                        </div>
                       </div>
                     </div>
-                    {!s.is_current && (
-                      <button onClick={() => handleRevokeSession(s.id)} style={{ padding: '6px 12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', color: '#f87171', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
-                        Revoke
+
+                    <form onSubmit={handleMfaConfirm} className="flex gap-3 items-end max-w-sm">
+                      <div className="flex-1 space-y-1.5">
+                        <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Verification Code</label>
+                        <input
+                          type="text"
+                          value={totpVerifyToken}
+                          onChange={e => setTotpVerifyToken(e.target.value.replace(/\D/g, ''))}
+                          maxLength={6}
+                          required
+                          placeholder="000000"
+                          className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 text-center font-mono letter-spacing-4"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors h-9"
+                      >
+                        Verify & Enable
                       </button>
-                    )}
+                    </form>
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* SESSIONS TAB */}
+      {activeTab === 'sessions' && (
+        <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+          <div className="flex justify-between items-center border-b border-neutral-100 dark:border-neutral-900 pb-4">
+            <div>
+              <h2 className="text-base font-bold text-neutral-900 dark:text-white">Active Sessions</h2>
+              <p className="text-xs text-neutral-500 mt-0.5">Manage and revoke other active devices signed in to this account.</p>
+            </div>
+            {userSessions.length > 1 && (
+              <button
+                onClick={handleRevokeAllSessions}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-950 hover:bg-red-50 dark:hover:bg-red-950/20 text-red-600 px-3 py-1.5 text-xs font-bold transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out All Other Devices
+              </button>
+            )}
+          </div>
+
+          {sessionsError && (
+            <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 rounded-lg px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              {sessionsError}
+            </div>
+          )}
+
+          {sessionsLoading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+            </div>
+          ) : userSessions.length === 0 ? (
+            <p className="text-xs text-neutral-500">No active sessions found.</p>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+              {userSessions.map((s) => (
+                <div key={s.id} className="flex justify-between items-center py-4 first:pt-0 last:pb-0">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900 dark:text-white">
+                      <Smartphone className="h-4 w-4 text-neutral-400" />
+                      {s.device_name}
+                      {s.is_current && (
+                        <span className="rounded-full bg-emerald-50 border border-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-900/50 dark:text-emerald-300">
+                          Current Session
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 font-mono">
+                      IP: {s.ip_address} | Location: {s.location || 'Unknown Location'}
+                    </div>
+                    <div className="text-[10px] text-neutral-400 font-mono">
+                      Last Active: {new Date(s.last_active).toLocaleString()}
+                    </div>
+                  </div>
+                  {!s.is_current && (
+                    <button
+                      onClick={() => handleRevokeSession(s.id)}
+                      className="rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 text-neutral-700 dark:text-neutral-300 dark:hover:text-white px-3 py-1.5 text-xs font-semibold transition-colors"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

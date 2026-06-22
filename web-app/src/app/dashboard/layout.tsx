@@ -47,7 +47,10 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
       {navItems.map((item) => {
         if (!isRoleAuthorized(item.roles)) return null;
 
-        const isActive = pathname === item.path;
+        // Use startsWith for parent routes so sub-pages remain highlighted
+        const isActive = item.path === '/dashboard'
+          ? pathname === '/dashboard'
+          : pathname.startsWith(item.path);
         return (
           <button
             key={item.name}

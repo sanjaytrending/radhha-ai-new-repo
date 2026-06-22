@@ -110,12 +110,16 @@ export async function middleware(req: NextRequest) {
 
   // 3. Bypass public paths
   const isPublicPath = 
+    pathname === '/' ||
     pathname === '/login' || 
+    pathname === '/pricing' ||
+    pathname === '/onboarding' ||
     pathname === '/widget' || 
     pathname === '/api/chat/message' || 
     pathname === '/api/chat/messages' || 
     pathname.startsWith('/api/auth') || 
     pathname.startsWith('/api/whatsapp/webhook') ||
+    pathname.startsWith('/api/onboarding') ||
     pathname.startsWith('/_next') || 
     pathname === '/favicon.ico';
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ChevronLeft, 
@@ -58,7 +59,6 @@ interface RoomBlock {
   reason: string | null;
 }
 
-const MOCK_HOTEL_ID = '88a381de-8408-410a-8bf8-2b8a0dd3039d';
 
 // Date utility functions using local time to avoid timezone issues
 function parseLocalDate(dateStr: string): Date {
@@ -94,6 +94,8 @@ const getMonthName = (date: Date) => {
 };
 
 export default function BookingCalendar() {
+  const { data: session } = useSession();
+  const hotelId = (session?.user as any)?.hotel_id;
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
@@ -140,9 +142,9 @@ export default function BookingCalendar() {
   async function fetchCalendarData() {
     try {
       setLoading(true);
-      const roomsRes = await fetch(`/api/rooms?hotel_id=${MOCK_HOTEL_ID}`);
-      const bookingsRes = await fetch(`/api/bookings?hotel_id=${MOCK_HOTEL_ID}`);
-      const blocksRes = await fetch(`/api/bookings/blocks?hotel_id=${MOCK_HOTEL_ID}`);
+      const roomsRes = await fetch(`/api/rooms?hotel_id=${hotelId}`);
+      const bookingsRes = await fetch(`/api/bookings?hotel_id=${hotelId}`);
+      const blocksRes = await fetch(`/api/bookings/blocks?hotel_id=${hotelId}`);
 
       const roomsData = await roomsRes.json();
       const bookingsData = await bookingsRes.json();
@@ -159,8 +161,8 @@ export default function BookingCalendar() {
   }
 
   useEffect(() => {
-    fetchCalendarData();
-  }, []);
+    if (hotelId) fetchCalendarData();
+  }, [hotelId]);
 
   const handlePrev = () => {
     const newAnchor = new Date(anchorDate);
@@ -257,7 +259,7 @@ export default function BookingCalendar() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hotel_id: MOCK_HOTEL_ID,
+          hotel_id: hotelId,
           guest_name: guestName,
           guest_phone: guestPhone || undefined,
           guest_email: guestEmail || undefined,
@@ -296,7 +298,7 @@ export default function BookingCalendar() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hotel_id: MOCK_HOTEL_ID,
+          hotel_id: hotelId,
           room_id: selectedCell.room.id,
           block_type: blockType,
           start_time: `${selectedCell.date}T12:00:00`,
@@ -325,7 +327,7 @@ export default function BookingCalendar() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hotel_id: MOCK_HOTEL_ID,
+          hotel_id: hotelId,
           status: newStatus,
         }),
       });
@@ -880,7 +882,7 @@ export default function BookingCalendar() {
                         const res = await fetch(`/api/bookings/blocks`, {
                           method: 'DELETE',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ block_id: selectedBlock.id, hotel_id: MOCK_HOTEL_ID }),
+                          body: JSON.stringify({ block_id: selectedBlock.id, hotel_id: hotelId }),
                         });
                         if (!res.ok) throw new Error('Deletion failed');
                         await fetchCalendarData();
