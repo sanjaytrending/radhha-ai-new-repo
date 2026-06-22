@@ -1,0 +1,2 @@
+"postgres" "password"
+"radha_app" "radha_secure_app_pass_2026"

@@ -1,0 +1,117 @@
+name: Radha AI CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master, dev ]
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: radha_ai
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: web-app/package-lock.json
+
+      - name: Install Web App Dependencies
+        run: |
+          cd web-app
+          npm ci
+
+      - name: Lint Web App
+        run: |
+          cd web-app
+          npm run lint
+
+      - name: Typecheck Web App
+        run: |
+          cd web-app
+          npx tsc --noEmit
+
+      - name: Set up test database schemas
+        run: |
+          cd web-app
+          # Create placeholder .env for tests
+          cp .env.example .env
+          npx tsx scripts/init-db-schema.ts
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/radha_ai?schema=public
+
+      - name: Run Security & Vulnerability Tests
+        run: |
+          cd web-app
+          npx tsx tests/security/run.ts
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/radha_ai?schema=public
+          REDIS_URL: redis://localhost:6379
+          ENCRYPTION_KEY: bc8e72db5a3e9c4c23f81e3d64cde893bfb1f20e49dcb582e1c9a62c5ee15ba3
+          RELAY_SECRET: generate_a_secure_shared_secret_hash_between_servers
+          NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
+          JWT_SECRET: generate_a_long_random_jwt_secret_string
+          INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+
+      - name: Build Web App
+        run: |
+          cd web-app
+          npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/radha_ai?schema=public
+          REDIS_URL: redis://localhost:6379
+          ENCRYPTION_KEY: bc8e72db5a3e9c4c23f81e3d64cde893bfb1f20e49dcb582e1c9a62c5ee15ba3
+          RELAY_SECRET: generate_a_secure_shared_secret_hash_between_servers
+          NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
+          JWT_SECRET: generate_a_long_random_jwt_secret_string
+          INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Web App Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./web-app
+          push: false
+          tags: radha-ai-webapp:latest
+
+      - name: Build Socket Server Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./websocket-server
+          push: false
+          tags: radha-ai-websocket:latest

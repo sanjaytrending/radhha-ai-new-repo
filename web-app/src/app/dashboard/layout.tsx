@@ -1,0 +1,280 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { SessionProvider, useSession, signOut } from 'next-auth/react';
+import { ThemeProvider, useTheme } from '@/components/ThemeProvider';
+import { NotificationCenter } from '@/components/dashboard/notifications/NotificationCenter';
+import { CommandPalette } from '@/components/dashboard/search/CommandPalette';
+import { 
+  LayoutDashboard, 
+  MessageSquare, 
+  Calendar, 
+  Users, 
+  Settings, 
+  Sun, 
+  Moon, 
+  LogOut, 
+  User as UserIcon,
+  ShieldCheck,
+  BarChart3,
+  Loader2,
+  Menu,
+  X
+} from 'lucide-react';
+
+import { disconnectSocketClient } from '@/lib/socket/client';
+
+function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavigate?: () => void }) {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const isRoleAuthorized = (allowedRoles: string[]) => {
+    return allowedRoles.includes(userRole);
+  };
+
+  const navItems = [
+    { name: 'Overview', path: '/dashboard', icon: LayoutDashboard, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
+    { name: 'Live Chats', path: '/dashboard/chats', icon: MessageSquare, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist', 'Staff'] },
+    { name: 'Reservations', path: '/dashboard/bookings', icon: Calendar, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
+    { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
+    { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
+    { name: 'Settings', path: '/dashboard/settings', icon: Settings, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
+  ];
+
+  return (
+    <nav className="flex-1 space-y-1 px-2 py-4">
+      {navItems.map((item) => {
+        if (!isRoleAuthorized(item.roles)) return null;
+
+        const isActive = pathname === item.path;
+        return (
+          <button
+            key={item.name}
+            onClick={() => {
+              router.push(item.path);
+              onNavigate?.();
+            }}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              isActive
+                ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
+                : 'text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900/50 dark:hover:text-white'
+            }`}
+          >
+            <item.icon className="h-4 w-4 shrink-0" />
+            <span>{item.name}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function LayoutContent({ children }: { children: React.ReactNode }) {
+  const { theme, toggleTheme } = useTheme();
+  const router = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Use real NextAuth session — no mock fallback
+  const { data: session, status } = useSession({
+    required: true,
+    onUnauthenticated() {
+      router.push('/login');
+    },
+  });
+
+  // Global Navigation Keyboard Shortcuts for receptionist efficiency
+  useEffect(() => {
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      // Prevent shortcut triggers when typing in inputs/textareas
+      const activeEl = document.activeElement;
+      if (
+        activeEl && 
+        (activeEl.tagName === 'INPUT' || 
+         activeEl.tagName === 'TEXTAREA' || 
+         activeEl.getAttribute('contenteditable') === 'true')
+      ) {
+        return;
+      }
+
+      if (e.ctrlKey && e.shiftKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'd') {
+          e.preventDefault();
+          router.push('/dashboard');
+        } else if (key === 'c') {
+          e.preventDefault();
+          router.push('/dashboard/bookings/calendar');
+        } else if (key === 'l') {
+          e.preventDefault();
+          router.push('/dashboard/chats');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, [router]);
+
+  // Show loading spinner while session is being fetched
+  if (status === 'loading') {
+    return (
+      <div className="flex h-screen items-center justify-center bg-white dark:bg-neutral-950">
+        <Loader2 className="h-6 w-6 animate-spin text-neutral-400" />
+      </div>
+    );
+  }
+
+  const userRole = (session?.user as any)?.role || 'Staff';
+  const userName = session?.user?.name || session?.user?.email || 'User';
+  const hotelId = (session?.user as any)?.hotel_id;
+  const sessionToken = (session as any)?.sessionToken || '';
+
+  const handleLogout = async () => {
+    try {
+      // Disconnect socket client
+      disconnectSocketClient();
+      
+      // Synchronously call session revocation API before clearing NextAuth cookie
+      await fetch('/api/auth/session/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revokeCurrent: true })
+      });
+    } catch (err) {
+      console.error('[Session Revocation API Error]:', err);
+    }
+    // Clear client-side cookie and redirect to login
+    await signOut({ callbackUrl: '/login' });
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 transition-colors duration-200">
+      {/* Sidebar Navigation (Desktop) */}
+      <aside className="hidden md:flex md:w-64 md:flex-col border-r border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950">
+        {/* Brand */}
+        <div className="flex h-16 items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 px-6">
+          <ShieldCheck className="h-6 w-6 text-neutral-900 dark:text-white" />
+          <span className="text-lg font-bold tracking-tight">Radha AI</span>
+          <span className="rounded-md bg-neutral-100 dark:bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
+            SaaS
+          </span>
+        </div>
+
+        {/* Navigation list */}
+        <SidebarNavigation userRole={userRole} />
+
+        {/* User Card */}
+        <div className="border-t border-neutral-200 dark:border-neutral-800 p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-200 dark:bg-neutral-800">
+              <UserIcon className="h-4 w-4 text-neutral-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="truncate text-xs font-semibold">{userName}</p>
+              <p className="truncate text-[10px] text-neutral-400 font-mono">{userRole}</p>
+            </div>
+            <button
+              onClick={handleLogout}
+              title="Sign out"
+              className="text-neutral-400 hover:text-red-500 transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Menu Drawer Overlay */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden bg-neutral-950/60 backdrop-blur-xs">
+          <div className="w-64 bg-white dark:bg-neutral-950 border-r border-neutral-200 dark:border-neutral-800 flex flex-col h-full animate-slide-in">
+            <div className="flex h-16 items-center justify-between border-b border-neutral-200 dark:border-neutral-800 px-6">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-6 w-6 text-neutral-900 dark:text-white" />
+                <span className="text-lg font-bold tracking-tight">Radha AI</span>
+              </div>
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-900 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <SidebarNavigation userRole={userRole} onNavigate={() => setMobileMenuOpen(false)} />
+            <div className="border-t border-neutral-200 dark:border-neutral-800 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-200 dark:bg-neutral-800">
+                  <UserIcon className="h-4 w-4 text-neutral-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="truncate text-xs font-semibold">{userName}</p>
+                  <p className="truncate text-[10px] text-neutral-400 font-mono">{userRole}</p>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  title="Sign out"
+                  className="text-neutral-400 hover:text-red-500 transition-colors"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
+        </div>
+      )}
+
+      {/* Main Panel */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Top Navbar */}
+        <header className="flex h-16 items-center justify-between border-b border-neutral-200 dark:border-neutral-800 px-6 bg-white dark:bg-neutral-950">
+          <div className="flex items-center gap-4">
+            {/* Mobile Menu Toggle Button */}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-900 transition-colors md:hidden"
+              aria-label="Toggle mobile menu"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+            <span className="hidden sm:inline text-xs text-neutral-400">Press <kbd className="rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd> to search globally</span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Theme Toggle */}
+            <button
+              onClick={toggleTheme}
+              className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-900 transition-colors"
+            >
+              {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            </button>
+
+            {/* Notifications Center */}
+            {hotelId && (
+              <NotificationCenter hotelId={hotelId} sessionToken={sessionToken} />
+            )}
+          </div>
+        </header>
+
+        {/* Dynamic Route Content */}
+        <main className="flex-1 overflow-y-auto p-8 bg-neutral-50/50 dark:bg-neutral-950">
+          {children}
+        </main>
+      </div>
+
+      {/* Global Command Palette */}
+      {hotelId && <CommandPalette hotelId={hotelId} />}
+    </div>
+  );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <ThemeProvider>
+        <LayoutContent>{children}</LayoutContent>
+      </ThemeProvider>
+    </SessionProvider>
+  );
+}

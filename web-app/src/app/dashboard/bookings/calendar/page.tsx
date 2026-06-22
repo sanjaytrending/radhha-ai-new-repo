@@ -1,0 +1,1128 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  ChevronLeft, 
+  ChevronRight, 
+  Plus, 
+  Info, 
+  X, 
+  Calendar as CalendarIcon, 
+  Check, 
+  AlertTriangle,
+  User, 
+  Trash,
+  Settings,
+  Hammer,
+  Sparkles,
+  Search,
+  Filter
+} from 'lucide-react';
+
+interface Room {
+  id: string;
+  room_number: string;
+  room_type_id: string;
+  room_type_name: string;
+  base_price: string;
+  status: string;
+}
+
+interface Booking {
+  id: string;
+  guest_id: string;
+  room_id: string;
+  booking_reference: string;
+  check_in: string;
+  check_out: string;
+  status: 'pending' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
+  subtotal: string;
+  tax_amount: string;
+  discount_amount: string;
+  total_amount: string;
+  payment_status: 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
+  source: string;
+  guest_name: string;
+  guest_phone: string;
+  room_number: string;
+}
+
+interface RoomBlock {
+  id: string;
+  room_id: string;
+  room_number: string;
+  block_type: 'maintenance' | 'cleaning' | 'vip_hold' | 'internal_use';
+  start_time: string;
+  end_time: string;
+  reason: string | null;
+}
+
+const MOCK_HOTEL_ID = '88a381de-8408-410a-8bf8-2b8a0dd3039d';
+
+// Date utility functions using local time to avoid timezone issues
+function parseLocalDate(dateStr: string): Date {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatDateISO(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getDaysArray(start: Date, count: number): Date[] {
+  const arr = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    arr.push(d);
+  }
+  return arr;
+}
+
+const getDayName = (date: Date) => {
+  return date.toLocaleDateString('en-US', { weekday: 'short' });
+};
+const getDayNumber = (date: Date) => {
+  return date.getDate();
+};
+const getMonthName = (date: Date) => {
+  return date.toLocaleDateString('en-US', { month: 'short' });
+};
+
+export default function BookingCalendar() {
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Calendar parameters
+  const [anchorDate, setAnchorDate] = useState<Date>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return today;
+  });
+  const [viewDays, setViewDays] = useState<number>(15); // 15 or 30 days
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roomTypeFilter, setRoomTypeFilter] = useState('All');
+
+  // Modals state
+  const [selectedCell, setSelectedCell] = useState<{ room: Room; date: string } | null>(null);
+  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [selectedBlock, setSelectedBlock] = useState<RoomBlock | null>(null);
+
+  // Form states
+  const [isCreatingBooking, setIsCreatingBooking] = useState(true); // Toggle booking vs block in creation modal
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [checkOutDate, setCheckOutDate] = useState('');
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [amountPaid, setAmountPaid] = useState('0');
+  const [bookingSource, setBookingSource] = useState('staff');
+  
+  // Room block form state
+  const [blockType, setBlockType] = useState<'maintenance' | 'cleaning' | 'vip_hold' | 'internal_use'>('maintenance');
+  const [blockEndDate, setBlockEndDate] = useState('');
+  const [blockReason, setBlockReason] = useState('');
+
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const dates = getDaysArray(anchorDate, viewDays);
+
+  async function fetchCalendarData() {
+    try {
+      setLoading(true);
+      const roomsRes = await fetch(`/api/rooms?hotel_id=${MOCK_HOTEL_ID}`);
+      const bookingsRes = await fetch(`/api/bookings?hotel_id=${MOCK_HOTEL_ID}`);
+      const blocksRes = await fetch(`/api/bookings/blocks?hotel_id=${MOCK_HOTEL_ID}`);
+
+      const roomsData = await roomsRes.json();
+      const bookingsData = await bookingsRes.json();
+      const blocksData = await blocksRes.json();
+
+      if (roomsData.success) setRooms(roomsData.rooms);
+      if (bookingsData.success) setBookings(bookingsData.bookings);
+      if (blocksData.success) setRoomBlocks(blocksData.room_blocks);
+    } catch (err) {
+      console.error('[Fetch Calendar Data Failed]:', err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchCalendarData();
+  }, []);
+
+  const handlePrev = () => {
+    const newAnchor = new Date(anchorDate);
+    newAnchor.setDate(anchorDate.getDate() - viewDays);
+    setAnchorDate(newAnchor);
+  };
+
+  const handleNext = () => {
+    const newAnchor = new Date(anchorDate);
+    newAnchor.setDate(anchorDate.getDate() + viewDays);
+    setAnchorDate(newAnchor);
+  };
+
+  const handleToday = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    setAnchorDate(today);
+  };
+
+  // Keyboard navigation shortcuts for receptionist efficiency
+  useEffect(() => {
+    const handleCalendarShortcuts = (e: KeyboardEvent) => {
+      // Do not trigger when input is active
+      const activeEl = document.activeElement;
+      if (
+        activeEl && 
+        (activeEl.tagName === 'INPUT' || 
+         activeEl.tagName === 'TEXTAREA' || 
+         activeEl.getAttribute('contenteditable') === 'true')
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrev();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        handleToday();
+      } else if (e.key === '1') {
+        e.preventDefault();
+        setViewDays(15);
+      } else if (e.key === '2') {
+        e.preventDefault();
+        setViewDays(30);
+      } else if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        setSelectedCell(null);
+        setSelectedBooking(null);
+        setSelectedBlock(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleCalendarShortcuts);
+    return () => window.removeEventListener('keydown', handleCalendarShortcuts);
+  }, [anchorDate, viewDays]);
+
+  const handleCellClick = (room: Room, dateStr: string) => {
+    setSelectedCell({ room, date: dateStr });
+    
+    // Reset forms
+    setGuestName('');
+    setGuestPhone('');
+    setGuestEmail('');
+    setDiscountAmount('0');
+    setPaymentMethod('Cash');
+    setAmountPaid('0');
+    setBookingSource('staff');
+    setFormError(null);
+
+    // Set default check-out date to next day
+    const checkIn = parseLocalDate(dateStr);
+    const nextDay = new Date(checkIn);
+    nextDay.setDate(checkIn.getDate() + 1);
+    setCheckOutDate(formatDateISO(nextDay));
+
+    // Reset room block form
+    setBlockType('maintenance');
+    setBlockEndDate(formatDateISO(nextDay));
+    setBlockReason('');
+  };
+
+  const handleCreateBookingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCell) return;
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: MOCK_HOTEL_ID,
+          guest_name: guestName,
+          guest_phone: guestPhone || undefined,
+          guest_email: guestEmail || undefined,
+          room_id: selectedCell.room.id,
+          check_in: selectedCell.date,
+          check_out: checkOutDate,
+          discount_amount: discountAmount,
+          payment_method: paymentMethod,
+          amount_paid: amountPaid,
+          source: bookingSource,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to create booking');
+      }
+
+      await fetchCalendarData();
+      setSelectedCell(null);
+    } catch (err: any) {
+      setFormError(err.message || 'Error occurred');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateBlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCell) return;
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      const res = await fetch('/api/bookings/blocks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: MOCK_HOTEL_ID,
+          room_id: selectedCell.room.id,
+          block_type: blockType,
+          start_time: `${selectedCell.date}T12:00:00`,
+          end_time: `${blockEndDate}T11:00:00`,
+          reason: blockReason,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to create block');
+      }
+
+      await fetchCalendarData();
+      setSelectedCell(null);
+    } catch (err: any) {
+      setFormError(err.message || 'Error occurred');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleStatusTransition = async (bookingId: string, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: MOCK_HOTEL_ID,
+          status: newStatus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to transition status');
+
+      await fetchCalendarData();
+      setSelectedBooking(null);
+    } catch (err: any) {
+      alert(`Error: ${err.message}`);
+    }
+  };
+
+  // Filter rooms
+  const uniqueRoomTypes = Array.from(new Set(rooms.map(r => r.room_type_name)));
+  const filteredRooms = rooms.filter(room => {
+    const matchesSearch = room.room_number.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          room.room_type_name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesType = roomTypeFilter === 'All' || room.room_type_name === roomTypeFilter;
+    return matchesSearch && matchesType;
+  });
+
+  const getStatusColor = (status: Booking['status']) => {
+    switch (status) {
+      case 'confirmed':
+        return 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/80';
+      case 'pending':
+        return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/80';
+      case 'checked_in':
+        return 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/80';
+      case 'checked_out':
+        return 'bg-neutral-100 text-neutral-500 border-neutral-200 dark:bg-neutral-900/60 dark:text-neutral-400 dark:border-neutral-800/60';
+      case 'no_show':
+        return 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/80';
+      default:
+        return 'bg-neutral-50 text-neutral-800 border-neutral-200 dark:bg-neutral-950 dark:text-neutral-200';
+    }
+  };
+
+  const getBlockColor = (type: RoomBlock['block_type']) => {
+    switch (type) {
+      case 'maintenance':
+        return 'bg-indigo-50/80 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-800/60 [background-image:repeating-linear-gradient(-45deg,rgba(99,102,241,0.05)_0px,rgba(99,102,241,0.05)_8px,transparent_8px,transparent_16px)]';
+      case 'cleaning':
+        return 'bg-teal-50/80 text-teal-700 border-teal-200 dark:bg-teal-950/30 dark:text-teal-300 dark:border-teal-800/60';
+      case 'vip_hold':
+        return 'bg-purple-50/80 text-purple-700 border-purple-200 dark:bg-purple-950/30 dark:text-purple-300 dark:border-purple-800/60';
+      case 'internal_use':
+        return 'bg-orange-50/80 text-orange-700 border-orange-200 dark:bg-orange-950/30 dark:text-orange-300 dark:border-orange-800/60';
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Calendar Header Control Row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-neutral-200 dark:border-neutral-800 pb-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">Booking Calendar</h1>
+          <p className="text-xs text-neutral-500 mt-0.5">Live room occupancy schedule, maintenance holds, and front-desk planning.</p>
+        </div>
+
+        {/* Calendar Nav Hotkeys list */}
+        <div className="flex items-center gap-1.5 bg-neutral-50 dark:bg-neutral-900 px-2 py-1 rounded text-[10px] text-neutral-500 font-mono border border-neutral-200/50 dark:border-neutral-800/80">
+          <span className="font-semibold text-neutral-400">Navigation Hotkeys:</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">←</kbd> Prev</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">→</kbd> Next</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">T</kbd> Today</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">1</kbd> 15d</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">2</kbd> 30d</span>
+          <span><kbd className="bg-white dark:bg-neutral-800 border px-1 rounded shadow-2xs">Esc</kbd> Clear</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Day View Toggle */}
+          <div className="inline-flex rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-1">
+            <button
+              onClick={() => setViewDays(15)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                viewDays === 15
+                  ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
+                  : 'text-neutral-500 hover:text-neutral-950 dark:hover:text-white'
+              }`}
+            >
+              15 Days
+            </button>
+            <button
+              onClick={() => setViewDays(30)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                viewDays === 30
+                  ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
+                  : 'text-neutral-500 hover:text-neutral-950 dark:hover:text-white'
+              }`}
+            >
+              30 Days
+            </button>
+          </div>
+
+          {/* Nav Controls */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={handlePrev}
+              className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-2 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              onClick={handleToday}
+              className="rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-xs font-medium hover:bg-neutral-50 dark:hover:bg-neutral-900"
+            >
+              Today
+            </button>
+            <button
+              onClick={handleNext}
+              className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-2 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter and search bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+          <input
+            type="text"
+            placeholder="Search room number or type..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-transparent pl-9 pr-4 py-2 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-neutral-400"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-neutral-400" />
+          <select
+            value={roomTypeFilter}
+            onChange={(e) => setRoomTypeFilter(e.target.value)}
+            className="bg-transparent border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm px-3 py-2 focus:outline-none"
+          >
+            <option value="All">All Room Types</option>
+            {uniqueRoomTypes.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Grid Table Container */}
+      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse table-fixed text-xs select-none">
+            <thead>
+              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/30">
+                {/* Sticky Corner Room Column */}
+                <th className="sticky left-0 z-20 w-32 min-w-[128px] border-r border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-3 text-left font-semibold text-neutral-600 dark:text-neutral-300">
+                  Room
+                </th>
+                
+                {/* Dynamic Dates Columns */}
+                {dates.map((date) => {
+                  const isToday = formatDateISO(date) === formatDateISO(new Date());
+                  return (
+                    <th 
+                      key={date.toISOString()}
+                      className={`p-2 border-r border-neutral-200 dark:border-neutral-800 font-medium text-center min-w-[70px] ${
+                        isToday ? 'bg-neutral-100/80 dark:bg-neutral-900/60 font-bold text-neutral-950 dark:text-white' : 'text-neutral-500'
+                      }`}
+                    >
+                      <div className="text-[10px] uppercase tracking-wider">{getDayName(date)}</div>
+                      <div className="text-sm mt-0.5">{getDayNumber(date)}</div>
+                      <div className="text-[9px] font-mono text-neutral-400">{getMonthName(date)}</div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+              {loading ? (
+                <tr>
+                  <td colSpan={viewDays + 1} className="py-12 text-center text-neutral-500 font-mono">
+                    Syncing timeline reservations...
+                  </td>
+                </tr>
+              ) : filteredRooms.length === 0 ? (
+                <tr>
+                  <td colSpan={viewDays + 1} className="py-12 text-center text-neutral-500">
+                    No rooms found matching filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredRooms.map((room) => {
+                  // Build timeline cells with row overlap support
+                  const cells = [];
+                  let skipDays = 0;
+
+                  for (let i = 0; i < viewDays; i++) {
+                    if (skipDays > 0) {
+                      skipDays--;
+                      continue;
+                    }
+
+                    const currentDate = dates[i];
+                    const dateStr = formatDateISO(currentDate);
+
+                    // 1. Boundary checking for booking overlaps
+                    let booking: Booking | undefined;
+                    if (i === 0) {
+                      // First column: catch booking overlaps starting on or before dateStr
+                      booking = bookings.find(b => 
+                        b.room_id === room.id && 
+                        b.check_in <= dateStr && 
+                        b.check_out > dateStr && 
+                        b.status !== 'cancelled'
+                      );
+                    } else {
+                      // Standard columns: catch booking starting exactly on dateStr
+                      booking = bookings.find(b => 
+                        b.room_id === room.id && 
+                        b.check_in === dateStr && 
+                        b.status !== 'cancelled'
+                      );
+                    }
+
+                    if (booking) {
+                      const checkOutLocalDate = parseLocalDate(booking.check_out);
+                      const checkInLocalDate = parseLocalDate(booking.check_in);
+                      
+                      // Compute night spans remaining
+                      let nights = 1;
+                      if (i === 0) {
+                        const startFrom = parseLocalDate(dateStr);
+                        const diffTime = checkOutLocalDate.getTime() - startFrom.getTime();
+                        nights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+                      } else {
+                        const diffTime = checkOutLocalDate.getTime() - checkInLocalDate.getTime();
+                        nights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+                      }
+
+                      const span = Math.min(nights, viewDays - i);
+                      skipDays = span - 1;
+
+                      const activeB = booking; // closure reference
+                      cells.push(
+                        <td key={dateStr} colSpan={span} className="p-1 border-r border-neutral-200 dark:border-neutral-800 align-middle">
+                          <button
+                            onClick={() => setSelectedBooking(activeB)}
+                            className={`w-full text-left rounded-lg border p-2 text-xs font-semibold cursor-pointer shadow-xs transition-transform hover:scale-[1.01] overflow-hidden truncate ${getStatusColor(booking.status)}`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="truncate">{booking.guest_name}</span>
+                              <span className="text-[9px] font-mono opacity-80 shrink-0">{booking.booking_reference}</span>
+                            </div>
+                            <div className="text-[9px] font-mono opacity-70 mt-0.5">
+                              {booking.check_in} to {booking.check_out}
+                            </div>
+                          </button>
+                        </td>
+                      );
+                      continue;
+                    }
+
+                    // 2. Boundary checking for room blocks
+                    let block: RoomBlock | undefined;
+                    if (i === 0) {
+                      // Catch blocks overlapping starting on or before dateStr
+                      block = roomBlocks.find(b => {
+                        const bStart = formatDateISO(new Date(b.start_time));
+                        const bEnd = formatDateISO(new Date(b.end_time));
+                        return b.room_id === room.id && bStart <= dateStr && bEnd > dateStr;
+                      });
+                    } else {
+                      // Catch blocks starting exactly on dateStr
+                      block = roomBlocks.find(b => {
+                        const bStart = formatDateISO(new Date(b.start_time));
+                        return b.room_id === room.id && bStart === dateStr;
+                      });
+                    }
+
+                    if (block) {
+                      const blockEndLocalDate = new Date(block.end_time);
+                      const blockStartLocalDate = new Date(block.start_time);
+                      
+                      let blockNights = 1;
+                      if (i === 0) {
+                        const startFrom = parseLocalDate(dateStr);
+                        const diffTime = blockEndLocalDate.getTime() - startFrom.getTime();
+                        blockNights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+                      } else {
+                        const diffTime = blockEndLocalDate.getTime() - blockStartLocalDate.getTime();
+                        blockNights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+                      }
+
+                      const span = Math.min(blockNights, viewDays - i);
+                      skipDays = span - 1;
+
+                      const activeBlk = block; // closure reference
+                      cells.push(
+                        <td key={dateStr} colSpan={span} className="p-1 border-r border-neutral-200 dark:border-neutral-800 align-middle">
+                          <button
+                            onClick={() => setSelectedBlock(activeBlk)}
+                            className={`w-full text-left rounded-lg border p-2 text-xs font-semibold cursor-pointer shadow-xs transition-transform hover:scale-[1.01] overflow-hidden truncate ${getBlockColor(block.block_type)}`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              {block.block_type === 'maintenance' && <Hammer className="h-3 w-3 shrink-0" />}
+                              <span className="capitalize truncate">{block.block_type.replace('_', ' ')}</span>
+                            </div>
+                            <div className="text-[9px] opacity-70 mt-0.5 truncate">
+                              {block.reason || 'No reason provided'}
+                            </div>
+                          </button>
+                        </td>
+                      );
+                      continue;
+                    }
+
+                    // 3. Render empty cell
+                    const activeDateStr = dateStr;
+                    cells.push(
+                      <td 
+                        key={dateStr}
+                        onClick={() => handleCellClick(room, activeDateStr)}
+                        className="h-10 border-r border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900/40 cursor-pointer transition-colors relative"
+                      >
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+                          <Plus className="h-4 w-4 text-neutral-400" />
+                        </div>
+                      </td>
+                    );
+                  }
+
+                  return (
+                    <tr key={room.id} className="hover:bg-neutral-50/20 dark:hover:bg-neutral-900/5">
+                      {/* Room Details Column */}
+                      <td className="sticky left-0 z-10 border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-2 py-1 text-left font-semibold">
+                        <div className="text-xs">{room.room_number}</div>
+                        <div className="text-[9px] text-neutral-400 font-normal truncate max-w-[110px]" title={room.room_type_name}>
+                          {room.room_type_name}
+                        </div>
+                      </td>
+                      {cells}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* AnimatePresence for overlays */}
+      <AnimatePresence>
+        {/* Detail Booking Popup */}
+        {selectedBooking && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedBooking(null)}
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+            />
+            {/* Box */}
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-md bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-6"
+            >
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+                <div>
+                  <span className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${getStatusColor(selectedBooking.status)}`}>
+                    {selectedBooking.status.replace('_', ' ')}
+                  </span>
+                  <h2 className="text-base font-bold mt-2">Reservation {selectedBooking.booking_reference}</h2>
+                </div>
+                <button 
+                  onClick={() => setSelectedBooking(null)} 
+                  className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Guest Name</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5 mt-1">
+                      <User className="h-4 w-4 text-neutral-400" />
+                      {selectedBooking.guest_name}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Contact Phone</span>
+                    <span className="font-mono text-neutral-800 dark:text-neutral-200 mt-1 block">
+                      {selectedBooking.guest_phone || 'None'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-in Date</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_in}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-out Date</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_out}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Assigned Room</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">Room {selectedBooking.room_number}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Booking Source</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block capitalize">{selectedBooking.source}</span>
+                  </div>
+                </div>
+
+                <div className="border-t border-neutral-100 dark:border-neutral-900 pt-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Pricing Total</span>
+                    <span className="text-base font-bold text-neutral-800 dark:text-neutral-200 mt-0.5 block">${selectedBooking.total_amount}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block text-right">Payment Status</span>
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 block capitalize text-right mt-0.5">{selectedBooking.payment_status}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Status Actions */}
+              <div className="flex flex-wrap gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                {selectedBooking.status === 'pending' && (
+                  <button 
+                    onClick={() => handleStatusTransition(selectedBooking.id, 'confirmed')}
+                    className="flex-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 py-2 text-xs font-bold transition-colors"
+                  >
+                    Confirm Booking
+                  </button>
+                )}
+                {selectedBooking.status === 'confirmed' && (
+                  <button 
+                    onClick={() => handleStatusTransition(selectedBooking.id, 'checked_in')}
+                    className="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white py-2 text-xs font-bold transition-colors"
+                  >
+                    Check In Guest
+                  </button>
+                )}
+                {selectedBooking.status === 'checked_in' && (
+                  <button 
+                    onClick={() => handleStatusTransition(selectedBooking.id, 'checked_out')}
+                    className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-2 text-xs font-bold transition-colors"
+                  >
+                    Check Out Guest
+                  </button>
+                )}
+                {selectedBooking.status !== 'cancelled' && selectedBooking.status !== 'checked_out' && (
+                  <button 
+                    onClick={() => handleStatusTransition(selectedBooking.id, 'cancelled')}
+                    className="rounded-lg border border-red-200 hover:bg-red-50 text-red-600 dark:border-red-900/50 dark:hover:bg-red-950/20 px-3 py-2 text-xs font-bold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <a
+                  href={`/dashboard/guests/${selectedBooking.guest_id}`}
+                  className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-3 py-2 text-xs font-bold text-center block"
+                >
+                  Guest CRM Profile
+                </a>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Room Block Popup */}
+        {selectedBlock && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedBlock(null)}
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+            />
+            {/* Box */}
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-md bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-6"
+            >
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+                <div>
+                  <span className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300`}>
+                    Room Block
+                  </span>
+                  <h2 className="text-base font-bold mt-2">Room {selectedBlock.room_number} Maintenance Hold</h2>
+                </div>
+                <button 
+                  onClick={() => setSelectedBlock(null)} 
+                  className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-sm">
+                <div>
+                  <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Block Reason / Category</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block capitalize">
+                    {selectedBlock.block_type.replace('_', ' ')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Start Date/Time</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">
+                      {new Date(selectedBlock.start_time).toLocaleString()}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">End Date/Time</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">
+                      {new Date(selectedBlock.end_time).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Remarks</span>
+                  <p className="mt-1 text-neutral-700 dark:text-neutral-300 font-mono text-xs bg-neutral-50 dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-100 dark:border-neutral-900">
+                    {selectedBlock.reason || 'No specific descriptions provided.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="border-t border-neutral-100 dark:border-neutral-900 pt-4 flex gap-2">
+                <button
+                  onClick={async () => {
+                    if (confirm('Cancel and remove this room block hold?')) {
+                      try {
+                        const res = await fetch(`/api/bookings/blocks`, {
+                          method: 'DELETE',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ block_id: selectedBlock.id, hotel_id: MOCK_HOTEL_ID }),
+                        });
+                        if (!res.ok) throw new Error('Deletion failed');
+                        await fetchCalendarData();
+                        setSelectedBlock(null);
+                      } catch (err: any) {
+                        alert(err.message);
+                      }
+                    }
+                  }}
+                  className="w-full flex justify-center items-center gap-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 dark:border-red-950 dark:hover:bg-red-950/20 py-2.5 text-xs font-bold transition-colors"
+                >
+                  <Trash className="h-3.5 w-3.5" />
+                  Remove Block Hold
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Creation Dialog Drawer Modal */}
+        {selectedCell && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedCell(null)}
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+            />
+            {/* Box */}
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-6"
+            >
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+                <div>
+                  <h2 className="text-base font-bold">New Operation: Room {selectedCell.room.room_number}</h2>
+                  <p className="text-xs text-neutral-400 mt-0.5">Start Date: {selectedCell.date}</p>
+                </div>
+                <button 
+                  onClick={() => setSelectedCell(null)} 
+                  className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Mode Toggle tabs */}
+              <div className="grid grid-cols-2 bg-neutral-100 dark:bg-neutral-900 p-1 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingBooking(true)}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-all ${isCreatingBooking ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white shadow-xs' : 'text-neutral-500'}`}
+                >
+                  Create Booking
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingBooking(false)}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-all ${!isCreatingBooking ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white shadow-xs' : 'text-neutral-500'}`}
+                >
+                  Add Room Block (Maintenance)
+                </button>
+              </div>
+
+              {formError && (
+                <div className="rounded-lg bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300 p-3 text-xs flex items-center gap-2 border border-rose-100 dark:border-rose-900/50">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              {isCreatingBooking ? (
+                /* CREATE BOOKING FORM */
+                <form onSubmit={handleCreateBookingSubmit} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Guest Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="John Doe"
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">WhatsApp / Phone</label>
+                      <input
+                        type="tel"
+                        placeholder="+1234567890"
+                        value={guestPhone}
+                        onChange={(e) => setGuestPhone(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Email Address</label>
+                      <input
+                        type="email"
+                        placeholder="john@example.com"
+                        value={guestEmail}
+                        onChange={(e) => setGuestEmail(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Check-out Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={checkOutDate}
+                        onChange={(e) => setCheckOutDate(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Source</label>
+                      <select
+                        value={bookingSource}
+                        onChange={(e) => setBookingSource(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      >
+                        <option value="staff">Staff Walk-In</option>
+                        <option value="phone_call">Phone Call</option>
+                        <option value="website">Website</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="ota">OTA Portal</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Discount ($)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={discountAmount}
+                        onChange={(e) => setDiscountAmount(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Amount Paid ($)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={amountPaid}
+                        onChange={(e) => setAmountPaid(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCell(null)}
+                      className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-4 py-2 text-xs font-semibold"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      {isSubmitting ? 'Creating Reservation...' : 'Complete Booking'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* CREATE ROOM BLOCK FORM */
+                <form onSubmit={handleCreateBlockSubmit} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Block Type *</label>
+                      <select
+                        value={blockType}
+                        onChange={(e) => setBlockType(e.target.value as any)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      >
+                        <option value="maintenance">Maintenance Hold</option>
+                        <option value="cleaning">Housekeeping / Cleaning</option>
+                        <option value="vip_hold">VIP / Group Block Hold</option>
+                        <option value="internal_use">Internal Management Use</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">End Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={blockEndDate}
+                        onChange={(e) => setBlockEndDate(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Remarks & Details *</label>
+                    <textarea
+                      required
+                      rows={3}
+                      placeholder="Describe issue (e.g. AC cooling fail / deep bathroom clean hold)..."
+                      value={blockReason}
+                      onChange={(e) => setBlockReason(e.target.value)}
+                      className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none font-mono focus:ring-1 focus:ring-neutral-400"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCell(null)}
+                      className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-4 py-2 text-xs font-semibold"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      {isSubmitting ? 'Securing Hold...' : 'Create Block Hold'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

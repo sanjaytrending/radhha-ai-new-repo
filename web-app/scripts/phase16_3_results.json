@@ -1,0 +1,272 @@
+{
+  "timestamp": "2026-06-21T05:35:01.695Z",
+  "passes": 31,
+  "fails": 10,
+  "notVerified": 3,
+  "results": [
+    {
+      "section": "DB",
+      "test": "1.1 All required tables exist",
+      "status": "PASS",
+      "evidence": "Found 36 tables. Required: users, hotels, bookings, conversations, messages, guests, user_sessions, security_events, rate_limits, audit_logs, whatsapp_webhook_replay, rooms, room_types, room_blocks"
+    },
+    {
+      "section": "DB",
+      "test": "1.2 Phase 16.2A indexes exist",
+      "status": "PASS",
+      "evidence": "Indexes confirmed: idx_conversations_updated_at, idx_messages_timestamp, idx_bookings_status, idx_guests_phone"
+    },
+    {
+      "section": "DB",
+      "test": "1.3 RLS enabled on all protected tables",
+      "status": "FAIL",
+      "evidence": "column \"forcerls\" does not exist"
+    },
+    {
+      "section": "DB",
+      "test": "1.4 Tenant isolation policies exist",
+      "status": "PASS",
+      "evidence": "41 policies across tables: ai_token_logs, analytics, analytics_events, audit_logs, background_jobs, booking_history, bookings, conversations, daily_pms_metrics, daily_staff_metrics, embeddings, guests, handover_logs, hotel_kpis, knowledge_documents, messages, notifications, payments, pms_reports, rate_limits, room_blocks, room_types, rooms, security_events, staff, user_sessions, users, whatsapp_accounts, whatsapp_message_costs, whatsapp_templates, whatsapp_webhook_replay"
+    },
+    {
+      "section": "DB",
+      "test": "1.5 Test fixtures seeded (Hotel A & B, users, guests, convs)",
+      "status": "PASS",
+      "evidence": "Hotels Alpha/Beta, Users A/B, Guests A/B, Convs A/B created"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.1 Cross-tenant conversation read blocked by RLS",
+      "status": "FAIL",
+      "evidence": "CROSS-TENANT LEAK: Got 1 rows: [{\"id\":\"bb000000-0000-0000-0000-000000000060\",\"hotel_id\":\"bb000000-0000-0000-0000-000000000002\"}]"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.2 Cross-tenant message read blocked by RLS",
+      "status": "PASS",
+      "evidence": "Hotel A context queried messages for Conv B: 0 rows returned"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.3 Cross-tenant guest read blocked by RLS",
+      "status": "FAIL",
+      "evidence": "CROSS-TENANT LEAK: [{\"id\":\"bb000000-0000-0000-0000-000000000040\",\"hotel_id\":\"bb000000-0000-0000-0000-000000000002\"}]"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.4 Cross-tenant message write blocked by RLS",
+      "status": "PASS",
+      "evidence": "INSERT blocked: column \"hotel_id\" of relation \"messages\" does not exist"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.5 Cross-tenant session read blocked by RLS",
+      "status": "PASS",
+      "evidence": "Hotel A context queried Hotel B sessions: 0 rows returned"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.6 Cross-hotel booking read blocked by RLS",
+      "status": "NOT_VERIFIED",
+      "evidence": "Booking creation failed; cannot test cross-hotel read"
+    },
+    {
+      "section": "AUTH",
+      "test": "3.1 Passwords are bcrypt-hashed (not plaintext)",
+      "status": "PASS",
+      "evidence": "Hash prefix: $2b$10$... bcrypt.compare result: true"
+    },
+    {
+      "section": "AUTH",
+      "test": "3.2 Session tokens stored as SHA-256 hash, not raw",
+      "status": "PASS",
+      "evidence": "Raw token not found in DB. Hash found: ea844a3fe97aec87917b..."
+    },
+    {
+      "section": "AUTH",
+      "test": "3.3 Account lockout columns exist on users table",
+      "status": "FAIL",
+      "evidence": "Missing columns. Found: "
+    },
+    {
+      "section": "AUTH",
+      "test": "3.4 MFA TOTP secret and enabled flag columns present",
+      "status": "FAIL",
+      "evidence": "Missing. Found: mfa_enabled"
+    },
+    {
+      "section": "AUTH",
+      "test": "3.5 Session revocation removes token from user_sessions",
+      "status": "PASS",
+      "evidence": "Token inserted then deleted; confirmed 0 rows remain in user_sessions"
+    },
+    {
+      "section": "SEC",
+      "test": "4.1 SQL injection via parameterized query is rejected",
+      "status": "PASS",
+      "evidence": "Injected: \"'; DROP TABLE users; --\" → 0 results, users table intact (2 rows)"
+    },
+    {
+      "section": "SEC",
+      "test": "4.2 Second-order SQL payload stored safely (no user found)",
+      "status": "PASS",
+      "evidence": "Queried email=\"admin'--\": no rows matched — payload treated as literal string"
+    },
+    {
+      "section": "SEC",
+      "test": "4.3 CSRF token generation produces valid HMAC-SHA256 hex",
+      "status": "PASS",
+      "evidence": "Generated CSRF HMAC: a76906a0f68fcec0bef7... (length=64)"
+    },
+    {
+      "section": "SEC",
+      "test": "4.4 X-Forwarded-For spoofing rejected when peer is untrusted",
+      "status": "PASS",
+      "evidence": "Attacker peer=5.5.5.5 with XFF=\"1.2.3.4, 10.0.0.1\" → resolved IP=5.5.5.5 (XFF ignored)"
+    },
+    {
+      "section": "SEC",
+      "test": "4.5 rate_limits table has required tracking columns",
+      "status": "FAIL",
+      "evidence": "Missing columns. Found: "
+    },
+    {
+      "section": "SEC",
+      "test": "4.6 Security events audit log write succeeds",
+      "status": "FAIL",
+      "evidence": "new row for relation \"security_events\" violates check constraint \"security_events_event_type_check\""
+    },
+    {
+      "section": "WS",
+      "test": "5.1 Token-bucket rate limiter correctly limits beyond MAX_TOKENS",
+      "status": "PASS",
+      "evidence": "20 rapid events: allowed=15 denied=5 (max=15)"
+    },
+    {
+      "section": "WS",
+      "test": "5.2 WebSocket server listening on port 4000",
+      "status": "NOT_VERIFIED",
+      "evidence": "Port 4000 not detected. Start websocket server with: cd websocket-server && npm run dev"
+    },
+    {
+      "section": "WS",
+      "test": "5.3 WSS protocol enforcement code present in widget page",
+      "status": "PASS",
+      "evidence": "Found: socketServer.replace(/^http:/, 'https:').replace(/^ws:/, 'wss:')"
+    },
+    {
+      "section": "PERF",
+      "test": "6.1 DB single query latency (SELECT 1): 1ms",
+      "status": "PASS",
+      "evidence": "Query executed in 1ms (threshold <100ms)"
+    },
+    {
+      "section": "PERF",
+      "test": "6.2 Conversations ORDER BY updated_at (indexed): 2ms",
+      "status": "PASS",
+      "evidence": "Tenant query with index used in 2ms (threshold <200ms)"
+    },
+    {
+      "section": "PERF",
+      "test": "6.3 Query planner uses idx_conversations_updated_at index",
+      "status": "FAIL",
+      "evidence": "Index NOT used — Seq Scan instead"
+    },
+    {
+      "section": "PERF",
+      "test": "6.4 10 concurrent DB queries completed in 103ms",
+      "status": "PASS",
+      "evidence": "10 parallel SELECT queries completed in 103ms (threshold <1000ms)"
+    },
+    {
+      "section": "PERF",
+      "test": "6.5 PostgreSQL max_connections setting",
+      "status": "PASS",
+      "evidence": "max_connections = 100"
+    },
+    {
+      "section": "BACKUP",
+      "test": "7.1 Backup directory and dump files exist",
+      "status": "PASS",
+      "evidence": "Found 3 backup(s). Latest: backup-2026-06-21T05-26-37-672Z.dump (141.2 KB)"
+    },
+    {
+      "section": "BACKUP",
+      "test": "7.2 db-backup.ts has URL cleaning, retention, integrity check",
+      "status": "PASS",
+      "evidence": "Script contains: URL schema param cleanup, MAX_BACKUPS retention, pg_restore -l integrity check"
+    },
+    {
+      "section": "BACKUP",
+      "test": "7.3 db-restore-verify.ts checks tables, RLS, and critical indexes",
+      "status": "PASS",
+      "evidence": "Script verified: table checks, rowsecurity checks, Phase 16.2A index checks"
+    },
+    {
+      "section": "FAIL",
+      "test": "8.1 Redis client gracefully returns null on unavailability/edge-runtime",
+      "status": "PASS",
+      "evidence": "redis/client.ts has: NEXT_RUNTIME edge check, null returns, dynamic require(\"ioredis\")"
+    },
+    {
+      "section": "FAIL",
+      "test": "8.2 DB pool has connection/idle timeout and max pool configured",
+      "status": "PASS",
+      "evidence": "db/client.ts has: connectionTimeoutMillis, idleTimeoutMillis, max pool size"
+    },
+    {
+      "section": "FAIL",
+      "test": "8.3 /api/health endpoint checks both DB and Redis",
+      "status": "PASS",
+      "evidence": "health/route.ts verifies DB with SELECT 1 and Redis with .ping()"
+    },
+    {
+      "section": "FAIL",
+      "test": "8.4 All Docker services have restart: unless-stopped",
+      "status": "PASS",
+      "evidence": "Found 5 restart policies for 5 services"
+    },
+    {
+      "section": "FAIL",
+      "test": "8.5 Redis unavailable confirmed (ECONNREFUSED on port 6379)",
+      "status": "PASS",
+      "evidence": "Redis ECONNREFUSED confirmed — application code handles this gracefully via null returns"
+    },
+    {
+      "section": "AI",
+      "test": "9.1 tool-executor.ts has auth checks, concurrency lock, audit logging, input validation",
+      "status": "FAIL",
+      "evidence": "authCheck=false skipLocked=true auditLog=true inputVal=false"
+    },
+    {
+      "section": "AI",
+      "test": "9.2 Cross-tenant booking cancellation blocked by RLS",
+      "status": "NOT_VERIFIED",
+      "evidence": "Could not create test booking for cross-tenant cancel test"
+    },
+    {
+      "section": "AI",
+      "test": "9.3 Prompt-injection via parameterized AI inputs safely handled",
+      "status": "PASS",
+      "evidence": "Injected payload \"'; SELECT * FROM users; --\" → 0 rows, users table intact (2 rows)"
+    },
+    {
+      "section": "INFRA",
+      "test": "10.1 Log rotation configured for all 5 services",
+      "status": "PASS",
+      "evidence": "Found 5x max-size:\"10m\" and 5x max-file:\"3\""
+    },
+    {
+      "section": "INFRA",
+      "test": "10.2 DB and Redis ports bound to 127.0.0.1 (not 0.0.0.0)",
+      "status": "PASS",
+      "evidence": "docker-compose.yml: 127.0.0.1:5432:5432 and 127.0.0.1:6379:6379 confirmed"
+    },
+    {
+      "section": "INFRA",
+      "test": "10.3 PostgreSQL port 5432 not exposed on 0.0.0.0",
+      "status": "FAIL",
+      "evidence": "PostgreSQL is exposed on 0.0.0.0:5432 — publicly accessible!"
+    }
+  ]
+}
