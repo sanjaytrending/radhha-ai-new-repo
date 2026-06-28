@@ -1,0 +1,18 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+!.env.production
+backups
+*.dump
+.claude
+.vscode
+hotel ai bot
+web-app/node_modules
+web-app/.next
+websocket-server/node_modules
+websocket-server/dist
+**/*.md
+!web-app/README.md
