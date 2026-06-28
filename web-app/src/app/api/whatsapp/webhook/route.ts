@@ -45,13 +45,19 @@ export async function GET(req: Request) {
 }
 
 // RAG Vector search context lookup helper (reused for WhatsApp routing)
-async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini'): Promise<string> {
+async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai'): Promise<string> {
   try {
-    const embedModel = provider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
-    const apiKey = provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
+    let embedProvider: 'openai' | 'gemini' = 'gemini';
+    if (provider === 'openai') {
+      embedProvider = 'openai';
+    } else if (provider === 'xai') {
+      embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
+    }
+    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
+    const apiKey = embedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
     if (!apiKey) return '';
 
-    const embedRes = await generateEmbedding(provider, embedModel, apiKey, query);
+    const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, query);
     const searchQuery = `
       SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score
       FROM embeddings e

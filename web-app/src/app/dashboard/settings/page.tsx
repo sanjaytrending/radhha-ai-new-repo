@@ -343,6 +343,7 @@ export default function SettingsPage() {
   const modelOptions: Record<string, string[]> = {
     gemini: ['gemini-2.0-flash', 'gemini-2.0-pro', 'gemini-1.5-flash', 'gemini-1.5-pro'],
     openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
+    xai: ['grok-2-1212', 'grok-beta'],
   };
 
   return (
@@ -558,6 +559,7 @@ export default function SettingsPage() {
                     >
                       <option value="gemini">Google Gemini</option>
                       <option value="openai">OpenAI GPT</option>
+                      <option value="xai">xAI Grok</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">

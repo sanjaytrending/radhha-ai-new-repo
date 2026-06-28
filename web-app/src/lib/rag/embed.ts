@@ -74,16 +74,31 @@ const EMBEDDING_PRICING = {
  * Estimates or retrieves prompt tokens and calculates estimated cost in USD.
  */
 export async function generateEmbedding(
-  provider: 'openai' | 'gemini',
+  provider: 'openai' | 'gemini' | 'xai',
   model: string,
   apiKey: string,
   text: string
 ): Promise<AIEmbeddingResponse> {
-  const cleanProvider = provider.toLowerCase().trim();
-  const cleanModel = model.toLowerCase().trim();
+  let cleanProvider = provider.toLowerCase().trim();
+  let cleanModel = model.toLowerCase().trim();
+  let cleanApiKey = apiKey;
+
+  if (cleanProvider === 'xai') {
+    if (process.env.GEMINI_API_KEY) {
+      cleanProvider = 'gemini';
+      cleanModel = 'text-embedding-004';
+      cleanApiKey = process.env.GEMINI_API_KEY;
+    } else if (process.env.OPENAI_API_KEY) {
+      cleanProvider = 'openai';
+      cleanModel = 'text-embedding-3-small';
+      cleanApiKey = process.env.OPENAI_API_KEY;
+    } else {
+      throw new Error('No API key configured for embedding fallback.');
+    }
+  }
 
   if (cleanProvider === 'openai') {
-    const openai = new OpenAI({ apiKey });
+    const openai = new OpenAI({ apiKey: cleanApiKey });
     const response = await openai.embeddings.create({
       model: cleanModel || 'text-embedding-3-small',
       input: text,
@@ -100,7 +115,7 @@ export async function generateEmbedding(
 
     return { embedding, tokens, cost };
   } else if (cleanProvider === 'gemini') {
-    const genAI = new GoogleGenerativeAI(apiKey);
+    const genAI = new GoogleGenerativeAI(cleanApiKey);
     const selectedModel = cleanModel || 'text-embedding-004';
     const modelInstance = genAI.getGenerativeModel({ model: selectedModel });
     

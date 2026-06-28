@@ -1,0 +1,13 @@
+{
+  "name": "hotel-ai-bot-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix websocket-server && npm install --prefix web-app --legacy-peer-deps",
+    "postinstall": "npm run install:all",
+    "dev": "npx concurrently --kill-others \"npm run dev --prefix websocket-server\" \"npm run dev --prefix web-app\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

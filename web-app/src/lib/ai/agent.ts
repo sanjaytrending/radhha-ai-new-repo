@@ -251,9 +251,14 @@ export async function runRadhaAgent(
   // Resolve API Credentials
   const provider = hotel.model_config.provider;
   const modelName = hotel.model_config.model;
-  const apiKey = provider === 'openai'
-    ? process.env.OPENAI_API_KEY
-    : process.env.GEMINI_API_KEY;
+  let apiKey = '';
+  if (provider === 'openai') {
+    apiKey = process.env.OPENAI_API_KEY || '';
+  } else if (provider === 'gemini') {
+    apiKey = process.env.GEMINI_API_KEY || '';
+  } else if (provider === 'xai') {
+    apiKey = process.env.XAI_API_KEY || '';
+  }
 
   if (!apiKey) {
     throw new Error(`API key for provider ${provider} is not configured in environment.`);

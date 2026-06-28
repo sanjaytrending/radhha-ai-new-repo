@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Production build output
+dist/
+
+# Configuration / Environment secrets
+.env
+.env.production
+.env.local
+
+# Logs
+*.log
+logs/

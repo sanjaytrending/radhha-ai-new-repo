@@ -1,5 +1,6 @@
 import { callOpenAI, ChatMessage, AIResponse } from './openai';
 import { callGemini } from './gemini';
+import { callXAI } from './xai';
 
 // Pricing table (Cost per token in USD)
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
@@ -26,6 +27,14 @@ const MODEL_PRICING: Record<string, { input: number; output: number }> = {
   'gemini-1.5-flash': {
     input: 0.000000075, // $0.075 per 1M tokens
     output: 0.0000003, // $0.30 per 1M tokens
+  },
+  'grok-2-1212': {
+    input: 0.0000020, // $2.00 per 1M tokens
+    output: 0.0000100, // $10.00 per 1M tokens
+  },
+  'grok-beta': {
+    input: 0.0000020, // $2.00 per 1M tokens
+    output: 0.0000100, // $10.00 per 1M tokens
   }
 };
 
@@ -49,7 +58,7 @@ export function calculateAICost(
  * Main routing prompt call to invoke the configured AI Provider.
  */
 export async function executeAIAgent(
-  provider: 'openai' | 'gemini',
+  provider: 'openai' | 'gemini' | 'xai',
   model: string,
   apiKey: string,
   messages: ChatMessage[],
@@ -61,6 +70,8 @@ export async function executeAIAgent(
     return callOpenAI(apiKey, model, messages, tools);
   } else if (cleanProvider === 'gemini') {
     return callGemini(apiKey, model, messages, tools);
+  } else if (cleanProvider === 'xai') {
+    return callXAI(apiKey, model, messages, tools);
   } else {
     throw new Error(`Unsupported AI Provider: ${provider}`);
   }
