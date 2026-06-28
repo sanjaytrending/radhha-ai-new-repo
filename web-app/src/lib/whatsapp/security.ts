@@ -1,4 +1,7 @@
 import net from 'net';
+import { getChildLogger } from '../logger';
+
+const logger = getChildLogger('whatsapp-security');
 
 // Supported audio formats for guest voice note processing
 const SUPPORTED_AUDIO_EXTENSIONS = ['.ogg', '.opus', '.mp3', '.wav', '.m4a'];
@@ -48,7 +51,7 @@ export async function scanFileBuffer(
   // 1. EICAR Test Signature Check
   const textSample = buffer.toString('utf8');
   if (textSample.includes(EICAR_SIGNATURE)) {
-    console.error(`[Malware Alert] EICAR Antivirus Test Signature detected in file: ${fileName}`);
+    logger.error({ fileName }, '[Malware Alert] EICAR Antivirus Test Signature detected in file');
     throw new Error('Security Violation: Malware/Virus Signature Detected (EICAR Test File)');
   }
 
@@ -60,28 +63,28 @@ export async function scanFileBuffer(
   const isDev = process.env.WHATSAPP_DEV_MODE === 'true' || process.env.NODE_ENV !== 'production';
 
   if (!host) {
-    console.log(`[ClamAV Scan Bypass] No CLAMAV_HOST configured. Local dev bypass for: ${fileName}`);
+    logger.info({ fileName }, '[ClamAV Scan Bypass] No CLAMAV_HOST configured. Local dev bypass');
     return;
   }
 
-  console.log(`[ClamAV Scan] Scanning ${fileName} (${buffer.length} bytes) via daemon ${host}:${port}...`);
+  logger.info({ fileName, length: buffer.length, host, port }, '[ClamAV Scan] Scanning file via daemon');
 
   try {
     const result = await scanViaClamAVDaemon(host, port, buffer);
     if (!result.ok) {
-      console.error(`[Malware Alert] ClamAV detected thread: ${result.virus}`);
+      logger.error({ virus: result.virus }, '[Malware Alert] ClamAV detected thread');
       throw new Error(`Security Violation: Malware/Virus Signature Detected (${result.virus})`);
     }
-    console.log(`[ClamAV Scan Clean] ${fileName} passed malware checks.`);
+    logger.info({ fileName }, '[ClamAV Scan Clean] File passed malware checks');
   } catch (err: any) {
-    console.error('[ClamAV Daemon Connect Error]:', err.message);
+    logger.error({ err }, '[ClamAV Daemon Connect Error]');
     
     // In production, block the upload if the scanner is offline to prevent security bypasses
     if (!isDev) {
       throw new Error(`Security system offline: Could not connect to ClamAV network scanner. Upload rejected.`);
     }
     
-    console.log(`[ClamAV Scan Bypass] Connection failed. Local dev bypass active for: ${fileName}`);
+    logger.info({ fileName }, '[ClamAV Scan Bypass] Connection failed. Local dev bypass active');
   }
 }
 

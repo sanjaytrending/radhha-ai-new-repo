@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
+import Image from 'next/image';
 import { 
   User, Building, Shield, Activity, Save, Loader2, 
-  Smartphone, Eye, LogOut, CheckCircle2, AlertTriangle, Key
+  Smartphone, LogOut, CheckCircle2, AlertTriangle, Key
 } from 'lucide-react';
 
 interface UserSessionData {
@@ -55,7 +56,6 @@ export default function SettingsPage() {
 
   // Security MFA settings
   const [mfaEnabled, setMfaEnabled] = useState(false);
-  const [mfaLoading, setMfaLoading] = useState(false);
   const [mfaError, setMfaError] = useState('');
   const [mfaSetupData, setMfaSetupData] = useState<{
     secret: string;
@@ -105,7 +105,7 @@ export default function SettingsPage() {
       } else {
         setHotelError(data.error || 'Failed to fetch hotel settings');
       }
-    } catch (err) {
+    } catch {
       setHotelError('Failed to fetch hotel settings');
     } finally {
       setHotelLoading(false);
@@ -141,7 +141,7 @@ export default function SettingsPage() {
       } else {
         setSessionsError(data.error || 'Failed to load sessions.');
       }
-    } catch (err) {
+    } catch {
       setSessionsError('Failed to fetch active sessions.');
     } finally {
       setSessionsLoading(false);
@@ -182,7 +182,7 @@ export default function SettingsPage() {
       } else {
         setHotelError(data.error || 'Failed to update settings.');
       }
-    } catch (err) {
+    } catch {
       setHotelError('Failed to update hotel settings.');
     } finally {
       setHotelSaveLoading(false);
@@ -243,7 +243,7 @@ export default function SettingsPage() {
       } else {
         setMfaError(data.error || 'Failed to initialize MFA setup.');
       }
-    } catch (err) {
+    } catch {
       setMfaError('Failed to start MFA setup.');
     }
   }
@@ -271,7 +271,7 @@ export default function SettingsPage() {
       } else {
         setMfaError(data.error || 'MFA validation failed.');
       }
-    } catch (err) {
+    } catch {
       setMfaError('Failed to verify MFA code.');
     }
   }
@@ -302,7 +302,7 @@ export default function SettingsPage() {
       } else {
         setMfaError(data.error || 'Failed to disable MFA.');
       }
-    } catch (err) {
+    } catch {
       setMfaError('Failed to disable Two-Factor Authentication.');
     }
   }
@@ -742,7 +742,14 @@ export default function SettingsPage() {
                     
                     <div className="flex flex-col md:flex-row gap-6">
                       <div className="bg-white p-3 rounded-lg border border-neutral-200 inline-block self-start">
-                        <img src={mfaSetupData.qr_code_url} alt="MFA QR Code" className="w-44 h-44 block" />
+                        <Image 
+                          src={mfaSetupData.qr_code_url} 
+                          alt="MFA QR Code" 
+                          width={176} 
+                          height={176} 
+                          className="block"
+                          unoptimized={true}
+                        />
                       </div>
                       <div className="flex-1 space-y-4">
                         <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">

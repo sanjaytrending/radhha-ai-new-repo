@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { verifyPaymentSignature } from '@/lib/payments/razorpay';
 import { writeAuditLog } from '@/lib/security/audit';
@@ -38,7 +38,8 @@ export async function POST(req: Request) {
     }
 
     // 2. Fetch payment row matching order
-    const payRes = await db.query(
+    const payRes = await db.tenantQuery(
+      sessionHotelId,
       `SELECT id, hotel_id, booking_id, amount, status FROM payments WHERE razorpay_order_id = $1`,
       [razorpay_order_id]
     );
@@ -89,7 +90,8 @@ export async function POST(req: Request) {
     }
 
     // Fetch guest details for notification
-    const guestRes = await db.query(
+    const guestRes = await db.tenantQuery(
+      payment.hotel_id,
       `SELECT g.name FROM bookings b JOIN guests g ON b.guest_id = g.id WHERE b.id = $1`,
       [payment.booking_id]
     );

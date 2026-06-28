@@ -1,4 +1,4 @@
-import { db } from '@/lib/db/client';
+import { db } from '../db/client';
 
 function parseLocalDate(dateStr: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -12,10 +12,6 @@ function formatDateISO(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-interface GrowthStats {
-  occupancy_growth: number;
-  revenue_growth: number;
-}
 
 /**
  * Scheduled Report Compiler.
@@ -57,7 +53,8 @@ export async function generatePMSReport(
   }
 
   // 1. Fetch all pre-aggregated daily metrics rows within range
-  const metricsRes = await db.query(
+  const metricsRes = await db.tenantQuery(
+    hotelId,
     `SELECT * FROM daily_pms_metrics 
      WHERE hotel_id = $1 AND date >= CAST($2 AS DATE) AND date <= CAST($3 AS DATE)
      ORDER BY date ASC`,
@@ -160,7 +157,8 @@ export async function generatePMSReport(
       prevToDate = formatDateISO(prevMonthLast);
     }
 
-    const prevMetricsRes = await db.query(
+    const prevMetricsRes = await db.tenantQuery(
+      hotelId,
       `SELECT SUM(daily_revenue)::double precision as revenue, 
               AVG(occupancy_rate)::double precision as occupancy 
        FROM daily_pms_metrics 
@@ -179,7 +177,8 @@ export async function generatePMSReport(
   }
 
   // 3. Upsert compiled report row
-  const reportUpsert = await db.query(
+  const reportUpsert = await db.tenantQuery(
+    hotelId,
     `INSERT INTO pms_reports (hotel_id, report_type, date, generated_from, generated_to, data)
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (hotel_id, report_type, date) DO UPDATE SET

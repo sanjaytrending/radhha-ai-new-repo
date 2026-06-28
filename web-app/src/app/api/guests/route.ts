@@ -32,7 +32,8 @@ export async function GET(req: NextRequest) {
       ? [hotelId, `%${search}%`]
       : [hotelId];
 
-    const result = await db.query(
+    const result = await db.tenantQuery(
+      hotelId,
       `SELECT 
         g.id,
         g.name,

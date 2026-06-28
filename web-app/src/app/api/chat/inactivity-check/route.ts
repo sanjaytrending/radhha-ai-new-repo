@@ -23,7 +23,7 @@ export async function POST(req: Request) {
         AND status IN ('human_handling', 'waiting_for_staff')
         AND updated_at < CURRENT_TIMESTAMP - CAST($1 || ' MINUTE' AS INTERVAL)
     `;
-    
+
     const result = await db.query(query, [INACTIVITY_THRESHOLD_MINUTES]);
     const timedOutConversations = result.rows;
 
@@ -52,7 +52,8 @@ export async function POST(req: Request) {
 
       // Save system message indicating auto-revert (seamless guest experience)
       const systemMessage = "I'm still here to help! Radha AI has stepped back in to assist you.";
-      await db.query(
+      await db.tenantQuery(
+        hotelId,
         `INSERT INTO messages (conversation_id, sender_type, sender_name, message, delivery_status)
          VALUES ($1, 'ai', 'Radha AI', $2, 'sent')`,
         [convId, systemMessage]
@@ -67,7 +68,8 @@ export async function POST(req: Request) {
       });
 
       // Send the auto-revert message event to dashboard
-      const lastMsgRes = await db.query(
+      const lastMsgRes = await db.tenantQuery(
+        hotelId,
         'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT 1',
         [convId]
       );

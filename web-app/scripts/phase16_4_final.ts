@@ -21,7 +21,9 @@ function loadEnv() {
       if (match) {
         let v = match[2]?.trim() || '';
         if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1,-1);
-        process.env[match[1]] = v;
+        if (!process.env[match[1]]) {
+          process.env[match[1]] = v;
+        }
       }
     });
   }

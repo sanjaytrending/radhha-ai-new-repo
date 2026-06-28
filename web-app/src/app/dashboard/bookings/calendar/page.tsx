@@ -7,16 +7,11 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Plus, 
-  Info, 
   X, 
-  Calendar as CalendarIcon, 
-  Check, 
   AlertTriangle,
   User, 
   Trash,
-  Settings,
   Hammer,
-  Sparkles,
   Search,
   Filter
 } from 'lucide-react';

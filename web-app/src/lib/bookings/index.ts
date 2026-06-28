@@ -24,27 +24,15 @@ export interface PricingDetails {
 }
 
 /**
- * Computes pricing details based on room type base price and duration.
+ * Synchronously computes pricing details based on room base price and dates.
  * Default tax rate is 18% GST.
  */
-export async function calculateBookingPrice(
-  hotelId: string,
-  roomTypeId: string,
+export function calculatePricingDetails(
+  basePrice: number,
   checkIn: string,
   checkOut: string,
   discountAmount: number = 0
-): Promise<PricingDetails> {
-  const query = `
-    SELECT base_price FROM room_types 
-    WHERE id = $1 AND hotel_id = $2
-  `;
-  const res = await db.query(query, [roomTypeId, hotelId]);
-  if (res.rowCount === 0) {
-    throw new Error('Room type not found.');
-  }
-
-  const basePrice = parseFloat(res.rows[0].base_price);
-  
+): PricingDetails {
   const inDate = new Date(checkIn);
   const outDate = new Date(checkOut);
   const diffMs = outDate.getTime() - inDate.getTime();
@@ -65,6 +53,30 @@ export async function calculateBookingPrice(
     totalAmount: Math.round(totalAmount * 100) / 100,
     nights,
   };
+}
+
+/**
+ * Computes pricing details based on room type base price and duration.
+ * Default tax rate is 18% GST.
+ */
+export async function calculateBookingPrice(
+  hotelId: string,
+  roomTypeId: string,
+  checkIn: string,
+  checkOut: string,
+  discountAmount: number = 0
+): Promise<PricingDetails> {
+  const query = `
+    SELECT base_price FROM room_types 
+    WHERE id = $1 AND hotel_id = $2
+  `;
+  const res = await db.tenantQuery(hotelId, query, [roomTypeId, hotelId]);
+  if (res.rowCount === 0) {
+    throw new Error('Room type not found.');
+  }
+
+  const basePrice = parseFloat(res.rows[0].base_price);
+  return calculatePricingDetails(basePrice, checkIn, checkOut, discountAmount);
 }
 
 /**
@@ -95,7 +107,7 @@ export async function checkRoomAvailability(
   `;
   const overlappingRes = await client.query(overlappingQuery, [hotelId, roomId, checkOut, checkIn]);
 
-  
+
   if (overlappingRes.rowCount && overlappingRes.rowCount > 0) {
     return {
       vacant: false,

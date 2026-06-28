@@ -22,7 +22,7 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 
 async function initializeBuckets() {
   console.log('[Supabase Storage] Initializing buckets...');
-  const buckets = ['documents', 'media', 'chats'];
+  const buckets = ['documents', 'media', 'chats', 'room-images'];
   
   const { data: list, error: listError } = await supabase.storage.listBuckets();
   if (listError) {
@@ -38,7 +38,7 @@ async function initializeBuckets() {
     } else {
       console.log(`Creating bucket: "${bucket}"...`);
       const { error: createError } = await supabase.storage.createBucket(bucket, {
-        public: false, // Private bucket for security
+        public: bucket === 'room-images', // Public bucket for room photos/marketing assets
       });
       
       if (createError) {

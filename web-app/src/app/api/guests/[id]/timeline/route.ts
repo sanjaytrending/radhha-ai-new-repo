@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 
 export async function GET(
   req: Request,
@@ -16,6 +16,12 @@ export async function GET(
     const { hotel_id: sessionHotelId, role: userRole } = session.user as any;
     const { id } = await params;
     
+    // Validate UUID format to prevent database query errors on malformed parameters (e.g. 'undefined')
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!id || !uuidRegex.test(id)) {
+      return NextResponse.json({ error: 'Invalid guest ID format.' }, { status: 400 });
+    }
+    
     const { searchParams } = new URL(req.url);
     const hotelId = userRole === 'Super Admin'
       ? (searchParams.get('hotel_id') || sessionHotelId)
@@ -26,7 +32,8 @@ export async function GET(
     }
 
     // 1. Fetch Guest CRM details
-    const guestRes = await db.query(
+    const guestRes = await db.tenantQuery(
+      hotelId,
       'SELECT id, name, email, phone, created_at FROM guests WHERE id = $1 AND hotel_id = $2',
       [id, hotelId]
     );
@@ -43,7 +50,7 @@ export async function GET(
       WHERE guest_id = $1 AND hotel_id = $2
       ORDER BY created_at DESC
     `;
-    const bookingsRes = await db.query(bookingsQuery, [id, hotelId]);
+    const bookingsRes = await db.tenantQuery(hotelId, bookingsQuery, [id, hotelId]);
 
     // 3. Fetch active conversations and platform info
     const conversationsQuery = `
@@ -52,7 +59,7 @@ export async function GET(
       WHERE guest_id = $1 AND hotel_id = $2
       ORDER BY created_at DESC
     `;
-    const convRes = await db.query(conversationsQuery, [id, hotelId]);
+    const convRes = await db.tenantQuery(hotelId, conversationsQuery, [id, hotelId]);
 
     // 4. Aggregate events into a chronological timeline array
     const timelineEvents: any[] = [];

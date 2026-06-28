@@ -4,6 +4,8 @@ import { verifyWebhookSignature } from '@/lib/payments/razorpay';
 import { writeAuditLog } from '@/lib/security/audit';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { notifyPaymentReceived } from '@/lib/notifications';
+import { enqueueBackgroundJob } from '@/lib/jobs/worker';
+import { createEmailLogEntry } from '@/lib/email/email';
 
 /**
  * POST /api/payments/webhook
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
 
       // Update Database
       const payRes = await db.query(
-        `SELECT id, hotel_id, booking_id, status FROM payments WHERE razorpay_order_id = $1`,
+        `SELECT * FROM get_payment_by_order_id($1)`,
         [orderId]
       );
 
@@ -97,12 +99,47 @@ export async function POST(req: Request) {
             pgClient.release();
           }
 
-          // Fetch guest name
-          const guestRes = await db.query(
-            `SELECT g.name FROM bookings b JOIN guests g ON b.guest_id = g.id WHERE b.id = $1`,
-            [payment.booking_id]
-          );
-          const guestName = guestRes.rows[0]?.name || 'Guest';
+          // Fetch full guest, hotel and payment details for receipt email
+          const detailsQuery = `
+            SELECT g.name as guest_name, g.email as guest_email, b.booking_reference, h.name as hotel_name, p.method, p.amount
+            FROM bookings b
+            JOIN guests g ON b.guest_id = g.id
+            JOIN hotels h ON b.hotel_id = h.id
+            JOIN payments p ON p.booking_id = b.id
+            WHERE b.id = $1 AND p.razorpay_payment_id = $2
+            LIMIT 1
+          `;
+          const detailsRes = await db.tenantQuery(payment.hotel_id, detailsQuery, [payment.booking_id, paymentId]);
+          
+          let guestName = 'Guest';
+          if (detailsRes.rowCount && detailsRes.rowCount > 0) {
+            const details = detailsRes.rows[0];
+            guestName = details.guest_name || 'Guest';
+            
+            // Queue payment receipt email job asynchronously
+            if (details.guest_email) {
+              const receiptSubject = `Payment Receipt — Booking ${details.booking_reference}`;
+              const receiptLogId = await createEmailLogEntry(payment.hotel_id, details.guest_email, receiptSubject);
+
+              await enqueueBackgroundJob(payment.hotel_id, 'send_email', {
+                emailType: 'payment_receipt',
+                recipient: details.guest_email,
+                payload: {
+                  guestName: details.guest_name || 'Guest',
+                  hotelName: details.hotel_name,
+                  bookingRef: details.booking_reference,
+                  paymentId: paymentId,
+                  amount: details.amount.toString(),
+                  currency: 'INR',
+                  method: details.method || 'Razorpay',
+                  date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+                },
+                logId: receiptLogId
+              }).catch((jobErr) => {
+                console.error('[Queue Payment Receipt Job Error]:', jobErr);
+              });
+            }
+          }
 
           // Audit Log
           writeAuditLog(
@@ -141,7 +178,7 @@ export async function POST(req: Request) {
 
       // Update Database
       const payRes = await db.query(
-        `SELECT id, hotel_id, booking_id FROM payments WHERE razorpay_order_id = $1`,
+        `SELECT * FROM get_payment_by_order_id($1)`,
         [orderId]
       );
 

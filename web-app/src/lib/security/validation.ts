@@ -18,11 +18,13 @@ export const credentialsSchema = z.object({
   mfaToken: z.string().length(6, { message: 'MFA token must be exactly 6 digits.' }).regex(/^\d+$/).optional(),
 });
 
+const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 // 2. Booking creation validation schema
 export const bookingSchema = z.object({
-  hotel_id: z.string().uuid({ message: 'Invalid hotel ID format.' }),
-  guest_id: z.string().uuid({ message: 'Invalid guest ID format.' }),
-  room_id: z.string().uuid({ message: 'Invalid room ID format.' }),
+  hotel_id: z.string().regex(uuidRegex, { message: 'Invalid hotel ID format.' }),
+  guest_id: z.string().regex(uuidRegex, { message: 'Invalid guest ID format.' }),
+  room_id: z.string().regex(uuidRegex, { message: 'Invalid room ID format.' }),
   check_in: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'Check-in must be formatted as YYYY-MM-DD.' }),
   check_out: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'Check-out must be formatted as YYYY-MM-DD.' }),
   subtotal: z.number().nonnegative({ message: 'Subtotal cannot be negative.' }),
@@ -34,14 +36,14 @@ export const bookingSchema = z.object({
 
 // 3. Message/Chat payload schema
 export const messageSchema = z.object({
-  conversation_id: z.string().uuid({ message: 'Invalid conversation ID format.' }),
+  conversation_id: z.string().regex(uuidRegex, { message: 'Invalid conversation ID format.' }),
   message: secureString(1000),
   media_url: z.string().url().max(1000).optional().nullable(),
 });
 
 // 4. WhatsApp Configuration/Account schema
 export const whatsappAccountSchema = z.object({
-  hotel_id: z.string().uuid({ message: 'Invalid hotel ID format.' }),
+  hotel_id: z.string().regex(uuidRegex, { message: 'Invalid hotel ID format.' }),
   phone_number_id: secureString(100),
   waba_id: secureString(100).optional(),
   phone_number: secureString(50).regex(/^\+?[1-9]\d{1,14}$/, { message: 'Phone number must follow E.164 conventions.' }),
@@ -52,7 +54,8 @@ export const whatsappAccountSchema = z.object({
 
 // 5. File upload metadata schema
 export const fileMetadataSchema = z.object({
-  hotel_id: z.string().uuid({ message: 'Invalid hotel ID format.' }),
+  hotel_id: z.string().regex(uuidRegex, { message: 'Invalid hotel ID format.' }),
+
   fileName: secureString(255),
   mimeType: z.string().max(100),
   fileSize: z.number().max(10 * 1024 * 1024, { message: 'File size exceeds maximum limit of 10MB.' }),

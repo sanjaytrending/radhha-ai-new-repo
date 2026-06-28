@@ -1,4 +1,4 @@
-import { db } from '@/lib/db/client';
+import { db } from '../db/client';
 
 function parseLocalDate(dateStr: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -29,7 +29,7 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
     await pgClient.query('BEGIN');
     
     // Enable Row-Level Security tenant parameter
-    await pgClient.query("SELECT set_config('app.current_hotel_id', $1, true)", [hotelId]);
+    await pgClient.query("SELECT set_config('app.current_hotel_id', $1::text, true)", [hotelId]);
 
     // 1. Property Rooms Base Count
     const roomsCountRes = await pgClient.query(
@@ -54,15 +54,7 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
     );
     const occupiedRooms = activeBookingsRes.rowCount || 0;
 
-    // 3. Blocked Rooms
-    const blockedRoomsRes = await pgClient.query(
-      `SELECT COUNT(DISTINCT room_id)::integer as count 
-       FROM room_blocks 
-       WHERE hotel_id = $1 
-         AND (CAST($2 AS DATE) >= start_time::date AND CAST($2 AS DATE) < end_time::date)`,
-      [hotelId, dateStr]
-    );
-    const blockedRooms = blockedRoomsRes.rows[0]?.count || 0;
+
 
     const occupancyRate = totalRooms > 0 ? (occupiedRooms / totalRooms) * 100 : 0.00;
 
@@ -388,14 +380,13 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
       [hotelId, dateStr]
     );
 
-    // Fetch staff handled chats count in bulk (staff_id or target_staff_id)
     const handledBulkRes = await pgClient.query(
       `WITH staff_flat AS (
          SELECT staff_id as user_id, conversation_id FROM handover_logs 
-         WHERE start_time::date = CAST($2 AS DATE) AND staff_id IS NOT NULL
+         WHERE start_time::date = CAST($1 AS DATE) AND staff_id IS NOT NULL
          UNION
          SELECT target_staff_id as user_id, conversation_id FROM handover_logs 
-         WHERE start_time::date = CAST($2 AS DATE) AND target_staff_id IS NOT NULL
+         WHERE start_time::date = CAST($1 AS DATE) AND target_staff_id IS NOT NULL
        )
        SELECT user_id, COUNT(DISTINCT conversation_id)::integer as count 
        FROM staff_flat 
@@ -413,29 +404,42 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
       handledMap.set(r.user_id, r.count);
     });
  
+    // Bulk UPSERT all staff metrics in a single query using UNNEST
+    // This eliminates the N+1 query pattern (previously one query per staff member).
+    const staffIds: string[] = [];
+    const handledCounts: number[] = [];
+    const takeoverCounts: number[] = [];
+    const avgResponseSeconds: number[] = [];
+
     for (const staff of staffRes.rows) {
       const staffId = staff.user_id;
       const sTakeover = takeoversMap.get(staffId) || { count: 0, avg_duration: 0 };
       const sHandled = handledMap.get(staffId) || 0;
- 
-      const upsertStaffQuery = `
+      staffIds.push(staffId);
+      handledCounts.push(sHandled);
+      takeoverCounts.push(sTakeover.count);
+      avgResponseSeconds.push(sTakeover.avg_duration);
+    }
+
+    if (staffIds.length > 0) {
+      const bulkUpsertStaffQuery = `
         INSERT INTO daily_staff_metrics (
           hotel_id, staff_id, date, conversations_handled, takeovers_count, avg_response_seconds
         )
-        VALUES ($1, $2, $3, $4, $5, $6)
+        SELECT $1, unnest($2::text[]), $3, unnest($4::integer[]), unnest($5::integer[]), unnest($6::integer[])
         ON CONFLICT (hotel_id, staff_id, date) DO UPDATE SET
           conversations_handled = EXCLUDED.conversations_handled,
           takeovers_count = EXCLUDED.takeovers_count,
           avg_response_seconds = EXCLUDED.avg_response_seconds,
           created_at = CURRENT_TIMESTAMP
       `;
-      await pgClient.query(upsertStaffQuery, [
+      await pgClient.query(bulkUpsertStaffQuery, [
         hotelId,
-        staffId,
+        staffIds,
         dateStr,
-        sHandled,
-        sTakeover.count,
-        sTakeover.avg_duration
+        handledCounts,
+        takeoverCounts,
+        avgResponseSeconds
       ]);
     }
 

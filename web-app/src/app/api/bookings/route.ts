@@ -1,35 +1,39 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { z } from 'zod';
 import { db, runWithRetry } from '@/lib/db/client';
 import { logger } from '@/lib/logger';
 import { 
   generateBookingReference, 
-  calculateBookingPrice, 
-  checkRoomAvailability, 
   logBookingHistory, 
-  logAnalyticsEvent 
+  logAnalyticsEvent,
+  calculatePricingDetails
 } from '@/lib/bookings';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { sendWhatsAppMessage } from '@/lib/whatsapp/api';
-import { notifyBookingCreated, notifyBookingCancelled } from '@/lib/notifications';
+import { notifyBookingCreated } from '@/lib/notifications';
+import { enqueueBackgroundJob } from '@/lib/jobs/worker';
+import { createEmailLogEntry } from '@/lib/email/email';
+
+const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 // Booking creation validation schema (inline — allows guest_id to be optional)
 const createBookingSchema = z.object({
-  room_id: z.string().uuid({ message: 'room_id must be a valid UUID.' }),
+  room_id: z.string().regex(uuidRegex, { message: 'room_id must be a valid UUID.' }),
   check_in: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'check_in must be YYYY-MM-DD.' }),
   check_out: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'check_out must be YYYY-MM-DD.' }),
   discount_amount: z.number().nonnegative({ message: 'discount_amount cannot be negative.' }).optional(),
   source: z.enum(['website', 'whatsapp', 'staff', 'walk_in', 'phone_call', 'ota']).optional(),
-  guest_id: z.string().uuid().optional(),
+  guest_id: z.string().regex(uuidRegex).optional(),
   guest_name: z.string().max(255).optional(),
   guest_phone: z.string().max(30).optional(),
   guest_email: z.string().email().max(255).optional(),
 });
 
 
-export async function GET(req: Request) {
+
+export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
@@ -48,7 +52,7 @@ export async function GET(req: Request) {
       WHERE b.hotel_id = $1
       ORDER BY b.created_at DESC
     `;
-    const result = await db.query(query, [hotelId]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId]);
 
     return NextResponse.json({
       success: true,
@@ -110,31 +114,19 @@ export async function POST(req: Request) {
       JOIN room_types rt ON r.room_type_id = rt.id
       WHERE r.id = $1 AND r.hotel_id = $2
     `;
-    const roomRes = await db.query(roomMetadataQuery, [room_id, hotel_id]);
+    const roomRes = await db.tenantQuery(hotel_id, roomMetadataQuery, [room_id, hotel_id]);
     if (roomRes.rowCount === 0) {
       return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
     }
     const { room_type_id, room_number, base_price } = roomRes.rows[0];
 
-    // Compute pricing details
-    const basePriceVal = parseFloat(base_price);
-    const inDate = new Date(check_in);
-    const outDate = new Date(check_out);
-    const diffMs = outDate.getTime() - inDate.getTime();
-    const nights = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    if (nights <= 0) {
-      return NextResponse.json({ error: 'Check-out date must be after check-in date.' }, { status: 400 });
+    // Compute pricing details using shared utility
+    let pricing;
+    try {
+      pricing = calculatePricingDetails(parseFloat(base_price), check_in, check_out, discount_amount ?? 0);
+    } catch (err: any) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
-    const subtotal = basePriceVal * nights;
-    const taxAmount = Math.round(subtotal * 0.18 * 100) / 100;
-    const totalAmount = Math.max(0, subtotal + taxAmount - (discount_amount ?? 0));
-    const pricing = {
-      subtotal: Math.round(subtotal * 100) / 100,
-      taxAmount,
-      discountAmount: discount_amount ?? 0,
-      totalAmount: Math.round(totalAmount * 100) / 100,
-      nights,
-    };
 
     pgClient = await db.getClient();
     // Start database transaction
@@ -222,7 +214,7 @@ export async function POST(req: Request) {
 
     // 4. Create Booking & Insert record
     const bookingRef = generateBookingReference();
-    const payStatus = amount_paid && parseFloat(amount_paid) >= pricing.totalAmount ? 'paid' : (amount_paid && parseFloat(amount_paid) > 0 ? 'partially_refunded' : 'pending');
+    const payStatus = amount_paid && parseFloat(amount_paid) >= pricing.totalAmount ? 'paid' : (amount_paid && parseFloat(amount_paid) > 0 ? 'partially_paid' : 'pending');
     const bookingStatus = payStatus === 'paid' ? 'confirmed' : 'pending';
     const bookingSource = source || 'staff';
 
@@ -254,7 +246,7 @@ export async function POST(req: Request) {
     // 5. Create Payment Record if amount paid is present
     if (amount_paid && parseFloat(amount_paid) > 0) {
       const insertPaymentQuery = `
-        INSERT INTO payments (hotel_id, booking_id, amount, status, payment_method, transaction_id)
+        INSERT INTO payments (hotel_id, booking_id, amount, status, method, razorpay_payment_id)
         VALUES ($1, $2, $3, 'completed', $4, $5)
       `;
       await pgClient.query(insertPaymentQuery, [
@@ -274,9 +266,50 @@ export async function POST(req: Request) {
     // 6. Asynchronous Event Logging (Outside transaction boundaries - non-blocking)
     // Run history logging, analytics, socket relays, and webhooks in the background with individual retries
     (async () => {
+      const tenantDb = {
+        query: (text: string, params?: any[]) => db.tenantQuery(hotel_id, text, params, staffUserId || undefined)
+      } as any;
+
+      // 0. Queue booking confirmation email if email is provided
+      if (guest_email && bookingStatus === 'confirmed') {
+        runWithRetry(async () => {
+          const detailsQuery = `
+            SELECT h.name as hotel_name, rt.name as room_type_name
+            FROM hotels h
+            JOIN room_types rt ON rt.hotel_id = h.id
+            WHERE h.id = $1 AND rt.id = $2
+            LIMIT 1
+          `;
+          const detailsRes = await db.tenantQuery(hotel_id, detailsQuery, [hotel_id, room_type_id]);
+          const hotelName = detailsRes.rows[0]?.hotel_name || 'Hotel';
+          const roomTypeName = detailsRes.rows[0]?.room_type_name || 'Room';
+
+          const bookingSubject = `Booking Confirmed — ${hotelName}`;
+          const bookingLogId = await createEmailLogEntry(hotel_id, guest_email, bookingSubject);
+
+          await enqueueBackgroundJob(hotel_id, 'send_email', {
+            emailType: 'booking_confirmation',
+            recipient: guest_email,
+            payload: {
+              guestName: guest_name || 'Guest',
+              hotelName,
+              roomType: roomTypeName,
+              checkIn: check_in,
+              checkOut: check_out,
+              confirmationCode: bookingRef,
+              totalAmount: pricing.totalAmount.toString(),
+              currency: 'INR',
+            },
+            logId: bookingLogId
+          });
+        }).catch((err) => {
+          logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Email Queue Failed]: ${err.message}`);
+        });
+      }
+
       // 1. Log modification history audit trail
       runWithRetry(() => logBookingHistory(
-        db as any,
+        tenantDb,
         hotel_id,
         booking.id,
         staffUserId || null,
@@ -295,7 +328,7 @@ export async function POST(req: Request) {
 
       // 2. Log Analytics Event
       runWithRetry(() => logAnalyticsEvent(
-        db as any,
+        tenantDb,
         hotel_id,
         'booking_created',
         'bookings',
@@ -339,13 +372,14 @@ export async function POST(req: Request) {
             WHERE hotel_id = $1 AND guest_id = $2 AND platform = 'whatsapp' 
             LIMIT 1
           `;
-          const convRes = await db.query(convQuery, [hotel_id, resolvedGuestId]);
+          const convRes = await db.tenantQuery(hotel_id, convQuery, [hotel_id, resolvedGuestId]);
           
           let conversationId;
           if (convRes.rowCount && convRes.rowCount > 0) {
             conversationId = convRes.rows[0].id;
           } else {
-            const createConv = await db.query(
+            const createConv = await db.tenantQuery(
+              hotel_id,
               "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) VALUES ($1, $2, 'whatsapp', 'active', 'ai') RETURNING id",
               [hotel_id, resolvedGuestId]
             );
@@ -388,7 +422,7 @@ export async function POST(req: Request) {
     if (pgClient) {
       try {
         await pgClient.query('ROLLBACK');
-      } catch (rollErr) {}
+      } catch {}
       pgClient.release();
     }
     console.error('[POST Booking Creation Error]:', error);

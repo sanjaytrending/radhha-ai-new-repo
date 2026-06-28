@@ -35,11 +35,6 @@ export function runWithCorrelationId<T>(id: string, fn: () => T): T {
   return correlationIdStore.run(id, fn);
 }
 
-// Retrieve the current correlation ID
-export function getCorrelationId(): string | undefined {
-  return correlationIdStore.getStore();
-}
-
 // Helper to get a child logger for a specific component
 export function getChildLogger(name: string) {
   return logger.child({ component: name });

@@ -21,7 +21,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const result = await db.query(
+    const result = await db.tenantQuery(
+      hotelId,
       'SELECT name, address, settings, model_config FROM hotels WHERE id = $1',
       [hotelId]
     );
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch existing settings to merge them
-    const existingRes = await db.query('SELECT settings, model_config FROM hotels WHERE id = $1', [hotel_id]);
+    const existingRes = await db.tenantQuery(hotel_id, 'SELECT settings, model_config FROM hotels WHERE id = $1', [hotel_id]);
     if (existingRes.rows.length === 0) {
       return NextResponse.json({ error: 'Hotel not found' }, { status: 404 });
     }
@@ -96,7 +97,8 @@ export async function POST(req: NextRequest) {
       ...(model_config || {})
     };
 
-    await db.query(
+    await db.tenantQuery(
+      hotel_id,
       `UPDATE hotels 
        SET name = $1, address = $2, settings = $3, model_config = $4 
        WHERE id = $5`,

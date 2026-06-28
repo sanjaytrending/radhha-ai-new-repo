@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import jwt from 'jsonwebtoken';
-import { authOptions } from '../[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 
 export async function GET() {
   try {
@@ -26,10 +26,13 @@ export async function GET() {
     }
 
     // 2. Generate short-lived WebSocket JWT (5-minute expiration window)
+    // The 'aud' claim ensures tokens issued for WebSocket access cannot be reused
+    // for any other JWT-authenticated service.
     const tokenPayload = {
       sub: userId,
       role: userRole,
-      hotel_id: hotelId
+      hotel_id: hotelId,
+      aud: 'websocket'
     };
 
     const socketToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: '5m' });

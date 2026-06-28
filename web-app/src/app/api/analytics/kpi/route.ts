@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
@@ -10,7 +10,7 @@ const ADMIN_ROLES = ['Hotel Admin', 'Super Admin'];
  * GET: Retrieves hotel KPI benchmarks.
  * If no benchmarks exist, inserts default targets.
  */
-export async function GET(req: Request) {
+export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1
       LIMIT 1
     `;
-    const result = await db.query(query, [hotelId]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId]);
 
     if (result.rowCount === 0) {
       // Create defaults
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
                   target_deflection_rate::double precision as target_deflection_rate, 
                   target_satisfaction::double precision as target_satisfaction
       `;
-      const insertRes = await db.query(insertQuery, [hotelId]);
+      const insertRes = await db.tenantQuery(hotelId, insertQuery, [hotelId]);
       return NextResponse.json({
         success: true,
         kpi: insertRes.rows[0],
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
                 target_satisfaction::double precision as target_satisfaction
     `;
 
-    const result = await db.query(upsertQuery, [
+    const result = await db.tenantQuery(hotelId, upsertQuery, [
       hotelId,
       target_occupancy ? parseFloat(target_occupancy) : null,
       target_adr ? parseFloat(target_adr) : null,

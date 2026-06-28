@@ -54,7 +54,8 @@ export async function POST(req: Request) {
     const appUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
     const resetUrl = `${appUrl}/reset-password?token=${rawToken}`;
 
-    sendPasswordResetEmail(email, user.name || 'User', resetUrl, 60).catch((err: any) =>
+    const userName = user.name || user.email?.split('@')[0] || 'User';
+    sendPasswordResetEmail(user.hotel_id, email, userName, resetUrl, 60).catch((err: any) =>
       console.error('[Forgot Password Email Error]:', err)
     );
 

@@ -14,7 +14,6 @@ import {
   ExternalLink,
   Plus,
   ShieldAlert,
-  CheckCircle2,
   HelpCircle
 } from 'lucide-react';
 

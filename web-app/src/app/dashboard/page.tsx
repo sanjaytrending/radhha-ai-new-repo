@@ -11,10 +11,7 @@ import {
   Server,
   Terminal,
   Cpu,
-  Users,
-  Compass,
-  ArrowUpRight,
-  Monitor
+  ArrowUpRight
 } from 'lucide-react';
 import SecurityAlertsWidget from '@/components/dashboard/SecurityAlertsWidget';
 
@@ -142,20 +139,11 @@ export default function DashboardOverview() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Top Header & Keyboard Shortcuts Panel */}
+      {/* Top Header Panel */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-neutral-200 dark:border-neutral-800 pb-5">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Radha PMS Control Center</h1>
           <p className="text-xs text-neutral-500">Live property management console, check-ins scheduler, and operational status logs.</p>
-        </div>
-
-        {/* Dense Shortcut Reference bar */}
-        <div className="flex flex-wrap items-center gap-2 bg-neutral-100 dark:bg-neutral-900 px-3 py-1.5 rounded-lg border border-neutral-200/50 dark:border-neutral-800/80 text-[10px] text-neutral-500 font-mono">
-          <span className="font-semibold text-neutral-400">Receptionist Hotkeys:</span>
-          <span><kbd className="bg-white dark:bg-neutral-800 px-1 border rounded shadow-xs">Ctrl+Shift+C</kbd> Calendar</span>
-          <span><kbd className="bg-white dark:bg-neutral-800 px-1 border rounded shadow-xs">Ctrl+Shift+D</kbd> Overview</span>
-          <span><kbd className="bg-white dark:bg-neutral-800 px-1 border rounded shadow-xs">Ctrl+Shift+L</kbd> Live Chats</span>
-          <span><kbd className="bg-white dark:bg-neutral-800 px-1 border rounded shadow-xs">Ctrl+K</kbd> Search</span>
         </div>
       </div>
 

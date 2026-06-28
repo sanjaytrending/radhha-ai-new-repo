@@ -5,8 +5,8 @@
  */
 
 import { getRedisClient } from './client';
-import type { RateLimiter, RateLimitResult } from '@/lib/security/rate-limiter';
-import { logSecurityEvent } from '@/lib/security/audit';
+import type { RateLimiter, RateLimitResult } from '../security/rate-limiter';
+import { logSecurityEvent } from '../security/audit';
 import crypto from 'crypto';
 
 const PREFIX = 'radha:rl:';
@@ -43,8 +43,13 @@ export class RedisRateLimiter implements RateLimiter {
     key: string,
     limit: number,
     windowSeconds: number,
-    hotelId: string | null = null
+    _hotelId: string | null = null
   ): Promise<boolean> {
+    // _hotelId is intentionally unused but kept for RateLimiter interface compatibility
+    // Production safety: never bypass rate limiting in production even if WHATSAPP_DEV_MODE is set
+    if (process.env.WHATSAPP_DEV_MODE === 'true' && process.env.NODE_ENV !== 'production' && !key.includes('test_')) {
+      return true;
+    }
     const client = getRedisClient();
     if (!client) {
       // Fail closed to prevent bypassing security perimeters when Redis is down

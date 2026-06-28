@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { initiateRefund } from '@/lib/payments/razorpay';
 import { writeAuditLog } from '@/lib/security/audit';
@@ -37,7 +37,8 @@ export async function POST(req: Request) {
     }
 
     // Fetch the payment row
-    const payRes = await db.query(
+    const payRes = await db.tenantQuery(
+      sessionHotelId,
       `SELECT id, hotel_id, booking_id, razorpay_payment_id, amount, status FROM payments WHERE id = $1`,
       [payment_id]
     );

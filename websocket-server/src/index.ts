@@ -83,3 +83,17 @@ const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {
   console.log(`[WebSocket Server] Running on port ${PORT}`);
 });
+
+const shutdown = () => {
+  console.log('[WebSocket Server] Shutting down gracefully...');
+  io.close(() => {
+    console.log('[WebSocket Server] Socket.IO server closed.');
+    httpServer.close(() => {
+      console.log('[WebSocket Server] HTTP server closed.');
+      process.exit(0);
+    });
+  });
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

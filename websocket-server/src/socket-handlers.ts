@@ -27,11 +27,18 @@ function validateSocketPayload(payload: unknown, allowedFields: string[]): boole
   const serialized = JSON.stringify(payload);
   if (Buffer.byteLength(serialized, 'utf8') > MAX_PAYLOAD_BYTES) {
     return false;
-  }
-
-  // Only allow whitelisted field names to prevent prototype pollution / unexpected keys
+  }    // Only allow whitelisted field names to prevent prototype pollution / unexpected keys
   const fields = Object.keys(payload as object);
-  return fields.every((f) => allowedFields.includes(f));
+  
+  // Validate that every allowed field value has a reasonable string length (max 200 chars)
+  // to prevent memory exhaustion via excessively long string values.
+  const MAX_FIELD_LENGTH = 200;
+  return fields.every((f) => {
+    if (!allowedFields.includes(f)) return false;
+    const val = (payload as Record<string, unknown>)[f];
+    if (typeof val === 'string' && val.length > MAX_FIELD_LENGTH) return false;
+    return true;
+  });
 }
 
 interface TokenBucket {
@@ -78,8 +85,9 @@ export function registerSocketHandlers(io: Server) {
     }
 
     try {
-      // Decode the NextAuth JWT token (Staff) or Custom JWT token (Guest)
-      const decoded = jwt.verify(token, JWT_SECRET!) as {
+      // Verify the token with audience claim to prevent token reuse across services.
+      // Tokens issued by the socket-token endpoint include aud: 'websocket'.
+      const decoded = jwt.verify(token, JWT_SECRET!, { audience: 'websocket' }) as {
         sub?: string;
         email?: string;
         role?: string;

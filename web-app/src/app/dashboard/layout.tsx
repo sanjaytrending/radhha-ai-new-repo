@@ -20,7 +20,9 @@ import {
   BarChart3,
   Loader2,
   Menu,
-  X
+  X,
+  Bot,
+  BedDouble
 } from 'lucide-react';
 
 import { disconnectSocketClient } from '@/lib/socket/client';
@@ -37,8 +39,10 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Overview', path: '/dashboard', icon: LayoutDashboard, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Live Chats', path: '/dashboard/chats', icon: MessageSquare, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist', 'Staff'] },
     { name: 'Reservations', path: '/dashboard/bookings', icon: Calendar, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
+    { name: 'Rooms & Gallery', path: '/dashboard/rooms', icon: BedDouble, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
+    { name: 'AI Console', path: '/dashboard/ai-test', icon: Bot, roles: ['Super Admin', 'Hotel Admin'] },
     { name: 'Settings', path: '/dashboard/settings', icon: Settings, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
   ];
 
@@ -159,9 +163,6 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 px-6">
           <ShieldCheck className="h-6 w-6 text-neutral-900 dark:text-white" />
           <span className="text-lg font-bold tracking-tight">Radha AI</span>
-          <span className="rounded-md bg-neutral-100 dark:bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
-            SaaS
-          </span>
         </div>
 
         {/* Navigation list */}
@@ -241,7 +242,6 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <span className="hidden sm:inline text-xs text-neutral-400">Press <kbd className="rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd> to search globally</span>
           </div>
 
           <div className="flex items-center gap-3">

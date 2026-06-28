@@ -1,23 +1,24 @@
 {
-  "timestamp": "2026-06-21T18:14:54.762Z",
+  "timestamp": "2026-06-23T04:01:59.886Z",
   "pass": 73,
   "fail": 0,
   "notVerified": 4,
   "total": 77,
   "goNoGo": "GO",
   "perfMetrics": {
-    "app_home_latency_ms": "104",
-    "ws_health_latency_ms": "9",
+    "app_home_latency_ms": "25",
+    "health_latency_ms": "45",
+    "ws_health_latency_ms": "3",
     "concurrent_booking_success": "5/5",
     "db_avg_ping_ms": "0",
     "db_max_ping_ms": "1",
-    "api_health_avg_ms": "3",
-    "concurrent_20_db_ms": "72",
-    "complex_query_ms": "6",
-    "db_pool_max": "20",
+    "api_health_avg_ms": "8",
+    "concurrent_20_db_ms": "61",
+    "complex_query_ms": "5",
+    "db_pool_max": "200",
     "query_bookings_by_hotel_ms": "3",
     "query_messages_by_conv_ms": "1",
-    "query_guests_by_hotel_ms": "2"
+    "query_guests_by_hotel_ms": "4"
   },
   "securityFindings": [],
   "fixesApplied": [],
@@ -26,25 +27,25 @@
       "section": "APP",
       "test": "A.1 Web-app (port 3000) responding",
       "status": "PASS",
-      "evidence": "HTTP 307 in 104ms — body preview: \"/login\"",
+      "evidence": "HTTP 200 in 25ms — body preview: \"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable ge\"",
       "command": "curl http://localhost:3000",
-      "ms": 104
+      "ms": 25
     },
     {
       "section": "APP",
       "test": "A.2 /api/health returns 200+healthy status",
       "status": "PASS",
-      "evidence": "HTTP 401 7ms body={\"error\":\"Unauthorized. Authenticated session required.\"}",
+      "evidence": "HTTP 200 45ms body={\"status\":\"UP\",\"timestamp\":\"2026-06-23T04:01:56.915Z\",\"components\":{\"db\":{\"status\":\"UP\",\"pool\":{\"writer\":{\"totalCount\":0,\"idleCount\":0,\"waitingCount\":0},\"reader\":{\"totalCount\":0,\"idleCount\":0,\"waiting",
       "command": "curl http://localhost:3000/api/health",
-      "ms": 7
+      "ms": 45
     },
     {
       "section": "APP",
       "test": "A.3 WebSocket server /health (port 4000)",
       "status": "PASS",
-      "evidence": "HTTP 200 9ms body=\"{\"status\":\"OK\",\"uptime\":359.7247022}\"",
+      "evidence": "HTTP 200 3ms body=\"{\"status\":\"OK\",\"uptime\":2076.1692027,\"clientsCount\":0,\"roomsCount\":0}\"",
       "command": "curl http://localhost:4000/health",
-      "ms": 9
+      "ms": 3
     },
     {
       "section": "APP",
@@ -57,14 +58,14 @@
       "section": "APP",
       "test": "A.5 No startup crash (health stable after 2s)",
       "status": "PASS",
-      "evidence": "HTTP 401 — app alive and stable",
+      "evidence": "HTTP 200 — app alive and stable",
       "command": "curl http://localhost:3000/api/health"
     },
     {
       "section": "DB",
       "test": "B.1 PostgreSQL running and accepting connections",
       "status": "PASS",
-      "evidence": "PostgreSQL 18.4 on x86_64-windows, compiled by msvc-19.44.35 | time=Sun Jun 21 2026 23:44:53 GMT+0530 (India Standard Time)",
+      "evidence": "PostgreSQL 18.4 on x86_64-windows, compiled by msvc-19.44.35 | time=Tue Jun 23 2026 09:31:59 GMT+0530 (India Standard Time)",
       "command": "SELECT version()"
     },
     {
@@ -127,17 +128,17 @@
       "section": "APP",
       "test": "C.1 NextAuth login endpoint reachable",
       "status": "PASS",
-      "evidence": "HTTP 302 29ms — endpoint live. body=\"\"",
+      "evidence": "HTTP 302 5ms — endpoint live. body=\"\"",
       "command": "POST /api/auth/callback/credentials",
-      "ms": 29
+      "ms": 5
     },
     {
       "section": "APP",
       "test": "C.2 /api/auth/signin endpoint responsive",
       "status": "PASS",
-      "evidence": "HTTP 302 7ms body=\"\"",
+      "evidence": "HTTP 302 4ms body=\"\"",
       "command": "POST /api/auth/signin",
-      "ms": 7
+      "ms": 4
     },
     {
       "section": "AUTH",
@@ -185,16 +186,16 @@
       "section": "AUTH",
       "test": "C.9 Account lockout: locked_until > NOW() after 5 failed attempts",
       "status": "PASS",
-      "evidence": "locked_until=Sun Jun 21 2026 23:59:54 GMT+0530 (India Standard Time) attempts=5",
+      "evidence": "locked_until=Tue Jun 23 2026 09:46:59 GMT+0530 (India Standard Time) attempts=5",
       "command": "UPDATE users SET failed_login_attempts=5, locked_until=NOW()+15min; SELECT WHERE locked_until>NOW()"
     },
     {
       "section": "WIDGET",
       "test": "D.1 /widget page accessible",
       "status": "PASS",
-      "evidence": "HTTP 200 22ms body=\"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-mo\"",
+      "evidence": "HTTP 200 4ms body=\"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-mo\"",
       "command": "GET /widget",
-      "ms": 22
+      "ms": 4
     },
     {
       "section": "WIDGET",
@@ -270,7 +271,7 @@
       "section": "WS",
       "test": "E.6 Invalid JWT rejected by WS server (HTTP probe)",
       "status": "NOT_VERIFIED",
-      "evidence": "HTTP 200 body=\"0{\"sid\":\"C7qaXjJ0mif_bZRCAAAA\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000,\"maxPayload\":1000000}\"",
+      "evidence": "HTTP 200 body=\"0{\"sid\":\"pTCc0igWrcFQh5JtAAAG\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000,\"maxPayload\":1000000}\"",
       "command": "GET /socket.io/?transport=polling&token=INVALID_JWT"
     },
     {
@@ -326,7 +327,7 @@
       "section": "BOOKING",
       "test": "G.1 Create booking",
       "status": "PASS",
-      "evidence": "id=a66217f9-c4c... ref=RDH-20260621-7RI5 status=pending",
+      "evidence": "id=d1ac20e4-dec... ref=RDH-20260623-HEJI status=pending",
       "command": "INSERT INTO bookings RETURNING id"
     },
     {
@@ -368,33 +369,33 @@
       "section": "PERF",
       "test": "H.1 DB ping latency: avg=0ms max=1ms (10 runs)",
       "status": "PASS",
-      "evidence": "Runs: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0]ms avg=0ms max=1ms threshold=<100ms",
+      "evidence": "Runs: [0, 1, 0, 0, 0, 0, 1, 0, 0, 0]ms avg=0ms max=1ms threshold=<100ms",
       "command": "SELECT 1 (×10)",
       "ms": 0
     },
     {
       "section": "PERF",
-      "test": "H.2 API /api/health latency: avg=3ms (5 runs)",
+      "test": "H.2 API /api/health latency: avg=8ms (5 runs)",
       "status": "PASS",
-      "evidence": "Runs: [4, 3, 2, 2, 2]ms avg=3ms",
+      "evidence": "Runs: [11, 8, 9, 7, 7]ms avg=8ms",
       "command": "GET /api/health (×5)",
-      "ms": 3
+      "ms": 8
     },
     {
       "section": "PERF",
-      "test": "H.3 20 concurrent DB queries: 72ms total",
+      "test": "H.3 20 concurrent DB queries: 61ms total",
       "status": "PASS",
-      "evidence": "72ms for 20 parallel SELECT NOW() threshold=<2000ms",
+      "evidence": "61ms for 20 parallel SELECT NOW() threshold=<2000ms",
       "command": "Promise.all(20× SELECT NOW())",
-      "ms": 72
+      "ms": 61
     },
     {
       "section": "PERF",
-      "test": "H.4 Complex JOIN query (conversations+messages aggregate): 6ms",
+      "test": "H.4 Complex JOIN query (conversations+messages aggregate): 5ms",
       "status": "PASS",
-      "evidence": "6ms threshold=<500ms",
+      "evidence": "5ms threshold=<500ms",
       "command": "SELECT conversations JOIN messages GROUP BY LIMIT 20",
-      "ms": 6
+      "ms": 5
     },
     {
       "section": "PERF",
@@ -405,30 +406,30 @@
     },
     {
       "section": "PERF",
-      "test": "H.6 DB pool configured: max=20 idle=30000ms connTimeout=2000ms",
+      "test": "H.6 DB pool configured: max=200 idle=10000ms connTimeout=15000ms",
       "status": "PASS",
-      "evidence": "max=20 idleTimeout=30000ms connTimeout=2000ms",
+      "evidence": "max=200 idleTimeout=10000ms connTimeout=15000ms",
       "command": "src/lib/db/client.ts — max, idleTimeoutMillis, connectionTimeoutMillis"
     },
     {
       "section": "PERF",
       "test": "H.7 Slow query identification: 0 slow (>200ms) out of 3",
       "status": "PASS",
-      "evidence": "bookings by hotel=3ms, messages by conv=1ms, guests by hotel=2ms",
+      "evidence": "bookings by hotel=3ms, messages by conv=1ms, guests by hotel=4ms",
       "command": "3 representative queries measured"
     },
     {
       "section": "SEC",
       "test": "I.1 SQL injection (DROP TABLE) blocked by parameterized query",
       "status": "PASS",
-      "evidence": "payload=\"'; DROP TABLE users; --\" → 0 rows. users table intact (8 rows)",
+      "evidence": "payload=\"'; DROP TABLE users; --\" → 0 rows. users table intact (9 rows)",
       "command": "SELECT WHERE email=$1 [param: '; DROP TABLE users; --]"
     },
     {
       "section": "SEC",
       "test": "I.2 XSS payload stored as literal string (no execution)",
       "status": "PASS",
-      "evidence": "XSS payload: 0 rows matched. guests count intact (8)",
+      "evidence": "XSS payload: 0 rows matched. guests count intact (343)",
       "command": "SELECT WHERE name=$1 [param: <script>alert('xss')</script>]"
     },
     {
@@ -484,7 +485,7 @@
       "section": "SEC",
       "test": "I.10 security_events log write succeeds (audit trail active)",
       "status": "PASS",
-      "evidence": "Inserted id=f03fd45e-b428-4d23-82a9-c6a63e292d34",
+      "evidence": "Inserted id=bebfe975-edd7-4802-83d8-199cc55fcd28",
       "command": "INSERT INTO security_events(event_type='failed_login') RETURNING id"
     },
     {
@@ -537,9 +538,9 @@
     },
     {
       "section": "INFRA",
-      "test": "J.8 Backup files: 3 .dump files found",
+      "test": "J.8 Backup files: 4 .dump files found",
       "status": "PASS",
-      "evidence": "Latest: backup-2026-06-21T05-26-37-672Z.dump (141.2 KB)",
+      "evidence": "Latest: backup-2026-06-21T18-19-22-494Z.dump (146.1 KB)",
       "command": "ls backups/*.dump | wc -l"
     },
     {

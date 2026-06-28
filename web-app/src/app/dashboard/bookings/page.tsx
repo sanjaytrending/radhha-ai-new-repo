@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   Calendar, Search, Filter, Plus, ArrowUpRight, User, Phone,
   CheckCircle2, Clock, XCircle, AlertTriangle, ChevronLeft, ChevronRight,
-  RefreshCw, Loader2, Download, Eye, MoreVertical
+  RefreshCw, Loader2
 } from 'lucide-react';
 
 interface Booking {
@@ -64,7 +64,7 @@ export default function BookingsPage() {
   const PAGE_SIZE = 15;
 
   const hotelId = (session?.user as any)?.hotel_id;
-  const userRole = (session?.user as any)?.role || 'Staff';
+
 
   const fetchBookings = useCallback(async () => {
     if (!hotelId) return;

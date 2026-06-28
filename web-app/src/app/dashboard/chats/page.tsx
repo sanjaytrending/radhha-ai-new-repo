@@ -5,10 +5,9 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import {
-  MessageSquare, Search, Filter, User, Clock, CheckCheck,
-  PhoneCall, Wifi, WifiOff, ChevronRight, Send, Bot,
-  UserCheck, UserX, AlertTriangle, RefreshCw, X, Circle,
-  Smartphone, Globe, ArrowLeft, MoreVertical, Loader2
+  MessageSquare, Search, User, Send, Bot,
+  UserCheck, AlertTriangle, RefreshCw,
+  Smartphone, Globe, ArrowLeft, Loader2
 } from 'lucide-react';
 
 interface Conversation {
@@ -74,7 +73,7 @@ export default function ChatsPage() {
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const hotelId = (session?.user as any)?.hotel_id;
-  const userRole = (session?.user as any)?.role || 'Staff';
+
 
   // Fetch conversations
   const fetchConversations = useCallback(async () => {
@@ -100,20 +99,48 @@ export default function ChatsPage() {
   useEffect(() => {
     if (!hotelId) return;
     const socketUrl = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
-    const socket = io(socketUrl, { transports: ['websocket'] });
-    socketRef.current = socket;
-    socket.on('connect', () => setSocketConnected(true));
-    socket.on('disconnect', () => setSocketConnected(false));
-    socket.on('new_message', (data: any) => {
-      // Update conversation list
-      fetchConversations();
-      // Update open conversation messages
-      if (selectedConv && data.conversation_id === selectedConv.id) {
-        const msg = data.message;
-        setMessages(prev => [...prev, msg]);
+    let socket: Socket | null = null;
+
+    async function initializeSocket() {
+      try {
+        const tokenRes = await fetch('/api/auth/socket-token');
+        if (!tokenRes.ok) throw new Error('Failed to retrieve socket token');
+        const tokenData = await tokenRes.json();
+        if (!tokenData.success || !tokenData.token) throw new Error('Token data is missing');
+
+        socket = io(socketUrl, {
+          transports: ['websocket'],
+          auth: { token: tokenData.token }
+        });
+        socketRef.current = socket;
+
+        socket.on('connect', () => setSocketConnected(true));
+        socket.on('disconnect', () => setSocketConnected(false));
+        socket.on('new_message', (data: any) => {
+          // Update conversation list
+          fetchConversations();
+          // Update open conversation messages
+          if (selectedConv && data.conversation_id === selectedConv.id) {
+            const msg = data.message;
+            setMessages(prev => {
+              // Avoid duplicate messages
+              if (prev.some(m => m.id === msg.id)) return prev;
+              return [...prev, msg];
+            });
+          }
+        });
+      } catch (err) {
+        console.error('[Chats] Socket initialization failed:', err);
       }
-    });
-    return () => { socket.disconnect(); };
+    }
+
+    initializeSocket();
+
+    return () => {
+      if (socket) {
+        socket.disconnect();
+      }
+    };
   }, [hotelId, selectedConv, fetchConversations]);
 
   // Load messages for selected conversation
@@ -413,13 +440,12 @@ export default function ChatsPage() {
                         <div className={`text-[10px] font-semibold mb-1 ${isGuest ? 'text-neutral-500' : 'text-right text-neutral-400'}`}>
                           {msg.sender_name} · {isAI ? 'AI' : isGuest ? 'Guest' : 'Staff'}
                         </div>
-                        <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                          isGuest
+                        <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${isGuest
                             ? 'bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 rounded-tl-sm'
                             : isAI
-                            ? 'bg-indigo-600 text-white rounded-tr-sm'
-                            : 'bg-amber-500 text-white rounded-tr-sm'
-                        }`}>
+                              ? 'bg-indigo-600 text-white rounded-tr-sm'
+                              : 'bg-amber-500 text-white rounded-tr-sm'
+                          }`}>
                           {msg.message}
                         </div>
                         <div className={`text-[10px] text-neutral-400 mt-1 ${isGuest ? '' : 'text-right'}`}>

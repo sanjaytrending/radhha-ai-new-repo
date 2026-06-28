@@ -6,7 +6,7 @@ import { io, Socket } from 'socket.io-client';
 export default function WidgetPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [hotelId, setHotelId] = useState<string | null>(null);
-  
+
   // Guest and Conversation State
   const [guestName, setGuestName] = useState('');
   const [guestId, setGuestId] = useState<string | null>(null);
@@ -15,11 +15,12 @@ export default function WidgetPage() {
   const [isRegistered, setIsRegistered] = useState(false);
 
   // Messages & UI State
-  const [messages, setMessages] = useState<{ sender: 'guest' | 'ai' | 'staff'; text: string; time: string }[]>([]);
+  const [messages, setMessages] = useState<{ sender: 'guest' | 'ai' | 'staff'; text: string; media_url?: string | null; time: string }[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [responderMode, setResponderMode] = useState<'ai' | 'human'>('ai');
   const [socketConnected, setSocketConnected] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -83,7 +84,7 @@ export default function WidgetPage() {
     if (!hotelId || !conversationId || !guestToken) return;
 
     let socketServer = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
-    if (process.env.NODE_ENV === 'production' || (typeof window !== 'undefined' && window.location.protocol === 'https:')) {
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
       socketServer = socketServer.replace(/^http:/, 'https:').replace(/^ws:/, 'wss:');
     }
     const socket = io(socketServer, {
@@ -111,6 +112,7 @@ export default function WidgetPage() {
             {
               sender: msg.sender_type,
               text: msg.message,
+              media_url: msg.media_url,
               time: new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
@@ -148,9 +150,36 @@ export default function WidgetPage() {
         const formatted = (data.messages || []).map((m: any) => ({
           sender: m.sender_type,
           text: m.message,
+          media_url: m.media_url,
           time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }));
         setMessages(formatted);
+      } else if (res.status === 401 && hotelId) {
+        // Attempt token refresh using the expired token
+        const refreshRes = await fetch('/api/auth/guest-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hotel_id: hotelId, conversation_id: convId, guest_token: tokenToUse }),
+        });
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json();
+          if (refreshData.token) {
+            localStorage.setItem(`radha_guest_token_${hotelId}`, refreshData.token);
+            setGuestToken(refreshData.token);
+            // Retry history load
+            const retryRes = await fetch(`/api/chat/messages?conversation_id=${convId}&guest_token=${refreshData.token}`);
+            if (retryRes.ok) {
+              const data = await retryRes.json();
+              const formatted = (data.messages || []).map((m: any) => ({
+                sender: m.sender_type,
+                text: m.message,
+                media_url: m.media_url,
+                time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              }));
+              setMessages(formatted);
+            }
+          }
+        }
       }
     } catch (err) {
       console.error('History load failed:', err);
@@ -217,7 +246,7 @@ export default function WidgetPage() {
     ]);
 
     try {
-      await fetch('/api/chat/message', {
+      const res = await fetch('/api/chat/message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -229,6 +258,35 @@ export default function WidgetPage() {
           guest_token: guestToken,
         }),
       });
+
+      if (res.status === 401) {
+        // Refresh token using the expired token
+        const refreshRes = await fetch('/api/auth/guest-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hotel_id: hotelId, conversation_id: conversationId, guest_token: guestToken }),
+        });
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json();
+          if (refreshData.token) {
+            localStorage.setItem(`radha_guest_token_${hotelId}`, refreshData.token);
+            setGuestToken(refreshData.token);
+            // Retry sending message with the refreshed token
+            await fetch('/api/chat/message', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                hotel_id: hotelId,
+                guest_id: guestId,
+                conversation_id: conversationId,
+                guest_name: guestName,
+                message: userMsg,
+                guest_token: refreshData.token,
+              }),
+            });
+          }
+        }
+      }
     } catch (err) {
       console.error('Failed to dispatch message:', err);
     }
@@ -252,7 +310,7 @@ export default function WidgetPage() {
         onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
       </button>
     );
@@ -323,16 +381,43 @@ export default function WidgetPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
             {messages.map((m, idx) => {
               const isGuest = m.sender === 'guest';
+              const hasMedia = !!m.media_url;
               return (
                 <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignSelf: isGuest ? 'flex-end' : 'flex-start', maxWidth: '75%' }}>
-                  <div style={{
-                    padding: '10px 14px', borderRadius: '12px',
-                    borderTopRightRadius: isGuest ? '2px' : '12px',
-                    borderTopLeftRadius: isGuest ? '12px' : '2px',
-                    background: isGuest ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#13131a',
-                    border: isGuest ? 'none' : '1px solid #1e1e2e',
-                    color: '#fff', fontSize: '13.5px', lineHeight: '1.4'
-                  }}>{m.text}</div>
+                  {hasMedia ? (
+                    <div style={{
+                      borderRadius: '12px',
+                      overflow: 'hidden',
+                      border: '1px solid #1e1e2e',
+                      background: '#13131a',
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                      transition: 'transform 0.2s',
+                    }}
+                    onClick={() => setPreviewImage(m.media_url || null)}
+                    >
+                      <img 
+                        src={m.media_url!} 
+                        alt="Room View" 
+                        loading="lazy"
+                        style={{ width: '100%', height: 'auto', display: 'block', maxHeight: '180px', objectFit: 'cover' }}
+                      />
+                      {m.text && !m.text.startsWith('[Photo]') && (
+                        <div style={{ padding: '10px 14px', fontSize: '13px', color: '#e4e4ef', borderTop: '1px solid #1e1e2e', lineHeight: '1.4' }}>
+                          {m.text}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{
+                      padding: '10px 14px', borderRadius: '12px',
+                      borderTopRightRadius: isGuest ? '2px' : '12px',
+                      borderTopLeftRadius: isGuest ? '12px' : '2px',
+                      background: isGuest ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#13131a',
+                      border: isGuest ? 'none' : '1px solid #1e1e2e',
+                      color: '#fff', fontSize: '13.5px', lineHeight: '1.4'
+                    }}>{m.text}</div>
+                  )}
                   <span style={{ fontSize: '10px', color: '#6b6b80', marginTop: '4px', alignSelf: isGuest ? 'flex-end' : 'flex-start' }}>{m.time}</span>
                 </div>
               );
@@ -380,6 +465,24 @@ export default function WidgetPage() {
             </svg>
           </button>
         </form>
+      )}
+
+      {/* Fullscreen Image Preview Overlay (Feature 7) */}
+      {previewImage && (
+        <div 
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 100000, cursor: 'zoom-out'
+          }}
+          onClick={() => setPreviewImage(null)}
+        >
+          <img 
+            src={previewImage} 
+            alt="Fullscreen View" 
+            style={{ maxWidth: '90%', maxHeight: '90%', objectFit: 'contain', borderRadius: '8px', boxShadow: '0 8px 30px rgba(0,0,0,0.5)' }} 
+          />
+        </div>
       )}
     </div>
   );

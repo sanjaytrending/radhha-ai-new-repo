@@ -2,15 +2,24 @@ import { db } from '../db/client';
 import { scanFileBuffer, validateAudioFormat } from '../whatsapp/security';
 import { uploadMediaToSupabase } from '../supabase/client';
 import { transcribeVoiceNote } from '../whatsapp/transcription';
-import { dbSaveMessage, syncHotelWhatsAppTemplates } from '../whatsapp/api';
+import { syncHotelWhatsAppTemplates } from '../whatsapp/api';
+import { saveMessage } from '../db';
 import { calculateDailyPMSMetrics } from '../analytics';
 import { generatePMSReport } from '../analytics/reports';
 import { notifyJobCompleted, notifyJobFailed } from '../notifications';
 import { getChildLogger } from '../logger';
+import {
+  sendOnboardingWelcomeEmail,
+  sendStaffInvitationEmail,
+  sendBookingConfirmationEmail,
+  sendPaymentReceiptEmail,
+  sendVerificationEmail,
+  sendPasswordResetEmail
+} from '../email/email';
 
 const logger = getChildLogger('jobs-worker');
 
-export type JobType = 'media_processing' | 'virus_scanning' | 'voice_transcription' | 'template_sync' | 'generate_report';
+export type JobType = 'media_processing' | 'virus_scanning' | 'voice_transcription' | 'template_sync' | 'generate_report' | 'send_email';
 export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed';
 
 
@@ -38,8 +47,8 @@ export async function enqueueBackgroundJob(
     VALUES ($1, $2, $3, 'queued')
     RETURNING id
   `;
-  const result = await db.query(query, [hotelId, jobType, JSON.stringify(payload)]);
-  
+  const result = await db.tenantQuery(hotelId, query, [hotelId, jobType, JSON.stringify(payload)]);
+
   // Trigger jobs processor asynchronously so it starts executing in the background
   triggerJobsProcessor().catch((err) => {
     logger.error({ err, jobType, hotelId }, 'Background Worker Trigger Fail');
@@ -61,7 +70,7 @@ export async function triggerJobsProcessor(): Promise<void> {
     // Edge functions cannot run long TCP socket connections easily, so we route to a handler or run standard async
     return;
   }
-  
+
   // Run process loop in background
   setTimeout(async () => {
     try {
@@ -78,31 +87,29 @@ export async function triggerJobsProcessor(): Promise<void> {
 export async function processPendingJobs(): Promise<void> {
   const pgClient = await db.getClient();
   try {
-    // 1. Fetch next queued job and lock it
-    const fetchQuery = `
-      SELECT * FROM background_jobs
-      WHERE status = 'queued' 
-        AND run_at <= CURRENT_TIMESTAMP 
-        AND attempts < max_attempts
-      ORDER BY created_at ASC
-      LIMIT 1
-      FOR UPDATE SKIP LOCKED
-    `;
+    // 1. Fetch next queued job and lock it using SECURITY DEFINER bypass RLS function
+    await pgClient.query('BEGIN');
+    const fetchQuery = 'SELECT * FROM fetch_next_background_job() LIMIT 1';
     const fetchRes = await pgClient.query(fetchQuery);
 
     if (fetchRes.rowCount === 0) {
+      await pgClient.query('COMMIT');
       return; // No pending jobs
     }
 
     const job = fetchRes.rows[0] as BackgroundJob;
 
-    // 2. Mark job as processing
+    // 2. Set dynamic tenant context for this transaction to allow updating the job row safely under RLS
+    await pgClient.query("SELECT set_config('app.current_hotel_id', $1, true)", [job.hotel_id]);
+
+    // 3. Mark job as processing
     await pgClient.query(
       `UPDATE background_jobs 
        SET status = 'processing', attempts = attempts + 1, updated_at = CURRENT_TIMESTAMP 
        WHERE id = $1`,
       [job.id]
     );
+    await pgClient.query('COMMIT');
 
     // Run actual worker logic outside transaction to avoid long locking times
     let success = false;
@@ -119,19 +126,21 @@ export async function processPendingJobs(): Promise<void> {
 
     // 3. Save final state
     if (success) {
-      await db.query(
+      await db.tenantQuery(
+        job.hotel_id,
         "UPDATE background_jobs SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
         [job.id]
       );
       logger.info({ jobId: job.id, jobType: job.job_type, hotelId: job.hotel_id }, 'Worker job completed successfully');
-      
+
       // Trigger notification
       await notifyJobCompleted(job.hotel_id, job.job_type, job.id);
     } else {
       const isFinalAttempt = job.attempts + 1 >= job.max_attempts;
       const nextRunTime = new Date(Date.now() + 5000 * Math.pow(2, job.attempts)); // Exponential backoff
 
-      await db.query(
+      await db.tenantQuery(
+        job.hotel_id,
         `UPDATE background_jobs 
          SET status = $1, error = $2, run_at = $3, updated_at = CURRENT_TIMESTAMP 
          WHERE id = $4`,
@@ -145,9 +154,12 @@ export async function processPendingJobs(): Promise<void> {
     }
 
     // Recursively process any remaining jobs
-    triggerJobsProcessor().catch(() => {});
+    triggerJobsProcessor().catch(() => { });
 
   } catch (dbErr) {
+    try {
+      await pgClient.query('ROLLBACK');
+    } catch {}
     logger.error({ err: dbErr }, 'Worker DB Transaction Fail');
   } finally {
     pgClient.release();
@@ -174,6 +186,10 @@ async function runJobWorker(job: BackgroundJob): Promise<void> {
 
     case 'generate_report':
       await handleGenerateReportJob(job);
+      break;
+
+    case 'send_email':
+      await handleSendEmailJob(job);
       break;
 
     default:
@@ -229,7 +245,7 @@ async function handleMediaProcessingJob(job: BackgroundJob): Promise<void> {
     SET media_url = $1, delivery_status = 'delivered', message = $2
     WHERE conversation_id = $3 AND message = $4
   `;
-  await db.query(updateQuery, [
+  await db.tenantQuery(job.hotel_id, updateQuery, [
     publicUrl,
     `[WhatsApp Ingestion Attachment: ${fileName}]`,
     conversationId,
@@ -250,7 +266,7 @@ async function handleMediaProcessingJob(job: BackgroundJob): Promise<void> {
  * Voice note transcription handler: calls Whisper, extracts text, writes message, and runs RAG Agent.
  */
 async function handleVoiceTranscriptionJob(job: BackgroundJob): Promise<void> {
-  const { conversationId, mediaUrl, fileName } = job.payload;
+  const { conversationId, mediaUrl } = job.payload;
   if (!conversationId || !mediaUrl) {
     throw new Error('Invalid voice note transcription payload.');
   }
@@ -260,16 +276,16 @@ async function handleVoiceTranscriptionJob(job: BackgroundJob): Promise<void> {
 
   // Retrieve details of the guest conversation to construct final message bubble
   const convQuery = 'SELECT guest_id FROM conversations WHERE id = $1';
-  const convRes = await db.query(convQuery, [conversationId]);
+  const convRes = await db.tenantQuery(job.hotel_id, convQuery, [conversationId]);
   if (convRes.rowCount === 0) throw new Error('Conversation not found for transcription insertion.');
 
   const guestId = convRes.rows[0].guest_id;
   const guestQuery = 'SELECT name FROM guests WHERE id = $1';
-  const guestRes = await db.query(guestQuery, [guestId]);
+  const guestRes = await db.tenantQuery(job.hotel_id, guestQuery, [guestId]);
   const guestName = guestRes.rows[0]?.name || 'Guest';
 
   // Save the voice note transcript as an inbound guest message
-  await dbSaveMessage(
+  await saveMessage(
     conversationId,
     'guest',
     guestName,
@@ -291,7 +307,7 @@ async function handleTemplateSyncJob(job: BackgroundJob): Promise<void> {
  */
 async function handleGenerateReportJob(job: BackgroundJob): Promise<void> {
   const { dateStr } = job.payload || {};
-  
+
   // Use today - 1 day as yesterday's date if no date string provided
   let targetDateStr = dateStr;
   if (!targetDateStr) {
@@ -303,16 +319,16 @@ async function handleGenerateReportJob(job: BackgroundJob): Promise<void> {
   }
 
   logger.info({ hotelId: job.hotel_id, targetDateStr }, 'Worker generating PMS metrics and reports');
-  
+
   // 1. Calculate daily metrics
   await calculateDailyPMSMetrics(job.hotel_id, targetDateStr);
-  
+
   // 2. Generate daily report
   await generatePMSReport(job.hotel_id, 'daily', targetDateStr);
-  
+
   // 3. Generate weekly report
   await generatePMSReport(job.hotel_id, 'weekly', targetDateStr);
-  
+
   // 4. Generate monthly report
   await generatePMSReport(job.hotel_id, 'monthly', targetDateStr);
 
@@ -327,87 +343,54 @@ let isSchedulerRunning = false;
  */
 export async function recoverStuckJobs(): Promise<void> {
   try {
-    const query = `
-      UPDATE background_jobs
-      SET status = 'queued',
-          attempts = attempts + 1,
-          error = 'Job timed out (stuck in processing for >15 minutes)',
-          updated_at = CURRENT_TIMESTAMP
-      WHERE status = 'processing'
-        AND updated_at <= CURRENT_TIMESTAMP - INTERVAL '15 minutes'
-    `;
-    const result = await db.query(query);
-    if (result.rowCount && result.rowCount > 0) {
-      logger.info({ count: result.rowCount }, 'Background Worker: Recovered stuck jobs');
+    const result = await db.query('SELECT recover_stuck_background_jobs() AS count');
+    const count = result.rows[0]?.count || 0;
+    if (count > 0) {
+      logger.info({ count }, 'Background Worker: Recovered stuck jobs');
     }
   } catch (err: any) {
     logger.error({ err }, 'Background Worker failed to recover stuck jobs');
   }
 }
 
+let schedulerInterval: NodeJS.Timeout | null = null;
+
+export function stopScheduler() {
+  if (schedulerInterval) {
+    clearInterval(schedulerInterval);
+    schedulerInterval = null;
+    isSchedulerRunning = false;
+    logger.info('Background Scheduler stopped.');
+  }
+}
+
 export function startScheduler() {
   if (isSchedulerRunning) return;
-  
-  // Do not run scheduler on edge runtime
   if (process.env.NEXT_RUNTIME === 'edge') return;
-  
+
   isSchedulerRunning = true;
   logger.info('Background Scheduler: Initializing database-backed transactional scheduler');
 
-  // Initialize schedule table and tasks on startup
-  initializeSchedulerTable().then(() => {
-    // Run scheduler check immediately
-    runScheduledTasks();
-
-    // Run check loop every 30 seconds
-    setInterval(async () => {
-      try {
-        await runScheduledTasks();
-      } catch (err) {
-        logger.error({ err }, 'Background Scheduler Loop Error');
-      }
-    }, 30 * 1000);
-  }).catch((err) => {
-    logger.error({ err }, 'Background Scheduler Init Failure');
+  // Run scheduler check immediately
+  runScheduledTasks().catch((err) => {
+    logger.error({ err }, 'Background Scheduler Initial Execution Failure');
   });
-}
 
-async function initializeSchedulerTable() {
-  const client = await db.getClient();
-  try {
-    await client.query('BEGIN');
-    
-    // Create scheduled_tasks table
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS scheduled_tasks (
-        task_id VARCHAR(100) PRIMARY KEY,
-        last_run_at TIMESTAMP WITH TIME ZONE,
-        next_run_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
-      )
-    `);
-
-    // Insert task entries
-    await client.query(`
-      INSERT INTO scheduled_tasks (task_id, next_run_at) VALUES 
-      ('check_daily_reports', CURRENT_TIMESTAMP),
-      ('recover_stuck_jobs', CURRENT_TIMESTAMP)
-      ON CONFLICT (task_id) DO NOTHING
-    `);
-
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  // Run check loop every 30 seconds
+  schedulerInterval = setInterval(async () => {
+    try {
+      await runScheduledTasks();
+    } catch (err) {
+      logger.error({ err }, 'Background Scheduler Loop Error');
+    }
+  }, 30 * 1000);
 }
 
 async function runScheduledTasks() {
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
-    
+
     // Lock next pending scheduled tasks
     const query = `
       SELECT task_id FROM scheduled_tasks
@@ -415,7 +398,7 @@ async function runScheduledTasks() {
       FOR UPDATE SKIP LOCKED
     `;
     const res = await client.query(query);
-    
+
     if (res.rowCount === 0) {
       await client.query('COMMIT');
       return;
@@ -471,9 +454,12 @@ async function checkAndEnqueueDailyReports(client: any) {
 
   // 2. Fetch all hotel profiles from the database
   const hotelsRes = await client.query('SELECT id FROM hotels');
-  
+
   for (const hotel of hotelsRes.rows) {
     const hotelId = hotel.id;
+
+    // Set dynamic tenant context for RLS checks in this loop iteration
+    await client.query("SELECT set_config('app.current_hotel_id', $1, true)", [hotelId]);
 
     // 3. Check if a report job for yesterday is already enqueued
     const checkQuery = `
@@ -487,7 +473,7 @@ async function checkAndEnqueueDailyReports(client: any) {
 
     if (checkRes.rowCount === 0) {
       logger.info({ hotelId, yesterdayStr }, 'Background Scheduler: Enqueuing generate_report job');
-      
+
       const insertQuery = `
         INSERT INTO background_jobs (hotel_id, job_type, payload, status)
         VALUES ($1, 'generate_report', $2, 'queued')
@@ -496,4 +482,40 @@ async function checkAndEnqueueDailyReports(client: any) {
     }
   }
 }
+
+/**
+ * Background worker task to deliver emails and log diagnostics.
+ */
+async function handleSendEmailJob(job: BackgroundJob): Promise<void> {
+  const { emailType, recipient, payload, logId } = job.payload;
+  if (!emailType || !recipient || !payload) {
+    throw new Error('Invalid email delivery job payload. Missing emailType, recipient, or payload.');
+  }
+
+  logger.info({ jobId: job.id, emailType, recipient, logId }, 'Background worker handling send_email job');
+
+  switch (emailType) {
+    case 'welcome':
+      await sendOnboardingWelcomeEmail(job.hotel_id, recipient, payload.name, payload.hotelName, payload.dashboardUrl, logId);
+      break;
+    case 'invitation':
+      await sendStaffInvitationEmail(job.hotel_id, recipient, payload.name, payload.hotelName, payload.setupUrl, logId);
+      break;
+    case 'booking_confirmation':
+      await sendBookingConfirmationEmail(job.hotel_id, recipient, payload, logId);
+      break;
+    case 'payment_receipt':
+      await sendPaymentReceiptEmail(job.hotel_id, recipient, payload, logId);
+      break;
+    case 'verification':
+      await sendVerificationEmail(job.hotel_id, recipient, payload.name, payload.verifyUrl, logId);
+      break;
+    case 'password_reset':
+      await sendPasswordResetEmail(job.hotel_id, recipient, payload.name, payload.resetUrl, payload.expiresInMinutes, logId);
+      break;
+    default:
+      throw new Error(`Unsupported email type in background job: ${emailType}`);
+  }
+}
+
 

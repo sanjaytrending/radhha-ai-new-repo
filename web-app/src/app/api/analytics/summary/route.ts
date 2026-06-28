@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
@@ -42,12 +42,38 @@ export async function GET(req: Request) {
         AND date >= CURRENT_DATE - CAST($2 AS INTERVAL)
       ORDER BY date ASC
     `;
-    const result = await db.query(query, [hotelId, dateInterval]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId, dateInterval]);
+
+    const staffQuery = `
+      SELECT u.email as email, u.role, 
+             COALESCE(SUM(m.conversations_handled), 0)::integer as handled, 
+             COALESCE(SUM(m.takeovers_count), 0)::integer as takeovers, 
+             COALESCE(AVG(m.avg_response_seconds), 0)::integer as speed
+      FROM users u
+      LEFT JOIN daily_staff_metrics m ON u.id = m.staff_id 
+        AND m.date >= CURRENT_DATE - CAST($2 AS INTERVAL)
+      WHERE u.hotel_id = $1 AND u.role != 'Super Admin'
+      GROUP BY u.id, u.email, u.role
+    `;
+    const staffResult = await db.tenantQuery(hotelId, staffQuery, [hotelId, dateInterval]);
+
+    const formattedStaff = staffResult.rows.map((row: any) => {
+      const parts = row.email.split('@')[0].split(/[\._-]/);
+      const name = parts.map((part: string) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+      return {
+        name,
+        role: row.role,
+        handled: row.handled,
+        takeovers: row.takeovers,
+        speed: row.speed
+      };
+    });
 
     return NextResponse.json({
       success: true,
       range,
       data: result.rows,
+      staff: formattedStaff,
     });
 
   } catch (error: any) {

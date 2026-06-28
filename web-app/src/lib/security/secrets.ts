@@ -143,7 +143,7 @@ function validateSecrets() {
   const requiredSecrets = [
     { key: 'DATABASE_URL', required: true },
     { key: 'NEXTAUTH_SECRET', required: true, checkDefaults: ['your-nextauth-jwt-secret-string-here', 'generate_a_long_random_jwt_secret_string'] },
-    { key: 'JWT_SECRET', required: true, checkDefaults: ['your-nextauth-jwt-secret-string-here', 'generate_a_long_random_jwt_secret_string'] },
+    { key: 'JWT_SECRET', required: true, checkDefaults: ['your-nextauth-jwt-secret-string-here', 'generate_a_long_random_jwt_secret_string', 'generate_a_secure_shared_secret_hash_between_servers'] },
     { key: 'INTERNAL_API_SECRET', required: true, checkDefaults: ['fallback_relay_secret_change_me', 'generate_a_secure_shared_secret_hash_between_servers'] },
     { key: 'RELAY_SECRET', required: !isDev, checkDefaults: ['fallback_relay_secret_change_me', 'generate_a_secure_shared_secret_hash_between_servers'] },
     { key: 'ENCRYPTION_KEY', required: !isDev, checkDefaults: ['f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00112233445566778899aabbccddeeff', 'bc8e72db5a3e9c4c23f81e3d64cde893bfb1f20e49dcb582e1c9a62c5ee15ba3', 'f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'] }

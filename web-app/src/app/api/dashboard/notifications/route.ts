@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 /**
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
       ORDER BY created_at DESC
       LIMIT $2
     `;
-    const result = await db.query(query, [targetHotelId, limit]);
+    const result = await db.tenantQuery(targetHotelId, query, [targetHotelId, limit]);
 
     const unreadCount = result.rows.filter((n: any) => !n.read).length;
 
@@ -68,7 +68,8 @@ export async function PATCH(req: Request) {
     const { notification_id, mark_all_read } = body;
 
     if (mark_all_read) {
-      await db.query(
+      await db.tenantQuery(
+        hotelId,
         `UPDATE notifications SET read = TRUE WHERE hotel_id = $1 AND read = FALSE`,
         [hotelId]
       );
@@ -77,7 +78,8 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: 'notification_id is required.' }, { status: 400 });
       }
       // Verify notification belongs to this hotel (tenant isolation)
-      await db.query(
+      await db.tenantQuery(
+        hotelId,
         `UPDATE notifications SET read = TRUE WHERE id = $1 AND hotel_id = $2`,
         [notification_id, hotelId]
       );

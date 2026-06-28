@@ -7,6 +7,62 @@ export interface AIEmbeddingResponse {
   cost: number;
 }
 
+// ── RAG Similarity & Retrieval Configuration ─────────────────────────────────
+
+/**
+ * Minimum cosine similarity score for a chunk to be considered relevant.
+ * Only chunks with similarity >= MIN_SIMILARITY_SCORE will be returned to the LLM.
+ * Range: 0.0 to 1.0. Default: 0.25 (reasonable for text embeddings).
+ * Configure via MIN_SIMILARITY_SCORE env var.
+ */
+const MIN_SIMILARITY_SCORE = parseFloat(process.env.MIN_SIMILARITY_SCORE || '0.25');
+
+/**
+ * Maximum number of RAG chunks to return to the LLM.
+ * Configure via MAX_RAG_RESULTS env var.
+ */
+const MAX_RAG_RESULTS = parseInt(process.env.MAX_RAG_RESULTS || '5', 10);
+
+/**
+ * Computes cosine similarity between two vectors.
+ * Returns a value between -1 and 1 (higher = more similar).
+ */
+export function cosineSimilarity(a: number[], b: number[]): number {
+  if (a.length !== b.length) return 0;
+  let dotProduct = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dotProduct += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const magnitude = Math.sqrt(normA) * Math.sqrt(normB);
+  return magnitude === 0 ? 0 : dotProduct / magnitude;
+}
+
+/**
+ * Filters and ranks chunks by similarity score.
+ * Returns only chunks above the MIN_SIMILARITY_SCORE threshold,
+ * limited to MAX_RAG_RESULTS, sorted by relevance descending.
+ */
+export function filterRelevantChunks(
+  queryEmbedding: number[],
+  chunks: Array<{ text: string; embedding: number[] }>
+): Array<{ text: string; similarity: number }> {
+  // Compute similarity scores
+  const scored = chunks.map((chunk) => ({
+    text: chunk.text,
+    similarity: cosineSimilarity(queryEmbedding, chunk.embedding),
+  }));
+
+  // Filter by threshold, sort descending, limit
+  return scored
+    .filter((c) => c.similarity >= MIN_SIMILARITY_SCORE)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, MAX_RAG_RESULTS);
+}
+
 // Pricing table (Cost per token in USD)
 const EMBEDDING_PRICING = {
   'text-embedding-3-small': 0.00000002, // OpenAI: $0.02 per 1M tokens

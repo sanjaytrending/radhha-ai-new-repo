@@ -1,23 +1,72 @@
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { generateEmbedding } from '@/lib/rag/embed';
 import { db } from '@/lib/db/client';
 import { getHotelConfig } from '@/lib/db';
 
 export async function POST(req: Request) {
   try {
+    // 1. Authenticate Session
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Authentication required'
+          }
+        },
+        { status: 401 }
+      );
+    }
+
+    const userHotelId = (session.user as any).hotel_id;
+    const userRole = (session.user as any).role;
+
     const { hotel_id, query, limit = 5, threshold = 0.65 } = await req.json();
 
     if (!hotel_id || !query) {
       return NextResponse.json(
-        { error: 'Bad Request: hotel_id and query are required parameters' },
+        {
+          success: false,
+          error: {
+            code: 'BAD_REQUEST',
+            message: 'hotel_id and query are required parameters'
+          }
+        },
         { status: 400 }
       );
     }
 
-    // 1. Fetch Hotel Configurations
+    // 2. Enforce Tenant Isolation (Cross-Tenant Access Prevention)
+    if (userRole !== 'Super Admin' && userHotelId !== hotel_id) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied: cross-tenant access is prohibited'
+          }
+        },
+        { status: 403 }
+      );
+    }
+
+    // 3. Fetch Hotel Configurations
     const hotel = await getHotelConfig(hotel_id);
     if (!hotel) {
-      return NextResponse.json({ error: 'Hotel tenant configuration not found' }, { status: 404 });
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Hotel tenant configuration not found'
+          }
+        },
+        { status: 404 }
+      );
     }
 
     const provider = hotel.model_config.provider;
@@ -26,7 +75,13 @@ export async function POST(req: Request) {
 
     if (!apiKey) {
       return NextResponse.json(
-        { error: `API key for provider ${provider} is not configured on server.` },
+        {
+          success: false,
+          error: {
+            code: 'API_KEY_MISSING',
+            message: `API key for provider ${provider} is not configured on server.`
+          }
+        },
         { status: 500 }
       );
     }
@@ -110,7 +165,13 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error('[RAG Search API Error]:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal Server Error' },
+      {
+        success: false,
+        error: {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: error instanceof Error ? error.message : 'An unexpected error occurred on the server'
+        }
+      },
       { status: 500 }
     );
   }

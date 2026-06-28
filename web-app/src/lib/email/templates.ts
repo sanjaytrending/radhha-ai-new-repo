@@ -154,3 +154,80 @@ export function notificationTemplate(data: {
     <div style="color:#a0a0b0;font-size:15px;line-height:1.6;">${data.body}</div>
   `);
 }
+
+// ─── Onboarding Welcome Template ──────────────────────────────────────────────
+
+export function onboardingWelcomeTemplate(data: {
+  name: string;
+  hotelName: string;
+  dashboardUrl: string;
+}): string {
+  return baseWrapper(`
+    <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Welcome to Radha AI! 🚀</h1>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, congratulations on setting up your property <strong style="color:#e4e4ef;">${data.hotelName}</strong>.</p>
+    <p style="color:#8a8a9a;font-size:14px;line-height:1.6;">Your property management system and AI bot are ready for use. You can now configure rooms, invite staff, connect WhatsApp, and manage bookings from your dashboard.</p>
+    <div style="text-align:center;margin:32px 0;">
+      <a href="${data.dashboardUrl}" style="${BTN_STYLE}">Go to Dashboard</a>
+    </div>
+    <div style="background:#13131a;border:1px solid #2a2a32;border-radius:8px;padding:16px;">
+      <p style="${LABEL_STYLE}">Dashboard Link:</p>
+      <p style="color:#6366f1;font-size:12px;word-break:break-all;margin:6px 0 0 0;">${data.dashboardUrl}</p>
+    </div>
+  `);
+}
+
+// ─── Staff Invitation Template ────────────────────────────────────────────────
+
+export function staffInvitationTemplate(data: {
+  name: string;
+  hotelName: string;
+  setupUrl: string;
+}): string {
+  return baseWrapper(`
+    <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">You've Been Invited! 👥</h1>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, you have been invited to join the staff team at <strong style="color:#e4e4ef;">${data.hotelName}</strong> on the Radha AI platform.</p>
+    <p style="color:#8a8a9a;font-size:14px;line-height:1.6;">To activate your account and set up your secure password, please click the link below within 24 hours.</p>
+    <div style="text-align:center;margin:32px 0;">
+      <a href="${data.setupUrl}" style="${BTN_STYLE}">Set Up Password</a>
+    </div>
+    <p style="color:#6b6b80;font-size:12px;text-align:center;margin-top:16px;">Note: For security reasons, this setup link will expire in 24 hours.</p>
+    <div style="background:#13131a;border:1px solid #2a2a32;border-radius:8px;padding:16px;margin:24px 0 0 0;">
+      <p style="${LABEL_STYLE}">Or copy this link:</p>
+      <p style="color:#6366f1;font-size:12px;word-break:break-all;margin:6px 0 0 0;">${data.setupUrl}</p>
+    </div>
+  `);
+}
+
+// ─── Payment Receipt Template ──────────────────────────────────────────────────
+
+export function paymentReceiptTemplate(data: {
+  guestName: string;
+  hotelName: string;
+  bookingRef: string;
+  paymentId: string;
+  amount: string;
+  currency: string;
+  method: string;
+  date: string;
+}): string {
+  return baseWrapper(`
+    <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Payment Receipt 🧾</h1>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.guestName}, we have received your payment for your stay at <strong style="color:#e4e4ef;">${data.hotelName}</strong>.</p>
+    <div style="background:#13131a;border:1px solid #2a2a32;border-radius:10px;padding:24px;margin:0 0 24px 0;">
+      ${[
+        { label: 'Booking Reference', value: `<span style="font-family:monospace;color:#6366f1;font-size:14px;font-weight:700;">${data.bookingRef}</span>` },
+        { label: 'Payment ID', value: `<span style="font-family:monospace;color:#e4e4ef;font-size:12px;">${data.paymentId}</span>` },
+        { label: 'Amount Paid', value: `<strong style="color:#34d399;font-size:16px;">${data.currency} ${data.amount}</strong>` },
+        { label: 'Payment Method', value: data.method },
+        { label: 'Payment Date', value: data.date },
+      ].map(({ label, value }) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #2a2a32;">
+          <span style="${LABEL_STYLE}">${label}</span>
+          <span style="color:#e4e4ef;font-weight:600;font-size:13px;">${value}</span>
+        </div>
+      `).join('')}
+    </div>
+    <p style="color:#6b6b80;font-size:13px;text-align:center;">Thank you for your business. We wish you a wonderful stay!</p>
+  `);
+}
+

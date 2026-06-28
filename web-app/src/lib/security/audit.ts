@@ -15,7 +15,6 @@ export function writeAuditLog(
   userAgent: string | null = null,
   metadata: Record<string, any> = {}
 ): void {
-  // Execute async insert in background to prevent blocking business logic
   const query = `
     INSERT INTO audit_logs (
       hotel_id, user_id, action, entity_type, entity_id, 
@@ -23,7 +22,7 @@ export function writeAuditLog(
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
   `;
-  db.query(query, [
+  const params = [
     hotelId,
     userId,
     action,
@@ -33,9 +32,17 @@ export function writeAuditLog(
     ipAddress,
     userAgent,
     JSON.stringify(metadata)
-  ]).catch((err) => {
-    console.error('[Audit Logger Error] Failed writing audit log:', err);
-  });
+  ];
+
+  if (hotelId) {
+    db.tenantQuery(hotelId, query, params).catch((err) => {
+      console.error('[Audit Logger Error] Failed writing audit log:', err);
+    });
+  } else {
+    db.query(query, params).catch((err) => {
+      console.error('[Audit Logger Error] Failed writing audit log:', err);
+    });
+  }
 }
 
 /**
@@ -60,29 +67,37 @@ export function logSecurityEvent(
     VALUES ($1, $2, $3, $4, $5, $6)
     RETURNING id, created_at
   `;
-  db.query(query, [
+  const params = [
     hotelId,
     userId,
     eventType,
     severity,
     ipAddress,
     JSON.stringify(details)
-  ]).then((result) => {
-    if (hotelId && result.rows.length > 0) {
-      const eventRecord = result.rows[0];
-      // Relay real-time alert notification to dashboard users
-      relaySocketEvent(hotelId, 'security_alert', {
-        id: eventRecord.id,
-        event_type: eventType,
-        severity,
-        ip_address: ipAddress,
-        details,
-        created_at: eventRecord.created_at
-      }).catch((relayErr) => {
-        console.error('[Security Event Relay Fail]:', relayErr);
-      });
-    }
-  }).catch((err) => {
-    console.error('[Security Events Error] Failed logging security event:', err);
-  });
+  ];
+
+  if (hotelId) {
+    db.tenantQuery(hotelId, query, params).then((result) => {
+      if (result.rows.length > 0) {
+        const eventRecord = result.rows[0];
+        // Relay real-time alert notification to dashboard users
+        relaySocketEvent(hotelId, 'security_alert', {
+          id: eventRecord.id,
+          event_type: eventType,
+          severity,
+          ip_address: ipAddress,
+          details,
+          created_at: eventRecord.created_at
+        }).catch((relayErr) => {
+          console.error('[Security Event Relay Fail]:', relayErr);
+        });
+      }
+    }).catch((err) => {
+      console.error('[Security Events Error] Failed logging security event:', err);
+    });
+  } else {
+    db.query(query, params).catch((err) => {
+      console.error('[Security Events Error] Failed logging security event:', err);
+    });
+  }
 }

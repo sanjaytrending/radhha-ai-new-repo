@@ -1,6 +1,5 @@
 import { db } from '../db/client';
-import { decryptCredential } from '../utils/crypto';
-import { enqueueBackgroundJob } from '../jobs/worker';
+import { decryptSecret } from '../security/secrets';
 import { getChildLogger } from '../logger';
 
 const logger = getChildLogger('whatsapp-api');
@@ -17,8 +16,12 @@ const WHATSAPP_PRICING: Record<string, number> = {
  * Checks if the 24-hour conversation session window has expired.
  */
 export async function checkSessionWindow(conversationId: string): Promise<{ active: boolean; hoursElapsed: number }> {
+  const lookupRes = await db.query('SELECT get_conversation_hotel_id($1) as hotel_id', [conversationId]);
+  const hotelId = lookupRes.rows[0]?.hotel_id;
+  if (!hotelId) throw new Error('Conversation not found');
+
   const query = `SELECT last_guest_message_at FROM conversations WHERE id = $1`;
-  const result = await db.query(query, [conversationId]);
+  const result = await db.tenantQuery(hotelId, query, [conversationId]);
 
   if (result.rowCount === 0 || !result.rows[0].last_guest_message_at) {
     return { active: false, hoursElapsed: 999 };
@@ -52,7 +55,7 @@ export async function getActiveWhatsAppAccount(hotelId: string, phoneId?: string
   }
 
   query += ` LIMIT 1`;
-  const result = await db.query(query, params);
+  const result = await db.tenantQuery(hotelId, query, params);
 
   if (result.rowCount === 0) {
     return null;
@@ -61,13 +64,16 @@ export async function getActiveWhatsAppAccount(hotelId: string, phoneId?: string
   const row = result.rows[0];
   return {
     ...row,
-    verify_token: decryptCredential(row.verify_token),
-    access_token: decryptCredential(row.access_token || ''),
+    // decryptSecret handles both legacy 4-part format (from utils/crypto) and versioned 5-part format
+    verify_token: decryptSecret(row.verify_token).decrypted,
+    access_token: decryptSecret(row.access_token || '').decrypted,
   };
 }
 
 /**
- * Saves a message record to database with tenant isolation context.
+ * @deprecated Use `saveMessage` from `@/lib/db` instead.
+ * This function is functionally identical to saveMessage in db/index.ts.
+ * All internal callers have been migrated. This will be removed in a future cleanup pass.
  */
 export async function dbSaveMessage(
   conversationId: string,
@@ -80,33 +86,39 @@ export async function dbSaveMessage(
   messageUuid: string | null = null,
   idempotencyKey: string | null = null
 ): Promise<any> {
-  const query = `
-    INSERT INTO messages (
-      conversation_id, sender_type, sender_name, message, media_url, delivery_status, message_uuid, idempotency_key, meta
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    ON CONFLICT (idempotency_key) DO UPDATE SET conversation_id = EXCLUDED.conversation_id
-    RETURNING id, conversation_id, sender_type, sender_name, message, media_url, delivery_status, message_uuid, idempotency_key, timestamp, meta
-  `;
-  const result = await db.query(query, [
-    conversationId,
-    senderType,
-    senderName,
-    message,
-    mediaUrl,
-    deliveryStatus,
-    messageUuid,
-    idempotencyKey,
-    JSON.stringify(meta),
-  ]);
+  const lookupRes = await db.query('SELECT get_conversation_hotel_id($1) as hotel_id', [conversationId]);
+  const hotelId = lookupRes.rows[0]?.hotel_id;
+  if (!hotelId) throw new Error('Conversation not found');
 
-  // Touch conversation updated_at
-  await db.query(
-    'UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1',
-    [conversationId]
-  );
+  return db.tenantTransaction(hotelId, async (client) => {
+    const query = `
+      INSERT INTO messages (
+        conversation_id, sender_type, sender_name, message, media_url, delivery_status, message_uuid, idempotency_key, meta
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      ON CONFLICT (idempotency_key) DO UPDATE SET conversation_id = EXCLUDED.conversation_id
+      RETURNING id, conversation_id, sender_type, sender_name, message, media_url, delivery_status, message_uuid, idempotency_key, timestamp, meta
+    `;
+    const result = await client.query(query, [
+      conversationId,
+      senderType,
+      senderName,
+      message,
+      mediaUrl,
+      deliveryStatus,
+      messageUuid,
+      idempotencyKey,
+      JSON.stringify(meta),
+    ]);
 
-  return result.rows[0];
+    // Touch conversation updated_at
+    await client.query(
+      'UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1',
+      [conversationId]
+    );
+
+    return result.rows[0];
+  });
 }
 
 /**
@@ -125,7 +137,7 @@ export async function logWhatsAppMessagingCost(
     INSERT INTO whatsapp_message_costs (hotel_id, conversation_id, message_id, message_type, direction, category, cost)
     VALUES ($1, $2, $3, $4, $5, $6, $7)
   `;
-  await db.query(query, [hotelId, conversationId, messageId, messageType, direction, category, cost]);
+  await db.tenantQuery(hotelId, query, [hotelId, conversationId, messageId, messageType, direction, category, cost]);
 }
 
 /**
@@ -136,11 +148,12 @@ export async function sendWhatsAppMessage(
   conversationId: string,
   toPhone: string,
   payload: {
-    type: 'text' | 'template';
+    type: 'text' | 'template' | 'image';
     text?: string;
     templateName?: string;
     templateLanguage?: string;
     templateComponents?: any[];
+    imageUrl?: string;
   },
   clientMessageId?: string // database ID of message already created in queued state
 ): Promise<{ success: boolean; messageId?: string; cost: number }> {
@@ -154,7 +167,7 @@ export async function sendWhatsAppMessage(
   }
 
   // Calculate pricing cost
-  const category = payload.type === 'template' ? 'utility' : 'service';
+  const category = payload.type === 'template' ? 'utility' : payload.type === 'image' ? 'marketing' : 'service';
   const cost = WHATSAPP_PRICING[category] || 0.015;
 
   // 2. Resolve account (multi-number access check)
@@ -182,13 +195,19 @@ export async function sendWhatsAppMessage(
   // 3. Save as queued in DB if not already created
   let messageRowId: string | null = clientMessageId || null;
   if (!messageRowId) {
+    const messageContent = payload.type === 'text' 
+      ? (payload.text || '') 
+      : payload.type === 'image' 
+        ? `[Sent WhatsApp Image]` 
+        : `[Template Sent: ${payload.templateName}]`;
+
     const saved = await dbSaveMessage(
       conversationId,
-      'staff',
+      'ai',
       'System Outbound',
-      payload.type === 'text' ? (payload.text || '') : `[Template Sent: ${payload.templateName}]`,
-      null,
-      { template_name: payload.templateName || null },
+      messageContent,
+      payload.type === 'image' ? (payload.imageUrl || null) : null,
+      { template_name: payload.templateName || null, image_url: payload.imageUrl || null },
       'queued'
     );
     messageRowId = saved.id;
@@ -204,6 +223,9 @@ export async function sendWhatsAppMessage(
   if (payload.type === 'text') {
     body.type = 'text';
     body.text = { body: payload.text };
+  } else if (payload.type === 'image') {
+    body.type = 'image';
+    body.image = { link: payload.imageUrl };
   } else {
     body.type = 'template';
     body.template = {
@@ -213,13 +235,16 @@ export async function sendWhatsAppMessage(
     };
   }
 
+  const costMessageType = payload.type === 'image' ? 'media' : payload.type;
+
   // 5. Execute API dispatch (Bypass if in Development Mode)
   if (isDev) {
     const mockMessageId = `wamid.HBgL${Math.random().toString(36).substring(7).toUpperCase()}`;
     logger.info({ toPhone, phoneId: finalPhoneId, body }, '[WHATSAPP MOCK OUTBOUND] Mock message dispatched');
 
     // Update Status to sent
-    await db.query(
+    await db.tenantQuery(
+      hotelId,
       "UPDATE messages SET delivery_status = 'sent', message_uuid = $1, idempotency_key = $2 WHERE id = $3",
       [mockMessageId, mockMessageId, messageRowId]
     );
@@ -229,7 +254,7 @@ export async function sendWhatsAppMessage(
       hotelId,
       conversationId,
       messageRowId,
-      payload.type,
+      costMessageType,
       'outbound',
       category,
       cost
@@ -258,7 +283,8 @@ export async function sendWhatsAppMessage(
     const messageId = data.messages?.[0]?.id;
 
     // Update message status to sent
-    await db.query(
+    await db.tenantQuery(
+      hotelId,
       "UPDATE messages SET delivery_status = 'sent', message_uuid = $1, idempotency_key = $2 WHERE id = $3",
       [messageId, messageId, messageRowId]
     );
@@ -268,7 +294,7 @@ export async function sendWhatsAppMessage(
       hotelId,
       conversationId,
       messageRowId,
-      payload.type,
+      costMessageType,
       'outbound',
       category,
       cost
@@ -278,7 +304,8 @@ export async function sendWhatsAppMessage(
   } catch (err: any) {
     logger.error({ err, conversationId, messageRowId }, 'WhatsApp HTTP Outbound Dispatch Failed');
     // Update message status to failed
-    await db.query(
+    await db.tenantQuery(
+      hotelId,
       "UPDATE messages SET delivery_status = 'failed', meta = meta || $1::jsonb WHERE id = $2",
       [JSON.stringify({ error: err.message }), messageRowId]
     );
@@ -371,7 +398,7 @@ export async function syncHotelWhatsAppTemplates(hotelId: string): Promise<void>
         meta_template_id = EXCLUDED.meta_template_id,
         updated_at = CURRENT_TIMESTAMP
     `;
-    await db.query(query, [
+    await db.tenantQuery(hotelId, query, [
       hotelId,
       tpl.name,
       tpl.language,

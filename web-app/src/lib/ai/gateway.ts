@@ -11,9 +11,17 @@ const MODEL_PRICING: Record<string, { input: number; output: number }> = {
     input: 0.00000125, // $1.25 per 1M tokens (estimate)
     output: 0.00000500, // $5.00 per 1M tokens (estimate)
   },
+  'gemini-2.0-pro': {
+    input: 0.00000125, // $1.25 per 1M tokens
+    output: 0.00000500, // $5.00 per 1M tokens
+  },
   'gemini-1.5-pro': {
     input: 0.00000125,
     output: 0.00000500,
+  },
+  'gemini-2.0-flash': {
+    input: 0.000000075, // $0.075 per 1M tokens
+    output: 0.000000300, // $0.30 per 1M tokens
   },
   'gemini-1.5-flash': {
     input: 0.000000075, // $0.075 per 1M tokens

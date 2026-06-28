@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const, @typescript-eslint/no-unused-vars */
+import './setup-env';
 import assert from 'assert';
 import { db } from '@/lib/db/client';
 import { rateLimiter } from '@/lib/security/rate-limiter';

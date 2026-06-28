@@ -8,10 +8,6 @@ let _client: any = null;
 let _connectionFailed = false;
 let _reconnectCount = 0;
 
-export function getRedisReconnectCount(): number {
-  return _reconnectCount;
-}
-
 export function getRedisClient(): any {
   // Edge runtime does not support TCP sockets or raw ioredis
   if (process.env.NEXT_RUNTIME === 'edge') {
@@ -26,17 +22,30 @@ export function getRedisClient(): any {
 
   try {
     // Dynamically require ioredis to prevent import errors in Edge Runtime
-    const Redis = require('ioredis');
+    let Redis = require('ioredis');
+    if (Redis && Redis.default) {
+      Redis = Redis.default;
+    }
     
     _client = new Redis(redisUrl, {
-      maxRetriesPerRequest: 2,
-      enableReadyCheck: true,
-      lazyConnect: false,
-      connectTimeout: 5000,
+      maxRetriesPerRequest: 1,
+      enableReadyCheck: false,
+      lazyConnect: true,
+      connectTimeout: 2000,
+      enableOfflineQueue: false, // Fail fast instead of queuing commands when offline
+      commandTimeout: 1000,      // Timeout commands quickly
     });
 
     _client.on('error', (err: any) => {
       console.error('[Redis Client Error]:', err.message);
+      if (err.code === 'ECONNREFUSED' || err.message?.includes('MaxRetriesPerRequestError')) {
+        _connectionFailed = true;
+        console.warn('[Redis] Connection failed or refused. Bypassing Redis cache for performance.');
+        // Clean up the client to prevent continuous reconnect loops in background
+        try {
+          _client.disconnect();
+        } catch (_) {}
+      }
     });
 
     _client.on('connect', () => {
@@ -56,23 +65,29 @@ export function getRedisClient(): any {
 }
 
 /**
- * Returns true if Redis is available and connected.
+ * Returns whether the Redis client is currently connected and ready.
  */
 export function isRedisAvailable(): boolean {
-  if (process.env.NEXT_RUNTIME === 'edge') {
+  if (!_client) return false;
+  try {
+    return _client.status === 'ready';
+  } catch {
     return false;
   }
-  const client = getRedisClient();
-  if (!client) return false;
-  return client.status === 'ready' || client.status === 'connect';
 }
 
 /**
- * Gracefully disconnects the Redis client.
+ * Returns the total number of reconnection attempts since startup.
  */
-export async function disconnectRedis(): Promise<void> {
+export function getRedisReconnectCount(): number {
+  return _reconnectCount;
+}
+
+export async function closeRedis(): Promise<void> {
   if (_client) {
+    console.log('Closing Redis connection...');
     await _client.quit();
     _client = null;
+    console.log('Redis connection closed.');
   }
 }

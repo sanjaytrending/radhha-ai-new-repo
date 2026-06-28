@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  turbopack: {
+    root: __dirname,
+  },
+  serverExternalPackages: ['ioredis', 'pg', 'pino', 'pino-pretty', 'nodemailer', 'pdf-parse'],
 };
 
 export default withSentryConfig(nextConfig, {
@@ -11,5 +14,9 @@ export default withSentryConfig(nextConfig, {
   project: "hotel-ai-bot",
   widenClientFileUpload: true,
   // hideSourceMaps: true,
-  disableLogger: true,
+  webpack: {
+    treeshake: {
+      removeDebugLogging: true,
+    },
+  },
 });

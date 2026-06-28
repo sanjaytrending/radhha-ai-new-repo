@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { logBookingHistory, logAnalyticsEvent } from '@/lib/bookings';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { notifyBookingCancelled } from '@/lib/notifications';
-
 import { writeAuditLog, logSecurityEvent } from '@/lib/security/audit';
+import { enqueueBackgroundJob } from '@/lib/jobs/worker';
+import { createEmailLogEntry } from '@/lib/email/email';
 
 /**
  * GET: Retrieves booking details joined with guest and room info, plus its full modification history.
@@ -17,6 +18,13 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    
+    // Validate UUID format to prevent database query errors on malformed parameters (e.g. 'undefined')
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!id || !uuidRegex.test(id)) {
+      return NextResponse.json({ error: 'Invalid booking ID format.' }, { status: 400 });
+    }
+    
     const { searchParams } = new URL(req.url);
     const ipAddress = req.headers.get('x-forwarded-for') || '0.0.0.0';
 
@@ -48,7 +56,7 @@ export async function GET(
       JOIN room_types rt ON r.room_type_id = rt.id
       WHERE b.id = $1 AND b.hotel_id = $2
     `;
-    const bookingRes = await db.query(bookingQuery, [id, hotelId]);
+    const bookingRes = await db.tenantQuery(hotelId, bookingQuery, [id, hotelId]);
 
     if (bookingRes.rowCount === 0) {
       // Check if booking exists under a different hotel (BOLA detection)
@@ -99,7 +107,7 @@ export async function GET(
       WHERE bh.booking_id = $1 AND bh.hotel_id = $2
       ORDER BY bh.timestamp DESC
     `;
-    const historyRes = await db.query(historyQuery, [id, hotelId]);
+    const historyRes = await db.tenantQuery(hotelId, historyQuery, [id, hotelId]);
 
     return NextResponse.json({
       success: true,
@@ -126,6 +134,13 @@ export async function PATCH(
   }
 
   const { id } = await params;
+  
+  // Validate UUID format to prevent database query errors on malformed parameters (e.g. 'undefined')
+  const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  if (!id || !uuidRegex.test(id)) {
+    return NextResponse.json({ error: 'Invalid booking ID format.' }, { status: 400 });
+  }
+  
   const pgClient = await db.getClient();
   try {
     const body = await req.json();
@@ -280,6 +295,53 @@ export async function PATCH(
     // If status transitioned to cancelled, notify
     if (status === 'cancelled') {
       await notifyBookingCancelled(hotel_id, original.guest_name, id);
+    }
+
+    // If status transitioned to confirmed, send confirmation email
+    if (status === 'confirmed' && original.status !== 'confirmed') {
+      (async () => {
+        try {
+          const detailsQuery = `
+            SELECT b.booking_reference, b.check_in, b.check_out, b.total_amount,
+                   g.name as guest_name, g.email as guest_email,
+                   rt.name as room_type_name,
+                   h.name as hotel_name
+            FROM bookings b
+            JOIN guests g ON b.guest_id = g.id
+            JOIN rooms r ON b.room_id = r.id
+            JOIN room_types rt ON r.room_type_id = rt.id
+            JOIN hotels h ON b.hotel_id = h.id
+            WHERE b.id = $1 AND b.hotel_id = $2
+            LIMIT 1
+          `;
+          const detailsRes = await db.tenantQuery(hotel_id, detailsQuery, [id, hotel_id]);
+          if (detailsRes.rowCount && detailsRes.rowCount > 0) {
+            const details = detailsRes.rows[0];
+            if (details.guest_email) {
+              const bookingSubject = `Booking Confirmed — ${details.hotel_name}`;
+              const bookingLogId = await createEmailLogEntry(hotel_id, details.guest_email, bookingSubject);
+
+              await enqueueBackgroundJob(hotel_id, 'send_email', {
+                emailType: 'booking_confirmation',
+                recipient: details.guest_email,
+                payload: {
+                  guestName: details.guest_name || 'Guest',
+                  hotelName: details.hotel_name,
+                  roomType: details.room_type_name,
+                  checkIn: details.check_in,
+                  checkOut: details.check_out,
+                  confirmationCode: details.booking_reference,
+                  totalAmount: details.total_amount.toString(),
+                  currency: 'INR',
+                },
+                logId: bookingLogId
+              });
+            }
+          }
+        } catch (emailErr) {
+          console.error('[Queue Booking Confirmation Patch Error]:', emailErr);
+        }
+      })();
     }
 
     // 7. Relays realtime Socket.io notification

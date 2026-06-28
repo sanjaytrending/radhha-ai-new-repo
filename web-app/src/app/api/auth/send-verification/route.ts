@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { sendVerificationEmail } from '@/lib/email/email';
 import { writeAuditLog } from '@/lib/security/audit';
 
-export async function POST(req: Request) {
+export async function POST() {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const appUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
     const verifyUrl = `${appUrl}/api/auth/verify-email?token=${rawToken}`;
 
-    await sendVerificationEmail(user.email, user.name || 'User', verifyUrl);
+    await sendVerificationEmail(hotelId, user.email, user.name || 'User', verifyUrl);
 
     writeAuditLog(userId, hotelId, 'EMAIL_VERIFICATION_SENT', 'users', userId,
       null, null, null, { email: user.email });

@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { 
-  updateConversationMode, 
-  logHandoverEvent, 
-  adjustStaffConversationCount, 
-  transferConversationOwnership 
+import {
+  updateConversationMode,
+  logHandoverEvent,
+  adjustStaffConversationCount,
+  transferConversationOwnership
 } from '@/lib/db';
 import { relaySocketEvent } from '@/lib/socket/relay';
-import { writeAuditLog } from '@/lib/security/audit';
 import { notifyTakeover } from '@/lib/notifications';
 
 export async function POST(req: Request) {
@@ -20,7 +19,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const ipAddress = req.headers.get('x-forwarded-for') || '0.0.0.0';
+
 
     // Extract identity from verified JWT — NOT from request body
     const staff_id = (session.user as any).id;
@@ -33,9 +32,12 @@ export async function POST(req: Request) {
       action, // 'takeover' | 'return_to_ai' | 'transfer'
       target_staff_id, // optional, for transfers
       reason = 'manual_takeover',
+      responder_mode,
     } = await req.json();
 
-    if (!hotel_id || !conversation_id || !action) {
+    const finalAction = action || (responder_mode === 'human' ? 'takeover' : responder_mode === 'ai' ? 'return_to_ai' : null);
+
+    if (!hotel_id || !conversation_id || !finalAction) {
       return NextResponse.json({ error: 'Bad Request: Missing parameters' }, { status: 400 });
     }
 
@@ -80,21 +82,21 @@ export async function POST(req: Request) {
     }
 
     // --- Action Handler 1: Staff Takeover ---
-    if (action === 'takeover') {
+    if (finalAction === 'takeover') {
       if (currentLockOwner && currentLockOwner !== staff_id) {
         // Enforce conversation ownership locking
         const isManager = user_role === 'Manager' || user_role === 'Hotel Admin' || user_role === 'Super Admin';
-        
+
         if (!isManager) {
           return NextResponse.json(
-            { 
+            {
               error: 'Conflict: This conversation is currently locked by another receptionist.',
               locked_by: currentLockOwner
-            }, 
+            },
             { status: 409 }
           );
         }
-        
+
         // Manager Override allowed - release legacy staff counter before override
         console.log(`[Takeover Manager Override] User ${staff_id} overriding legacy owner ${currentLockOwner}`);
         await adjustStaffConversationCount(currentLockOwner, -1);
@@ -107,7 +109,7 @@ export async function POST(req: Request) {
 
       // Update state and active workloads
       await updateConversationMode(conversation_id, 'human', staff_id);
-      
+
       // Increment new owner counter
       if (currentLockOwner !== staff_id) {
         await adjustStaffConversationCount(staff_id, 1);
@@ -135,7 +137,7 @@ export async function POST(req: Request) {
     }
 
     // --- Action Handler 2: Return to AI ---
-    if (action === 'return_to_ai') {
+    if (finalAction === 'return_to_ai') {
       if (responderMode === 'ai') {
         return NextResponse.json({ success: true, message: 'Conversation already managed by AI' });
       }
@@ -166,13 +168,13 @@ export async function POST(req: Request) {
     }
 
     // --- Action Handler 3: Staff to Staff Transfer ---
-    if (action === 'transfer') {
+    if (finalAction === 'transfer') {
       if (!target_staff_id) {
         return NextResponse.json({ error: 'Bad Request: target_staff_id is required for transfers' }, { status: 400 });
       }
 
       const activeOwner = currentLockOwner || staff_id;
-      
+
       // Execute Transfer in Transaction
       await transferConversationOwnership(conversation_id, activeOwner, target_staff_id, reason);
 

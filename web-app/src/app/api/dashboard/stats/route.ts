@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 export async function GET(req: Request) {
@@ -19,10 +19,11 @@ export async function GET(req: Request) {
       : sessionHotelId;
 
     // 1. Occupancy calculation
-    const roomsCountRes = await db.query('SELECT COUNT(*) as count FROM rooms WHERE hotel_id = $1', [hotelId]);
+    const roomsCountRes = await db.tenantQuery(hotelId, 'SELECT COUNT(*) as count FROM rooms WHERE hotel_id = $1', [hotelId]);
     const totalRooms = parseInt(roomsCountRes.rows[0]?.count || '0');
 
-    const bookedRes = await db.query(
+    const bookedRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(DISTINCT room_id) as count FROM bookings 
        WHERE hotel_id = $1 
          AND status NOT IN ('cancelled', 'pending') 
@@ -31,7 +32,8 @@ export async function GET(req: Request) {
     );
     const bookedRooms = parseInt(bookedRes.rows[0]?.count || '0');
 
-    const blockedRes = await db.query(
+    const blockedRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(DISTINCT room_id) as count FROM room_blocks 
        WHERE hotel_id = $1 
          AND (CURRENT_TIMESTAMP >= start_time AND CURRENT_TIMESTAMP <= end_time)`,
@@ -43,14 +45,16 @@ export async function GET(req: Request) {
     const occupancyPercentage = totalRooms > 0 ? Math.round((bookedRooms / totalRooms) * 100) : 0;
 
     // 2. Bookings count (last 30 days) & Booking channels split
-    const bookingsCountRes = await db.query(
+    const bookingsCountRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(*) as count FROM bookings 
        WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
       [hotelId]
     );
     const totalBookings30Days = parseInt(bookingsCountRes.rows[0]?.count || '0');
 
-    const sourcesRes = await db.query(
+    const sourcesRes = await db.tenantQuery(
+      hotelId,
       `SELECT source, COUNT(*) as count FROM bookings 
        WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
        GROUP BY source`,
@@ -71,7 +75,8 @@ export async function GET(req: Request) {
     });
 
     // 3. Revenue calculation (last 30 days)
-    const revenueRes = await db.query(
+    const revenueRes = await db.tenantQuery(
+      hotelId,
       `SELECT SUM(total_amount) as total FROM bookings 
        WHERE hotel_id = $1 
          AND status != 'cancelled' 
@@ -81,7 +86,8 @@ export async function GET(req: Request) {
     const revenue30Days = parseFloat(revenueRes.rows[0]?.total || '0.00');
 
     // 4. Active chats count
-    const activeChatsRes = await db.query(
+    const activeChatsRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(*) as count FROM conversations 
        WHERE hotel_id = $1 AND status IN ('new', 'active', 'waiting_for_staff', 'human_handling')`,
       [hotelId]
@@ -89,7 +95,8 @@ export async function GET(req: Request) {
     const activeChats = parseInt(activeChatsRes.rows[0]?.count || '0');
 
     // 5. AI RAG metrics (last 30 days)
-    const aiUsageRes = await db.query(
+    const aiUsageRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(*) as tokens_count, SUM(cost) as total_cost 
        FROM ai_token_logs 
        WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
@@ -99,7 +106,8 @@ export async function GET(req: Request) {
     const aiCostUSD = parseFloat(aiUsageRes.rows[0]?.total_cost || '0.000000');
 
     // 6. WhatsApp metrics (last 30 days)
-    const whatsappUsageRes = await db.query(
+    const whatsappUsageRes = await db.tenantQuery(
+      hotelId,
       `SELECT COUNT(*) as msg_count, SUM(cost) as total_cost 
        FROM whatsapp_message_costs 
        WHERE hotel_id = $1 AND timestamp >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,

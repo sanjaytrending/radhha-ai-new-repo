@@ -3,23 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Users, 
-  Building, 
-  Download, 
-  RefreshCw, 
-  Plus, 
-  X, 
-  Calendar, 
-  Target, 
-  Award, 
+import {
+  Building,
+  Download,
+  RefreshCw,
+  X,
+  Target,
+  Award,
   Sparkles,
-  Smartphone,
-  ShieldCheck,
-  CheckCircle2,
-  DollarSign
+  Loader2
 } from 'lucide-react';
 
 interface KPITargets {
@@ -61,55 +53,7 @@ interface AnalyticsRow {
 }
 
 
-// Comprehensive mockup dataset for fallback demo presentation
-const PMS_MOCKUP_ROWS: AnalyticsRow[] = [
-  {
-    date: '2026-06-12', adr: 142.50, revpar: 99.75, occupancy_rate: 70.00, total_bookings_count: 8,
-    deflection_rate: 68.50, avg_staff_response_seconds: 180, daily_revenue: 1995.00, monthly_revenue: 12450.00,
-    outstanding_payments: 450.00, refunds: 0.00, conversations_handled: 24, escalation_rate: 12.50,
-    token_usage: 12000, ai_cost: 0.018, whatsapp_cost: 0.84, guest_satisfaction: 4.80, forecast_occupancy: 75.00,
-    forecast_revenue: 2150.00, booking_sources: { website: 4, whatsapp: 2, walk_in: 1, phone: 1, staff: 0, ota: 0 },
-    guest_stats: { new_guests: 6, returning_guests: 2, repeat_booking_rate: 22.5, avg_stay_length: 2.4 }
-  },
-  {
-    date: '2026-06-13', adr: 145.00, revpar: 108.75, occupancy_rate: 75.00, total_bookings_count: 11,
-    deflection_rate: 72.00, avg_staff_response_seconds: 145, daily_revenue: 2175.00, monthly_revenue: 14625.00,
-    outstanding_payments: 210.00, refunds: 0.00, conversations_handled: 30, escalation_rate: 10.00,
-    token_usage: 15400, ai_cost: 0.023, whatsapp_cost: 1.15, guest_satisfaction: 4.65, forecast_occupancy: 80.00,
-    forecast_revenue: 2320.00, booking_sources: { website: 5, whatsapp: 3, walk_in: 2, phone: 0, staff: 1, ota: 0 },
-    guest_stats: { new_guests: 8, returning_guests: 3, repeat_booking_rate: 23.1, avg_stay_length: 2.6 }
-  },
-  {
-    date: '2026-06-14', adr: 148.00, revpar: 118.40, occupancy_rate: 80.00, total_bookings_count: 15,
-    deflection_rate: 64.20, avg_staff_response_seconds: 210, daily_revenue: 2368.00, monthly_revenue: 16993.00,
-    outstanding_payments: 680.00, refunds: 150.00, conversations_handled: 38, escalation_rate: 15.70,
-    token_usage: 19800, ai_cost: 0.030, whatsapp_cost: 1.48, guest_satisfaction: 4.75, forecast_occupancy: 82.00,
-    forecast_revenue: 2450.00, booking_sources: { website: 7, whatsapp: 4, walk_in: 1, phone: 1, staff: 1, ota: 1 },
-    guest_stats: { new_guests: 11, returning_guests: 4, repeat_booking_rate: 24.5, avg_stay_length: 2.5 }
-  },
-  {
-    date: '2026-06-15', adr: 152.00, revpar: 129.20, occupancy_rate: 85.00, total_bookings_count: 19,
-    deflection_rate: 78.40, avg_staff_response_seconds: 110, daily_revenue: 2584.00, monthly_revenue: 19577.00,
-    outstanding_payments: 320.00, refunds: 0.00, conversations_handled: 42, escalation_rate: 8.50,
-    token_usage: 22100, ai_cost: 0.033, whatsapp_cost: 1.62, guest_satisfaction: 4.85, forecast_occupancy: 88.00,
-    forecast_revenue: 2680.00, booking_sources: { website: 8, whatsapp: 6, walk_in: 3, phone: 1, staff: 0, ota: 1 },
-    guest_stats: { new_guests: 13, returning_guests: 6, repeat_booking_rate: 25.8, avg_stay_length: 2.8 }
-  },
-  {
-    date: '2026-06-16', adr: 155.00, revpar: 139.50, occupancy_rate: 90.00, total_bookings_count: 22,
-    deflection_rate: 81.20, avg_staff_response_seconds: 95, daily_revenue: 2790.00, monthly_revenue: 22367.00,
-    outstanding_payments: 150.00, refunds: 0.00, conversations_handled: 45, escalation_rate: 6.80,
-    token_usage: 24000, ai_cost: 0.036, whatsapp_cost: 1.85, guest_satisfaction: 4.90, forecast_occupancy: 92.00,
-    forecast_revenue: 2850.00, booking_sources: { website: 10, whatsapp: 7, walk_in: 2, phone: 1, staff: 1, ota: 1 },
-    guest_stats: { new_guests: 15, returning_guests: 7, repeat_booking_rate: 26.2, avg_stay_length: 3.1 }
-  }
-];
 
-const MOCK_STAFF = [
-  { name: 'Sanjay Sharma', role: 'Front Office Mgr', handled: 48, takeovers: 8, speed: 102 },
-  { name: 'Aarav Mehta', role: 'Receptionist', handled: 36, takeovers: 6, speed: 120 },
-  { name: 'Ishita Patel', role: 'Staff Concierge', handled: 24, takeovers: 4, speed: 94 }
-];
 
 export default function AnalyticsDashboard() {
   const { data: session } = useSession();
@@ -125,6 +69,7 @@ export default function AnalyticsDashboard() {
   });
 
   const [dataRows, setDataRows] = useState<AnalyticsRow[]>([]);
+  const [staffRows, setStaffRows] = useState<{ name: string; role: string; handled: number; takeovers: number; speed: number }[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Edit KPI modal state
@@ -159,12 +104,17 @@ export default function AnalyticsDashboard() {
       if (summaryData.success && summaryData.data.length > 0) {
         setDataRows(summaryData.data);
       } else {
-        // Fallback to mockup data if db tables are empty
-        setDataRows(PMS_MOCKUP_ROWS);
+        setDataRows([]);
+      }
+      if (summaryData.success && summaryData.staff) {
+        setStaffRows(summaryData.staff);
+      } else {
+        setStaffRows([]);
       }
     } catch (err) {
       console.error('[Load Analytics Failed]:', err);
-      setDataRows(PMS_MOCKUP_ROWS);
+      setDataRows([]);
+      setStaffRows([]);
     } finally {
       setLoading(false);
     }
@@ -196,7 +146,7 @@ export default function AnalyticsDashboard() {
         setKpi(data.kpi);
         setShowKpiModal(false);
       }
-    } catch (err) {
+    } catch {
       alert('Failed to update KPIs.');
     }
   };
@@ -206,7 +156,7 @@ export default function AnalyticsDashboard() {
       setIsCompiling(true);
       const today = new Date();
       const todayStr = today.toISOString().slice(0, 10);
-      
+
       const res = await fetch('/api/analytics/reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -216,7 +166,7 @@ export default function AnalyticsDashboard() {
           date: todayStr
         })
       });
-      
+
       if (res.ok) {
         alert('Daily report aggregated and compiled successfully!');
         await loadAnalyticsData();
@@ -238,7 +188,28 @@ export default function AnalyticsDashboard() {
   };
 
   // Compute averages of current visible dataRows
-  const current = dataRows[dataRows.length - 1] || PMS_MOCKUP_ROWS[PMS_MOCKUP_ROWS.length - 1];
+  const current = dataRows.length > 0 ? dataRows[dataRows.length - 1] : {
+    adr: 0,
+    revpar: 0,
+    occupancy_rate: 0,
+    total_bookings_count: 0,
+    deflection_rate: 0,
+    avg_staff_response_seconds: 0,
+    daily_revenue: 0,
+    monthly_revenue: 0,
+    outstanding_payments: 0,
+    refunds: 0,
+    conversations_handled: 0,
+    escalation_rate: 0,
+    token_usage: 0,
+    ai_cost: 0,
+    whatsapp_cost: 0,
+    guest_satisfaction: 0,
+    forecast_occupancy: 0,
+    forecast_revenue: 0,
+    booking_sources: {},
+    guest_stats: { new_guests: 0, returning_guests: 0, repeat_booking_rate: 0, avg_stay_length: 0 }
+  };
   const rowCount = dataRows.length || 1;
   const avgOccupancy = dataRows.reduce((sum, r) => sum + r.occupancy_rate, 0) / rowCount;
   const avgADR = dataRows.reduce((sum, r) => sum + r.adr, 0) / rowCount;
@@ -262,6 +233,15 @@ export default function AnalyticsDashboard() {
       });
     }
   });
+
+  if (loading) {
+    return (
+      <div className="flex h-96 items-center justify-center gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+        <span className="text-xs text-neutral-500 font-medium">Loading property metrics...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -309,7 +289,8 @@ export default function AnalyticsDashboard() {
         </div>
       </div>
 
-      {/* KPI Benchmark Comparisons Grid */}
+        <>
+          {/* KPI Benchmark Comparisons Grid */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Occupancy Target */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
@@ -358,7 +339,7 @@ export default function AnalyticsDashboard() {
 
         {/* Satisfaction Target */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs relative">
-          <button 
+          <button
             onClick={() => setShowKpiModal(true)}
             className="absolute right-3 bottom-3 text-[9px] font-bold text-neutral-400 hover:text-neutral-950 dark:hover:text-white border border-neutral-200 dark:border-neutral-800 rounded px-1.5 py-0.5"
           >
@@ -383,7 +364,7 @@ export default function AnalyticsDashboard() {
         {/* Revenue totals card */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Gross Property Revenues</h2>
-          
+
           <div className="space-y-3">
             <div className="flex justify-between border-b border-neutral-100 dark:border-neutral-900 pb-2">
               <span className="text-xs text-neutral-500">Period Room Revenues</span>
@@ -407,7 +388,7 @@ export default function AnalyticsDashboard() {
         {/* Guest CRM stats card */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Guest CRM Analytics</h2>
-          
+
           <div className="space-y-3">
             <div className="flex justify-between border-b border-neutral-100 dark:border-neutral-900 pb-2">
               <span className="text-xs text-neutral-500">New Guest Registrations</span>
@@ -431,7 +412,7 @@ export default function AnalyticsDashboard() {
         {/* Forecast predictions lookahead */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">7-Day Lookahead Forecast</h2>
-          
+
           <div className="space-y-3">
             <div className="flex justify-between border-b border-neutral-100 dark:border-neutral-900 pb-2">
               <span className="text-xs text-neutral-500">Expected Occupancy Avg</span>
@@ -453,7 +434,7 @@ export default function AnalyticsDashboard() {
         {/* Booking channels breakdown table */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs md:col-span-1 space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Booking Source Channels</h2>
-          
+
           <div className="space-y-2.5">
             {Object.entries(aggregatedSources).map(([src, count]) => {
               const total = Object.values(aggregatedSources).reduce((a, b) => a + b, 0) || 1;
@@ -465,7 +446,7 @@ export default function AnalyticsDashboard() {
                     <span>{count} bookings ({percent.toFixed(1)}%)</span>
                   </div>
                   <div className="mt-1 h-1 w-full bg-neutral-100 dark:bg-neutral-900 rounded-full overflow-hidden">
-                    <div 
+                    <div
                       className="h-full bg-neutral-900 dark:bg-white transition-all"
                       style={{ width: `${percent}%` }}
                     />
@@ -479,7 +460,7 @@ export default function AnalyticsDashboard() {
         {/* Occupancy Heatmap Scheduler */}
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs md:col-span-2 space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Daily Occupancy History Heatmap</h2>
-          
+
           <div className="flex flex-col gap-2 font-mono">
             {/* Grid rows */}
             <div className="grid grid-cols-5 gap-2 text-center text-[10px] text-neutral-400">
@@ -523,15 +504,21 @@ export default function AnalyticsDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900 text-neutral-800 dark:text-neutral-200">
-                {MOCK_STAFF.map((staff, idx) => (
-                  <tr key={idx} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/10">
-                    <td className="py-2.5 font-semibold text-neutral-900 dark:text-white">{staff.name}</td>
-                    <td className="py-2.5 text-neutral-500">{staff.role}</td>
-                    <td className="py-2.5 text-right">{staff.handled} chats</td>
-                    <td className="py-2.5 text-right">{staff.takeovers} escalations</td>
-                    <td className="py-2.5 text-right text-emerald-600">{staff.speed}s avg</td>
+                {staffRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-4 text-center text-neutral-500 font-mono">No staff activity logged for this period.</td>
                   </tr>
-                ))}
+                ) : (
+                  staffRows.map((staff, idx) => (
+                    <tr key={idx} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/10">
+                      <td className="py-2.5 font-semibold text-neutral-900 dark:text-white">{staff.name}</td>
+                      <td className="py-2.5 text-neutral-500">{staff.role}</td>
+                      <td className="py-2.5 text-right">{staff.handled} chats</td>
+                      <td className="py-2.5 text-right">{staff.takeovers} escalations</td>
+                      <td className="py-2.5 text-right text-emerald-600">{staff.speed}s avg</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -568,13 +555,14 @@ export default function AnalyticsDashboard() {
           </div>
         </div>
       </div>
+      </>
 
       {/* Adjust Benchmark KPIs Dialog Drawer */}
       <AnimatePresence>
         {showKpiModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             {/* Backdrop */}
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -593,8 +581,8 @@ export default function AnalyticsDashboard() {
                   <h2 className="text-base font-bold">Adjust Performance benchmarks</h2>
                   <p className="text-xs text-neutral-400 mt-0.5">Define property operational KPI targets.</p>
                 </div>
-                <button 
-                  onClick={() => setShowKpiModal(false)} 
+                <button
+                  onClick={() => setShowKpiModal(false)}
                   className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
                 >
                   <X className="h-4 w-4" />

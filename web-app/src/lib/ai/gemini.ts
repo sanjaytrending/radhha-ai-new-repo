@@ -35,7 +35,7 @@ export async function callGemini(
   }] : undefined;
 
   const model = genAI.getGenerativeModel({
-    model: modelName || 'gemini-2.5-pro',
+    model: modelName || 'gemini-2.0-flash',
     systemInstruction: systemInstruction,
   });
 

@@ -11,7 +11,9 @@ function LoginContent() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -49,6 +51,7 @@ function LoginContent() {
           redirect: false,
           email,
           password,
+          remember_me: rememberMe ? 'true' : 'false',
         });
         setLoading(false);
         if (result?.error) {
@@ -57,7 +60,7 @@ function LoginContent() {
           router.push('/dashboard');
         }
       }
-    } catch (err) {
+    } catch {
       setError('An error occurred during authentication.');
       setLoading(false);
     }
@@ -139,20 +142,60 @@ function LoginContent() {
                     <label style={{ color: '#9898b0', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px' }}>Password</label>
                     <Link href="/forgot-password" style={{ color: '#6366f1', fontSize: 12, textDecoration: 'none' }}>Forgot password?</Link>
                   </div>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      id="login-password" type={showPassword ? 'text' : 'password'} value={password}
+                      onChange={e => setPassword(e.target.value)} required placeholder="••••••••"
+                      style={{
+                        width: '100%', padding: '12px 40px 12px 16px',
+                        background: 'rgba(255,255,255,0.04)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        borderRadius: 10, color: '#e4e4ef',
+                        fontSize: 14, outline: 'none', boxSizing: 'border-box',
+                        transition: 'border-color 0.2s',
+                      }}
+                      onFocus={e => e.target.style.borderColor = 'rgba(99,102,241,0.5)'}
+                      onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      style={{
+                        position: 'absolute', right: 12, top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none', border: 'none',
+                        cursor: 'pointer', padding: 4,
+                        display: 'flex', alignItems: 'center',
+                        color: '#6b6b88',
+                        transition: 'color 0.2s',
+                      }}
+                      onMouseEnter={e => e.currentTarget.style.color = '#9898b0'}
+                      onMouseLeave={e => e.currentTarget.style.color = '#6b6b88'}
+                    >
+                      {showPassword ? (
+                        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                          <line x1="1" y1="1" x2="23" y2="23" />
+                          <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                        </svg>
+                      ) : (
+                        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input
-                    id="login-password" type="password" value={password}
-                    onChange={e => setPassword(e.target.value)} required placeholder="••••••••"
-                    style={{
-                      width: '100%', padding: '12px 16px',
-                      background: 'rgba(255,255,255,0.04)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      borderRadius: 10, color: '#e4e4ef',
-                      fontSize: 14, outline: 'none', boxSizing: 'border-box',
-                      transition: 'border-color 0.2s',
-                    }}
-                    onFocus={e => e.target.style.borderColor = 'rgba(99,102,241,0.5)'}
-                    onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                    id="login-remember" type="checkbox" checked={rememberMe}
+                    onChange={e => setRememberMe(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }}
                   />
+                  <label htmlFor="login-remember" style={{ color: '#9898b0', fontSize: 13, cursor: 'pointer' }}>Remember me for 30 days</label>
                 </div>
               </>
             )}

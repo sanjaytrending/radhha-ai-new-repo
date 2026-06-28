@@ -66,6 +66,10 @@ export function verifyPaymentSignature(
     .update(body)
     .digest('hex');
 
+  if (razorpaySignature.length !== expectedSig.length) {
+    return false;
+  }
+
   return crypto.timingSafeEqual(
     Buffer.from(razorpaySignature),
     Buffer.from(expectedSig)
@@ -84,6 +88,11 @@ export function verifyWebhookSignature(rawBody: string, signature: string): bool
     .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
+
+  if (signature.length !== expectedSig.length) {
+    return false;
+  }
+
   return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig));
 }
 

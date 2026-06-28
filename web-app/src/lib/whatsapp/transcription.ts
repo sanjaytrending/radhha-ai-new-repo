@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import OpenAI from 'openai';
+import { getChildLogger } from '../logger';
+
+const logger = getChildLogger('whatsapp-transcription');
 
 /**
  * Downloads voice note audio and transcribes it using OpenAI Whisper API.
@@ -13,7 +16,7 @@ export async function transcribeVoiceNote(
   const apiKey = process.env.OPENAI_API_KEY;
 
   if (!apiKey || apiKey === 'sk-proj-...' || apiKey.trim() === '') {
-    console.log(`[Whisper STT Bypass] OpenAI Key not set. Simulating transcript for: ${mediaUrl}`);
+    logger.info({ mediaUrl }, '[Whisper STT Bypass] OpenAI Key not set. Simulating transcript');
     // Mock response for testing RAG flows
     return 'Hello, I would like to request late check-out for room 402 if possible.';
   }
@@ -29,10 +32,10 @@ export async function transcribeVoiceNote(
   const tempFilePath = path.join(tempDir, `voice_${hotelId}_${Date.now()}.${fileExt}`);
 
   try {
-    console.log(`[Whisper STT] Downloading audio for transcription: ${mediaUrl}`);
+    logger.info({ mediaUrl }, '[Whisper STT] Downloading audio for transcription');
     
     // Resolve absolute path if local storage simulation is used
-    let absoluteUrl = mediaUrl;
+    const absoluteUrl = mediaUrl;
     let fileBuffer: Buffer;
 
     if (mediaUrl.startsWith('/storage/')) {
@@ -54,7 +57,7 @@ export async function transcribeVoiceNote(
     // Write buffer to local temp file to satisfy createReadStream constraint
     fs.writeFileSync(tempFilePath, fileBuffer);
 
-    console.log(`[Whisper STT] Dispatching audio file stream to OpenAI Whisper API...`);
+    logger.info('[Whisper STT] Dispatching audio file stream to OpenAI Whisper API...');
     const openai = new OpenAI({ apiKey });
     
     const response = await openai.audio.transcriptions.create({
@@ -62,11 +65,11 @@ export async function transcribeVoiceNote(
       model: 'whisper-1',
     });
 
-    console.log(`[Whisper STT] Completed. Transcript: "${response.text}"`);
+    logger.info({ transcript: response.text }, '[Whisper STT] Completed');
     return response.text;
 
   } catch (err: any) {
-    console.error('[Whisper STT Transcription Error]:', err.message);
+    logger.error({ err }, '[Whisper STT Transcription Error]');
     throw new Error(`Voice transcription failed: ${err.message}`);
   } finally {
     // Standard cleanup of temp audio files
@@ -75,7 +78,7 @@ export async function transcribeVoiceNote(
         fs.unlinkSync(tempFilePath);
       }
     } catch (cleanupErr) {
-      console.warn('[Whisper STT Cleanup Warn] Could not remove temp file:', cleanupErr);
+      logger.warn({ err: cleanupErr }, '[Whisper STT Cleanup Warn] Could not remove temp file');
     }
   }
 }

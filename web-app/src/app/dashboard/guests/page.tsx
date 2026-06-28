@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import {
-  Users, Search, Filter, User, Phone, Mail, Calendar,
+  Users, Search, Filter, Phone, Mail, Calendar,
   MessageSquare, ArrowUpRight, Loader2, RefreshCw,
   ChevronLeft, ChevronRight, Plus
 } from 'lucide-react';
@@ -174,7 +174,7 @@ export default function GuestsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900">
-                  {paginated.map((guest, idx) => (
+                  {paginated.map((guest) => (
                     <tr
                       key={guest.id}
                       className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/20 transition-colors cursor-pointer"

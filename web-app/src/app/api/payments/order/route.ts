@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { createPaymentOrder } from '@/lib/payments/razorpay';
 import { writeAuditLog } from '@/lib/security/audit';
@@ -26,7 +26,8 @@ export async function POST(req: Request) {
     }
 
     // Fetch booking from DB — do NOT accept amount from client
-    const bookingRes = await db.query(
+    const bookingRes = await db.tenantQuery(
+      sessionHotelId,
       `SELECT b.id, b.hotel_id, b.total_amount, b.payment_status, 
               g.name as guest_name, g.email as guest_email
        FROM bookings b
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Forbidden: Cross-tenant access denied.' }, { status: 403 });
     }
 
-    if (booking.payment_status === 'Paid') {
+    if (booking.payment_status === 'paid' || booking.payment_status === 'Paid') {
       return NextResponse.json({ error: 'This booking is already paid.' }, { status: 409 });
     }
 
@@ -59,7 +60,8 @@ export async function POST(req: Request) {
     });
 
     // Store order reference in payments table
-    await db.query(
+    await db.tenantQuery(
+      booking.hotel_id,
       `INSERT INTO payments (hotel_id, booking_id, razorpay_order_id, amount, currency, status)
        VALUES ($1, $2, $3, $4, $5, 'created')
        ON CONFLICT (razorpay_order_id) DO NOTHING`,

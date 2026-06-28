@@ -4,23 +4,26 @@ import { relaySocketEvent } from '@/lib/socket/relay';
 import { db } from '@/lib/db/client';
 import { sendWhatsAppMessage } from '@/lib/whatsapp/api';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { writeAuditLog, logSecurityEvent } from '@/lib/security/audit';
 
+const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 const getMessagesQuerySchema = z.object({
-  conversation_id: z.string().uuid({ message: 'conversation_id must be a valid UUID' }),
+  conversation_id: z.string().regex(uuidRegex, { message: 'conversation_id must be a valid UUID' }),
 });
 
 const postMessageSchema = z.object({
-  conversation_id: z.string().uuid({ message: 'conversation_id must be a valid UUID' }),
+  conversation_id: z.string().regex(uuidRegex, { message: 'conversation_id must be a valid UUID' }),
   message: z.string().min(1, { message: 'message cannot be empty' }),
   sender_name: z.string().min(1, { message: 'sender_name is required' }),
-  staff_id: z.string().uuid().optional().nullable(),
-  message_uuid: z.string().uuid().optional().nullable(),
+  staff_id: z.string().regex(uuidRegex).optional().nullable(),
+  message_uuid: z.string().regex(uuidRegex).optional().nullable(),
   idempotency_key: z.string().optional().nullable(),
 });
+
 
 export async function GET(req: Request) {
   try {
@@ -80,7 +83,7 @@ export async function GET(req: Request) {
         }
 
         hotelId = decoded.hotel_id || null;
-      } catch (err) {
+      } catch {
         return NextResponse.json({ error: 'Unauthorized: Invalid or expired guest token' }, { status: 401 });
       }
     }
@@ -90,8 +93,9 @@ export async function GET(req: Request) {
     }
 
     // 3. Verify conversation exists and belongs to the resolved hotel_id
-    const checkQuery = `SELECT hotel_id FROM conversations WHERE id = $1`;
-    const checkRes = await db.query(checkQuery, [conversationId]);
+    // Use tenantQuery to respect RLS (radha_app role requires app.current_hotel_id context)
+    const checkQuery = `SELECT hotel_id FROM conversations WHERE id = $1 AND hotel_id = $2`;
+    const checkRes = await db.tenantQuery(hotelId, checkQuery, [conversationId, hotelId]);
 
     if (checkRes.rowCount === 0) {
       return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
@@ -168,11 +172,7 @@ export async function POST(req: Request) {
     }
 
     const { hotel_id: sessionHotelId, id: staffUserId } = session.user as any;
-    const body = await req.json().catch((err) => {
-      console.error('[DEBUG-LOG-POST-CHAT-ERR]:', err);
-      return {};
-    });
-    console.log('[DEBUG-LOG-POST-CHAT]: body =', body);
+    const body = await req.json().catch(() => ({}));
 
     // 2. Validate input parameters
     const validation = postMessageSchema.safeParse(body);
@@ -193,7 +193,7 @@ export async function POST(req: Request) {
     } = validation.data;
 
     // 3. Resolve conversation and verify tenant ownership (BOLA check)
-    const convRes = await db.query('SELECT hotel_id, platform, guest_id FROM conversations WHERE id = $1', [conversation_id]);
+    const convRes = await db.tenantQuery(sessionHotelId, 'SELECT hotel_id, platform, guest_id FROM conversations WHERE id = $1', [conversation_id]);
     if (convRes.rowCount === 0) {
       return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
     }
@@ -255,7 +255,7 @@ export async function POST(req: Request) {
 
     // 6. Check platform. If WhatsApp, hook into Meta Graph API
     if (conv.platform === 'whatsapp') {
-      const phoneRes = await db.query('SELECT phone FROM guests WHERE id = $1', [conv.guest_id]);
+      const phoneRes = await db.tenantQuery(sessionHotelId, 'SELECT phone FROM guests WHERE id = $1', [conv.guest_id]);
       const phone = phoneRes.rows[0]?.phone;
 
       if (!phone) {
@@ -274,18 +274,18 @@ export async function POST(req: Request) {
       } catch (err: any) {
         console.error('[WhatsApp Outbound Dispatch Error]:', err.message);
         return NextResponse.json(
-          { 
-            success: false, 
+          {
+            success: false,
             error: err.message || 'WhatsApp message dispatch failed.'
-          }, 
+          },
           { status: 400 }
         );
       }
     } else {
       // For webchat, we can immediately promote the queued message status to sent
-      await db.query("UPDATE messages SET delivery_status = 'sent' WHERE id = $1", [savedMsg.id]);
+      await db.tenantQuery(sessionHotelId, "UPDATE messages SET delivery_status = 'sent' WHERE id = $1", [savedMsg.id]);
       savedMsg.delivery_status = 'sent';
-      
+
       // Re-broadcast status updates
       await relaySocketEvent(sessionHotelId, 'delivery_receipt', {
         conversation_id,
@@ -295,7 +295,7 @@ export async function POST(req: Request) {
     }
 
     // Refetch the message to return correct delivery status
-    const finalMsgRes = await db.query('SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+    const finalMsgRes = await db.tenantQuery(sessionHotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
     const finalMsg = finalMsgRes.rows[0] || savedMsg;
 
     writeAuditLog(

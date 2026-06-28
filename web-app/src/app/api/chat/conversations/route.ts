@@ -1,13 +1,56 @@
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 export async function GET(req: Request) {
   try {
+    // 1. Authenticate Session
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Authentication required'
+          }
+        },
+        { status: 401 }
+      );
+    }
+
+    const userHotelId = (session.user as any).hotel_id;
+    const userRole = (session.user as any).role;
+
     const { searchParams } = new URL(req.url);
     const hotelId = searchParams.get('hotel_id');
 
     if (!hotelId) {
-      return NextResponse.json({ error: 'Bad Request: hotel_id is required' }, { status: 400 });
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'BAD_REQUEST',
+            message: 'hotel_id is required'
+          }
+        },
+        { status: 400 }
+      );
+    }
+
+    // 2. Enforce Tenant Isolation (Cross-Tenant Access Prevention)
+    if (userRole !== 'Super Admin' && userHotelId !== hotelId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied: cross-tenant access is prohibited'
+          }
+        },
+        { status: 403 }
+      );
     }
 
     // Fetch conversations, joining with guest details and ordering by last update
@@ -57,12 +100,15 @@ export async function GET(req: Request) {
       conversations: rows.map(r => ({
         id: r.id,
         hotel_id: r.hotel_id,
+        guest_id: r.guest_id,
         guest: {
           id: r.guest_id,
           name: r.guest_name,
           phone: r.guest_phone,
           email: r.guest_email
         },
+        guest_name: r.guest_name,
+        guest_phone: r.guest_phone,
         responder_mode: r.responder_mode,
         status: r.status,
         escalation: {
@@ -81,7 +127,13 @@ export async function GET(req: Request) {
   } catch (error) {
     console.error('[GET Conversations Route Error]:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal Server Error' },
+      {
+        success: false,
+        error: {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: error instanceof Error ? error.message : 'An unexpected error occurred on the server'
+        }
+      },
       { status: 500 }
     );
   }

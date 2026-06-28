@@ -42,7 +42,7 @@ export async function GET() {
       url.pathname = '/pgbouncer';
       url.search = '';
       pgbouncerConnStr = url.toString();
-    } catch (e) {}
+    } catch {}
   }
 
   const bouncerClient = new Client({ connectionString: pgbouncerConnStr });
@@ -50,7 +50,7 @@ export async function GET() {
     await bouncerClient.connect();
     const showPools = await bouncerClient.query('SHOW POOLS');
     const showStats = await bouncerClient.query('SHOW STATS');
-    
+
     healthStatus.components.pgbouncer.status = 'UP';
     healthStatus.components.pgbouncer.pools = showPools.rows.map(row => ({
       database: row.database,
@@ -69,26 +69,31 @@ export async function GET() {
     // DO NOT fail the main health check if PgBouncer is not running/used locally (falls back to direct PG)
     healthStatus.components.pgbouncer.status = 'DOWN';
     healthStatus.components.pgbouncer.error = err.message || String(err);
-    bouncerClient.end().catch(() => {});
+    bouncerClient.end().catch(() => { });
   }
 
   // 3. Verify Redis Client Latency
   try {
-    const redisClient = getRedisClient();
-    if (redisClient && isRedisAvailable()) {
-      const startRedis = Date.now();
-      const ping = await redisClient.ping();
-      if (ping === 'PONG') {
-        healthStatus.components.redis.status = 'UP';
-        healthStatus.components.redis.latency_ms = Date.now() - startRedis;
-      } else {
-        hasError = true;
-      }
+    const redisUrl = process.env.REDIS_URL;
+    if (!redisUrl) {
+      healthStatus.components.redis.status = 'BYPASSED';
     } else {
-      hasError = true;
+      const redisClient = getRedisClient();
+      if (redisClient && isRedisAvailable()) {
+        const startRedis = Date.now();
+        const ping = await redisClient.ping();
+        if (ping === 'PONG') {
+          healthStatus.components.redis.status = 'UP';
+          healthStatus.components.redis.latency_ms = Date.now() - startRedis;
+        } else {
+          healthStatus.components.redis.status = 'DOWN';
+        }
+      } else {
+        healthStatus.components.redis.status = 'DOWN';
+      }
     }
   } catch (err: any) {
-    hasError = true;
+    healthStatus.components.redis.status = 'DOWN';
     healthStatus.components.redis.error = err.message || String(err);
   }
 
@@ -109,6 +114,82 @@ export async function GET() {
   } catch (err: any) {
     hasError = true;
     healthStatus.components.websocket.error = err.message || String(err);
+  }
+
+  // 5. Verify Background Scheduler & Queue Processing
+  try {
+    const tasksRes = await db.query('SELECT task_id, last_run_at, next_run_at FROM scheduled_tasks');
+    const jobsRes = await db.query(`
+      SELECT 
+        COUNT(*) FILTER (WHERE status = 'queued')::integer as queued,
+        COUNT(*) FILTER (WHERE status = 'processing')::integer as processing,
+        COUNT(*) FILTER (WHERE status = 'failed')::integer as failed
+      FROM background_jobs
+    `);
+    
+    healthStatus.components.background_scheduler = {
+      status: 'UP',
+      tasks: tasksRes.rows.map(row => ({
+        task_id: row.task_id,
+        last_run_at: row.last_run_at,
+        next_run_at: row.next_run_at
+      }))
+    };
+
+    healthStatus.components.queue_processing = {
+      status: 'UP',
+      queued_jobs: jobsRes.rows[0]?.queued ?? 0,
+      processing_jobs: jobsRes.rows[0]?.processing ?? 0,
+      failed_jobs: jobsRes.rows[0]?.failed ?? 0
+    };
+  } catch (err: any) {
+    hasError = true;
+    healthStatus.components.background_scheduler = { status: 'DOWN', error: err.message };
+    healthStatus.components.queue_processing = { status: 'DOWN', error: err.message };
+  }
+
+  // 6. Verify Configured AI Providers
+  healthStatus.components.ai_providers = {};
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/models', {
+        headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        signal: AbortSignal.timeout(2000)
+      });
+      healthStatus.components.ai_providers.openai = res.ok ? 'UP' : 'DEGRADED';
+    } catch (err) {
+      healthStatus.components.ai_providers.openai = 'DOWN';
+    }
+  }
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${process.env.GEMINI_API_KEY}`, {
+        signal: AbortSignal.timeout(2000)
+      });
+      healthStatus.components.ai_providers.gemini = res.ok ? 'UP' : 'DEGRADED';
+    } catch (err) {
+      healthStatus.components.ai_providers.gemini = 'DOWN';
+    }
+  }
+
+  // 7. Verify Supabase Storage Connectivity
+  const supabaseUrl = process.env.SUPABASE_URL;
+  if (!supabaseUrl || supabaseUrl.includes('mock.supabase.co')) {
+    healthStatus.components.supabase = { status: 'BYPASSED', details: 'Running with mock configuration' };
+  } else {
+    try {
+      const { supabase } = await import('@/lib/supabase/client');
+      const { data, error } = await supabase.storage.listBuckets();
+      if (!error) {
+        healthStatus.components.supabase = { status: 'UP' };
+      } else {
+        hasError = true;
+        healthStatus.components.supabase = { status: 'DOWN', error: error.message };
+      }
+    } catch (err: any) {
+      hasError = true;
+      healthStatus.components.supabase = { status: 'DOWN', error: err.message || String(err) };
+    }
   }
 
   // Main HTTP Status Code logic

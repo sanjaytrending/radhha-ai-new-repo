@@ -4,7 +4,7 @@
  * All callers use createNotification() — hotel_id is always supplied server-side.
  */
 
-import { db } from '@/lib/db/client';
+import { db } from '../db/client';
 
 export type NotificationType =
   | 'booking_created'
@@ -34,7 +34,8 @@ export interface NotificationPayload {
  */
 export async function createNotification(payload: NotificationPayload): Promise<void> {
   try {
-    await db.query(
+    await db.tenantQuery(
+      payload.hotelId,
       `INSERT INTO notifications (hotel_id, type, message, entity_type, entity_id, metadata)
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { encryptSecret } from '@/lib/security/secrets';
 import { writeAuditLog } from '@/lib/security/audit';
@@ -34,7 +34,7 @@ function generateBackupCodes(count = 8): string[] {
  * Generates TOTP secret (encrypted), QR code URL, and 8 backup codes.
  * Does NOT enable MFA — call /confirm after verifying the code.
  */
-export async function POST(_req: Request) {
+export async function POST() {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -1,56 +1,62 @@
-import { NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
+import crypto from 'crypto';
 
-export async function POST(req: Request) {
+/**
+ * POST /api/auth/session/verify
+ * Internal endpoint called by middleware to check if a session token is still valid.
+ * Validated by x-internal-secret header to prevent external abuse.
+ */
+export async function POST(req: NextRequest) {
   try {
-    const { sessionToken } = await req.json();
-    if (!sessionToken) {
-      return NextResponse.json({ valid: false, error: 'Session token is required.' }, { status: 400 });
+    // Verify internal secret to prevent external abuse
+    const internalSecret = req.headers.get('x-internal-secret');
+    if (!internalSecret || internalSecret !== process.env.INTERNAL_API_SECRET) {
+      return NextResponse.json({ valid: false, error: 'Forbidden' }, { status: 403 });
     }
 
+    const body = await req.json().catch(() => ({}));
+    const { sessionToken } = body;
+
+    if (!sessionToken || typeof sessionToken !== 'string') {
+      return NextResponse.json({ valid: false, error: 'Missing session token' }, { status: 400 });
+    }
+
+    // Hash the session token to look up in user_sessions table
     const sessionTokenHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
 
-    // Query session record using the SECURITY DEFINER database function to safely bypass RLS
-    // without requiring dedicated client connections or explicit transaction locks.
     const res = await db.query(
-      'SELECT hotel_id, revoked, expires_at, last_active_at FROM verify_user_session($1)',
+      `SELECT id, user_id, hotel_id, expires_at, revoked_at
+       FROM lookup_session_by_token_hash($1)
+       LIMIT 1`,
       [sessionTokenHash]
     );
-    const row = res.rows[0];
 
-    if (!row) {
-      return NextResponse.json({ valid: false, reason: 'Session not found.' });
+    if (!res.rowCount || res.rowCount === 0) {
+      return NextResponse.json({ valid: false, reason: 'Session not found' });
     }
 
-    if (row.revoked) {
-      return NextResponse.json({ valid: false, reason: 'Session has been revoked.' });
+    const session = res.rows[0];
+
+    // Check if session has been explicitly revoked
+    if (session.revoked_at) {
+      return NextResponse.json({ valid: false, reason: 'Session revoked' });
     }
 
-    const expired = new Date(row.expires_at) < new Date();
-    if (expired) {
-      return NextResponse.json({ valid: false, reason: 'Session expired.' });
+    // Check if session has expired
+    const now = new Date();
+    const expiresAt = new Date(session.expires_at);
+    if (expiresAt <= now) {
+      return NextResponse.json({ valid: false, reason: 'Session expired' });
     }
 
-    // Refresh last active timestamp asynchronously ONLY if it is older than 60 seconds (throttling locks)
-    const now = Date.now();
-    const lastActive = new Date(row.last_active_at).getTime();
-    const timeDiffMs = now - lastActive;
-
-    if (timeDiffMs > 60000) {
-      // Execute the update inside the correct hotel ID context to comply with FORCE RLS
-      db.tenantQuery(
-        row.hotel_id,
-        'UPDATE user_sessions SET last_active_at = CURRENT_TIMESTAMP WHERE session_token_hash = $1',
-        [sessionTokenHash]
-      ).catch((err) => {
-        console.error('[Session Verify Active Update Failed]:', err.message);
-      });
-    }
-
-    return NextResponse.json({ valid: true });
-  } catch (err: any) {
-    console.error('[Session Verify API Error]:', err);
-    return NextResponse.json({ valid: false, error: err.message }, { status: 500 });
+    return NextResponse.json({
+      valid: true,
+      userId: session.user_id,
+      hotelId: session.hotel_id,
+    });
+  } catch (error: any) {
+    console.error('[Session Verify Error]:', error.message);
+    return NextResponse.json({ valid: false, error: 'Internal server error' }, { status: 500 });
   }
 }

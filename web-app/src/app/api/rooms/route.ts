@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 export async function GET(req: Request) {
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
       WHERE r.hotel_id = $1
       ORDER BY r.room_number ASC
     `;
-    const result = await db.query(query, [hotelId]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId]);
 
     return NextResponse.json({
       success: true,

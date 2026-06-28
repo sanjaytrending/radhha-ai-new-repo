@@ -75,9 +75,9 @@ export interface Booking {
   room_id: string;
   check_in: string;
   check_out: string;
-  status: 'Pending' | 'Confirmed' | 'Cancelled' | 'Completed';
+  status: 'pending' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
   total_price: number;
-  payment_status: 'Unpaid' | 'Paid' | 'Partially Paid';
+  payment_status: 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
   created_at: string;
 }
 

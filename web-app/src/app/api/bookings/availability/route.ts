@@ -51,7 +51,7 @@ export async function GET(req: Request) {
       ORDER BY r.room_number ASC
     `;
 
-    const result = await db.query(query, [
+    const result = await db.tenantQuery(hotelId, query, [
       hotelId,
       roomTypeId,
       checkOut, // check_in < checkOut

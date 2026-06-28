@@ -4,23 +4,21 @@ import { db } from '@/lib/db/client';
 import { getChildLogger } from '@/lib/logger';
 
 const logger = getChildLogger('whatsapp-webhook');
-import { 
-  saveMessage, 
-  getHotelConfig, 
-  updateConversationStatus, 
-  logHandoverEvent, 
-  updateConversationMode, 
-  updateMessageDeliveryStatus 
+import {
+  saveMessage,
+  getHotelConfig,
+  updateMessageDeliveryStatus
 } from '@/lib/db';
 import { runRadhaAgent } from '@/lib/ai/agent';
 import { generateEmbedding } from '@/lib/rag/embed';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { sendWhatsAppMessage, logWhatsAppMessagingCost } from '@/lib/whatsapp/api';
-import { rateLimiter } from '@/lib/whatsapp/rate-limiter';
+import { rateLimiter } from '@/lib/security/rate-limiter';
+
 import { enqueueBackgroundJob } from '@/lib/jobs/worker';
 import { Conversation } from '@/types';
 import { logSecurityEvent } from '@/lib/security/audit';
-import { notifyEscalation } from '@/lib/notifications';
+
 
 
 // Webhook Verification (GET /api/whatsapp/webhook)
@@ -64,9 +62,9 @@ async function retrieveRAGContext(hotelId: string, query: string, provider: 'ope
       ORDER BY score DESC
       LIMIT 3
     `;
-    const searchRes = await db.query(searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
+    const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
     return searchRes.rows.map(r => r.content).join('\n\n');
-  } catch (err) {
+  } catch {
     return '';
   }
 }
@@ -108,8 +106,8 @@ async function processWhatsAppAIResponse(
     });
 
     if (agentResult.text.trim()) {
-      // Save AI message to db first
-      const savedMsg = await saveMessage(
+      // Save AI message to db first (re-use agentResult.savedMessage if available to prevent double save)
+      const savedMsg = agentResult.savedMessage || await saveMessage(
         conversation.id,
         'ai',
         'Radha AI',
@@ -117,20 +115,33 @@ async function processWhatsAppAIResponse(
       );
 
       // Send Outbound WhatsApp text reply
-      await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
-        type: 'text',
-        text: agentResult.text
-      }, savedMsg.id);
+      try {
+        await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+          type: 'text',
+          text: agentResult.text
+        }, savedMsg.id);
 
-      // Fetch refreshed message containing status & Meta message ID
-      const refreshedMsgRes = await db.query('SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
-      const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
+        // Fetch refreshed message containing status & Meta message ID
+        const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+        const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
 
-      // Broadcast to Dashboard via Socket.io
-      await relaySocketEvent(hotelId, 'new_message', {
-        conversation_id: conversation.id,
-        message: finalMsg
-      });
+        // Broadcast to Dashboard via Socket.io
+        await relaySocketEvent(hotelId, 'new_message', {
+          conversation_id: conversation.id,
+          message: finalMsg
+        });
+      } catch (sendErr: any) {
+        logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Send Failed] Setting state to failed');
+        await updateMessageDeliveryStatus(savedMsg.id, 'failed');
+        
+        // Broadcast the failed message to dashboard so the UI reflects the failure
+        const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+        const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
+        await relaySocketEvent(hotelId, 'new_message', {
+          conversation_id: conversation.id,
+          message: finalMsg
+        });
+      }
     }
 
     // Handle automated tool triggers with secure executor
@@ -142,25 +153,51 @@ async function processWhatsAppAIResponse(
           if (tc.name === 'create_reservation') {
             const replyText = `✅ Booking Confirmed! Reference: ${toolResult.result.booking_reference}. Room: ${toolResult.result.room_number}. Total: ₹${toolResult.result.total_amount}.`;
             const savedMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', replyText, null, { tool_executed: 'create_reservation' });
-            await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
-              type: 'text',
-              text: replyText
-            }, savedMsg.id);
-            await relaySocketEvent(hotelId, 'new_message', {
-              conversation_id: conversation.id,
-              message: savedMsg
-            });
+            try {
+              await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+                type: 'text',
+                text: replyText
+              }, savedMsg.id);
+              const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+              const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
+              await relaySocketEvent(hotelId, 'new_message', {
+                conversation_id: conversation.id,
+                message: finalMsg
+              });
+            } catch (sendErr: any) {
+              logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Tool Create Reservation Send Failed] Setting state to failed');
+              await updateMessageDeliveryStatus(savedMsg.id, 'failed');
+              const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+              const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
+              await relaySocketEvent(hotelId, 'new_message', {
+                conversation_id: conversation.id,
+                message: finalMsg
+              });
+            }
           } else if (tc.name === 'cancel_booking') {
             const replyText = `❌ Booking cancelled successfully. Reference: ${toolResult.result.booking_reference}.`;
             const savedMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', replyText, null, { tool_executed: 'cancel_booking' });
-            await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
-              type: 'text',
-              text: replyText
-            }, savedMsg.id);
-            await relaySocketEvent(hotelId, 'new_message', {
-              conversation_id: conversation.id,
-              message: savedMsg
-            });
+            try {
+              await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+                type: 'text',
+                text: replyText
+              }, savedMsg.id);
+              const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+              const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
+              await relaySocketEvent(hotelId, 'new_message', {
+                conversation_id: conversation.id,
+                message: finalMsg
+              });
+            } catch (sendErr: any) {
+              logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Tool Cancel Booking Send Failed] Setting state to failed');
+              await updateMessageDeliveryStatus(savedMsg.id, 'failed');
+              const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+              const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
+              await relaySocketEvent(hotelId, 'new_message', {
+                conversation_id: conversation.id,
+                message: finalMsg
+              });
+            }
           }
         }
       }
@@ -194,7 +231,7 @@ export async function POST(req: Request) {
     // 2. HMAC-SHA256 Webhook Signature Verification
     const signature = req.headers.get('x-hub-signature-256');
     const appSecret = process.env.WHATSAPP_APP_SECRET;
-    const isDevMode = process.env.WHATSAPP_DEV_MODE === 'true';
+    const isDevMode = process.env.WHATSAPP_DEV_MODE === 'true' && process.env.NODE_ENV !== 'production';
 
     if (!isDevMode) {
       if (!signature || !appSecret) {
@@ -218,7 +255,7 @@ export async function POST(req: Request) {
           });
           return NextResponse.json({ error: 'Forbidden. Invalid signature.' }, { status: 403 });
         }
-      } catch (err) {
+      } catch {
         logSecurityEvent(null, null, 'invalid_webhook_signature', 'critical', clientIp, {
           reason: 'HMAC signature match operation failed.'
         });
@@ -239,7 +276,7 @@ export async function POST(req: Request) {
       const statusObj = value.statuses[0];
       const messageId = statusObj.id; // Meta message ID
       const metaStatus = statusObj.status; // 'sent' | 'delivered' | 'read' | 'failed'
-      
+
       const statusMapping: Record<string, 'queued' | 'sent' | 'delivered' | 'read' | 'failed'> = {
         'queued': 'queued',
         'sent': 'sent',
@@ -249,27 +286,25 @@ export async function POST(req: Request) {
       };
       const deliveryStatus = statusMapping[metaStatus] || 'sent';
 
-      // Find message by message_uuid or idempotency_key matching Meta's message ID
-      const findMsgQuery = `SELECT id, conversation_id FROM messages WHERE message_uuid = $1 OR idempotency_key = $1`;
-      const findMsgRes = await db.query(findMsgQuery, [messageId]);
+      // Find message by message_uuid or idempotency_key matching Meta's message ID using security definer
+      const findMsgRes = await db.query(
+        'SELECT id, conversation_id, hotel_id FROM get_message_by_uuid($1)',
+        [messageId]
+      );
 
       if (findMsgRes.rowCount && findMsgRes.rowCount > 0) {
         const msgId = findMsgRes.rows[0].id;
         const convId = findMsgRes.rows[0].conversation_id;
-
-        // Resolve Hotel tenant to broadcast
-        const hotelQuery = `SELECT hotel_id FROM conversations WHERE id = $1`;
-        const hotelRes = await db.query(hotelQuery, [convId]);
-        const hotelId = hotelRes.rows[0]?.hotel_id;
+        const hotelId = findMsgRes.rows[0].hotel_id;
 
         if (hotelId) {
           // Replay Protection Check for Status Callback
-          const replayCheck = await db.query('SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
+          const replayCheck = await db.tenantQuery(hotelId, 'SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
           if (replayCheck.rows.length > 0) {
             logger.info({ messageId }, '[WhatsApp Replay Protection] Status callback duplicate bypassed');
             return NextResponse.json({ success: true, message: 'Status callback duplicate bypassed.' });
           }
-          await db.query('INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
+          await db.tenantQuery(hotelId, 'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
 
           // Update Status in database
           await updateMessageDeliveryStatus(msgId, deliveryStatus);
@@ -302,29 +337,31 @@ export async function POST(req: Request) {
       }
 
       // 2. Resolve Multi-Number Account to identify Hotel Tenant
-      const metadataPhoneId = value.metadata?.phone_number_id || process.env.WHATSAPP_PHONE_NUMBER_ID || 'mock_phone_id';
-      const accountQuery = `SELECT hotel_id FROM whatsapp_accounts WHERE phone_number_id = $1 AND is_active = TRUE`;
-      const accountResult = await db.query(accountQuery, [metadataPhoneId]);
-      
-      let hotelId: string;
-      if (accountResult.rowCount === 0) {
-        // Fallback to active hotel default for development
-        const fallbackHotelRes = await db.query('SELECT id FROM hotels LIMIT 1');
-        if (fallbackHotelRes.rowCount === 0) {
-          return NextResponse.json({ error: 'No hotel registrations configured on server' }, { status: 404 });
-        }
-        hotelId = fallbackHotelRes.rows[0].id;
-      } else {
-        hotelId = accountResult.rows[0].hotel_id;
+      const metadataPhoneId = value.metadata?.phone_number_id;
+      if (!metadataPhoneId) {
+        logger.warn('[WhatsApp Webhook] Rejecting request: missing phone_number_id');
+        return NextResponse.json({ error: 'Bad Request: missing phone_number_id' }, { status: 400 });
+      }
+
+      // Resolve using security definer to bypass RLS on initial lookup
+      const accountResult = await db.query(
+        'SELECT get_whatsapp_account_hotel_id($1) as hotel_id',
+        [metadataPhoneId]
+      );
+      const hotelId = accountResult.rows[0]?.hotel_id;
+
+      if (!hotelId) {
+        logger.warn(`[WhatsApp Webhook] Rejecting request: unknown or inactive phone_number_id: ${metadataPhoneId}`);
+        return NextResponse.json({ error: 'Forbidden: unknown or inactive phone_number_id' }, { status: 403 });
       }
 
       // Replay Protection Check for Inbound Guest Message
-      const replayCheck = await db.query('SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
+      const replayCheck = await db.tenantQuery(hotelId, 'SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
       if (replayCheck.rows.length > 0) {
         logger.info({ messageId }, '[WhatsApp Replay Protection] Inbound message duplicate bypassed');
         return NextResponse.json({ success: true, message: 'Duplicate message bypassed.' });
       }
-      await db.query('INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
+      await db.tenantQuery(hotelId, 'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
 
 
       // 3. Resolve Guest and Conversation
@@ -333,11 +370,12 @@ export async function POST(req: Request) {
         FROM guests
         WHERE hotel_id = $1 AND phone = $2
       `;
-      let guestRes = await db.query(guestQuery, [hotelId, phone]);
+      let guestRes = await db.tenantQuery(hotelId, guestQuery, [hotelId, phone]);
       let guestId: string;
 
       if (guestRes.rowCount === 0) {
-        const createRes = await db.query(
+        const createRes = await db.tenantQuery(
+          hotelId,
           'INSERT INTO guests (hotel_id, name, phone) VALUES ($1, $2, $3) RETURNING id',
           [hotelId, guestName, phone]
         );
@@ -352,13 +390,14 @@ export async function POST(req: Request) {
         WHERE hotel_id = $1 AND guest_id = $2 AND platform = 'whatsapp'
         ORDER BY updated_at DESC LIMIT 1
       `;
-      let convRes = await db.query(convQuery, [hotelId, guestId]);
+      let convRes = await db.tenantQuery(hotelId, convQuery, [hotelId, guestId]);
       let conversation: Conversation;
       let isNewConv = false;
 
       if (convRes.rowCount === 0) {
         isNewConv = true;
-        const createConv = await db.query(
+        const createConv = await db.tenantQuery(
+          hotelId,
           "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode, last_guest_message_at) VALUES ($1, $2, 'whatsapp', 'new', 'ai', CURRENT_TIMESTAMP) RETURNING *",
           [hotelId, guestId]
         );
@@ -366,7 +405,8 @@ export async function POST(req: Request) {
       } else {
         conversation = convRes.rows[0];
         // Update 24h conversation window tracker timestamp
-        await db.query(
+        await db.tenantQuery(
+          hotelId,
           "UPDATE conversations SET last_guest_message_at = CURRENT_TIMESTAMP, status = $1 WHERE id = $2",
           [conversation.responder_mode === 'ai' ? 'ai_handling' : 'waiting_for_staff', conversation.id]
         );
@@ -389,7 +429,7 @@ export async function POST(req: Request) {
         const mediaId = mediaData.id;
         const mimeType = mediaData.mime_type;
         const originalName = mediaData.filename || `${type}_attachment.${mimeType.split('/')[1] || 'bin'}`;
-        
+
         messageText = `[Sent WhatsApp ${type.toUpperCase()} Attachment]`;
         isMediaJob = true;
 

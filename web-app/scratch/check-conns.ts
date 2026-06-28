@@ -1,26 +1,40 @@
-import { Client } from 'pg';
+// Gemini test using @google/generative-ai (already installed in this project).
+// @google/genai is the new SDK name — same models, nearly identical API.
+// Run with:  npx tsx scratch/check-conns.ts
 
-async function checkConns() {
-  const client = new Client({ connectionString: 'postgresql://postgres:password@localhost:5432/postgres' });
-  try {
-    await client.connect();
-    const res = await client.query(`
-      SELECT pid, usename, application_name, client_addr, backend_start, state, query 
-      FROM pg_stat_activity 
-      WHERE datname = 'radha_ai' OR datname = 'postgres'
-    `);
-    console.table(res.rows.map(r => ({
-      pid: r.pid,
-      user: r.usename,
-      app: r.application_name,
-      addr: r.client_addr,
-      state: r.state,
-      query: r.query.substring(0, 100)
-    })));
-    await client.end();
-  } catch (err: any) {
-    console.error('Failed to query connections:', err.message);
+import * as dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+
+// Load .env from the project root
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
+
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey) throw new Error("GEMINI_API_KEY is not set in .env");
+
+const ai = new GoogleGenerativeAI(apiKey);
+
+async function main() {
+  console.log("🚀 Calling Gemini 2.5 Flash...\n");
+
+  const model = ai.getGenerativeModel({ model: "gemini-2.5-flash" });
+
+  const result = await model.generateContent("Say hello from Gemini!");
+  const response = result.response;
+
+  console.log("✅ Response:\n", response.text());
+
+  // Token usage
+  const usage = response.usageMetadata;
+  if (usage) {
+    console.log("\n📊 Token usage:");
+    console.log("  Prompt tokens    :", usage.promptTokenCount);
+    console.log("  Completion tokens:", usage.candidatesTokenCount);
+    console.log("  Total tokens     :", usage.totalTokenCount);
   }
 }
 
-checkConns();
+main().catch(console.error);

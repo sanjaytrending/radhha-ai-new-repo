@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { encryptCredential } from '@/lib/utils/crypto';
+import { encryptSecret } from '@/lib/security/secrets';
 
 const ADMIN_ROLES = ['Hotel Admin', 'Super Admin'];
 
@@ -10,7 +10,7 @@ const ADMIN_ROLES = ['Hotel Admin', 'Super Admin'];
 /**
  * GET: Lists all registered WhatsApp accounts for a hotel (with masked sensitive credentials).
  */
-export async function GET(req: Request) {
+export async function GET() {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1
       ORDER BY created_at DESC
     `;
-    const result = await db.query(query, [hotelId]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId]);
 
     // Mask sensitive credentials before returning to client dashboard
     const maskedAccounts = result.rows.map((acc: any) => ({
@@ -86,8 +86,8 @@ export async function POST(req: Request) {
     }
 
     // Encrypt sensitive Meta API credentials using AES-256-GCM
-    const encryptedVerifyToken = encryptCredential(verify_token);
-    const encryptedAccessToken = encryptCredential(access_token);
+    const encryptedVerifyToken = encryptSecret(verify_token);
+    const encryptedAccessToken = encryptSecret(access_token);
 
     const query = `
       INSERT INTO whatsapp_accounts (
@@ -105,7 +105,7 @@ export async function POST(req: Request) {
       RETURNING id, phone_number_id, phone_number, display_name
     `;
 
-    const result = await db.query(query, [
+    const result = await db.tenantQuery(hotel_id, query, [
       hotel_id,
       phone_number_id,
       waba_id || null,

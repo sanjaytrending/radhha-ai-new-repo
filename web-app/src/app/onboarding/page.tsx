@@ -142,7 +142,7 @@ export default function OnboardingPage() {
         // Fallback to manual login if auto sign-in has any issue
         router.push('/login?onboarding=complete');
       } else {
-        router.push('/dashboard');
+        window.location.href = '/dashboard';
       }
     } catch (err: any) {
       setSubmitError(err.message || 'An error occurred. Please try again.');
@@ -365,19 +365,20 @@ export default function OnboardingPage() {
                 onDragOver={e => e.preventDefault()}
                 onDrop={e => {
                   e.preventDefault();
-                  const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf');
+                  const allowed = ['application/pdf', 'text/plain', 'text/markdown'];
+                  const files = Array.from(e.dataTransfer.files).filter(f => allowed.includes(f.type) || f.name.endsWith('.md') || f.name.endsWith('.txt') || f.name.endsWith('.pdf'));
                   update('knowledge_files', [...data.knowledge_files, ...files]);
                 }}
                 onClick={() => document.getElementById('kb-file-input')?.click()}
               >
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
-                <div style={{ fontWeight: 700, color: '#1a1a2e', marginBottom: 8 }}>Drag & drop PDF files here</div>
+                <div style={{ fontWeight: 700, color: '#1a1a2e', marginBottom: 8 }}>Drag & drop PDF, TXT, or Markdown files here</div>
                 <div style={{ fontSize: 13, color: '#6b6b88', marginBottom: 16 }}>Or click to browse from your computer</div>
                 <div style={{ display: 'inline-block', background: '#6366f1', color: '#fff', padding: '10px 20px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>Browse Files</div>
                 <input
                   id="kb-file-input"
                   type="file"
-                  multiple accept=".pdf"
+                  multiple accept=".pdf,.txt,.md"
                   style={{ display: 'none' }}
                   onChange={e => {
                     const files = Array.from(e.target.files || []);

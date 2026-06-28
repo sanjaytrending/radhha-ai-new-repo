@@ -18,9 +18,7 @@ async function getSubtle() {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     return crypto.subtle;
   }
-  // Fallback for older Node runtimes if needed
-  const { webcrypto } = await import('crypto');
-  return webcrypto.subtle;
+  throw new Error('Web Crypto API (crypto.subtle) is not available.');
 }
 
 // Helper to perform HMAC SHA-256 using standard Web Crypto API

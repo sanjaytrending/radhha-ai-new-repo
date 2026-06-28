@@ -14,7 +14,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d radha_ai"]
-      interval: 10s
+      interval: s
       timeout: 5s
       retries: 5
     restart: unless-stopped
@@ -83,7 +83,7 @@ services:
       - "4000:4000"
     environment:
       PORT: 4000
-      DATABASE_URL: postgresql://postgres:password@postgres:5432/radha_ai?schema=public
+      DATABASE_URL: postgresql://radha_app:radha_secure_app_pass_2026@postgres:5432/radha_ai?schema=public
       JWT_SECRET: generate_a_long_random_jwt_secret_string
       RELAY_SECRET: generate_a_secure_shared_secret_hash_between_servers
     depends_on:
@@ -115,7 +115,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://postgres:password@postgres:5432/radha_ai?schema=public
+      DATABASE_URL: postgresql://radha_app:radha_secure_app_pass_2026@postgres:5432/radha_ai?schema=public
       REDIS_URL: redis://redis:6379
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310

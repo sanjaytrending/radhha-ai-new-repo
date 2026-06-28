@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       JOIN guests g ON c.guest_id = g.id 
       WHERE c.id = $1 AND c.hotel_id = $2
     `;
-    const res = await db.query(query, [conversation_id, hotel_id]);
+    const res = await db.tenantQuery(hotel_id, query, [conversation_id, hotel_id]);
 
     if (res.rowCount === 0) {
       return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     }
 
     console.log(`[Template Send] Dispatching template "${template_name}" to ${phone}...`);
-    
+
     const result = await sendWhatsAppMessage(
       hotel_id,
       conversation_id,

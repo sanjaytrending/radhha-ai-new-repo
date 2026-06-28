@@ -27,7 +27,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1 AND (name ILIKE $2 OR email ILIKE $2 OR phone ILIKE $2)
       LIMIT 5
     `;
-    const guestsRes = await db.query(guestsSearch, [hotelId, ilikeQuery]);
+    const guestsRes = await db.tenantQuery(hotelId, guestsSearch, [hotelId, ilikeQuery]);
 
     // 2. Search Bookings
     const bookingsSearch = `
@@ -36,7 +36,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1 AND (booking_reference ILIKE $2)
       LIMIT 5
     `;
-    const bookingsRes = await db.query(bookingsSearch, [hotelId, ilikeQuery]);
+    const bookingsRes = await db.tenantQuery(hotelId, bookingsSearch, [hotelId, ilikeQuery]);
 
     // 3. Search Conversations (by guest name)
     const convSearch = `
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
       WHERE c.hotel_id = $1 AND (g.name ILIKE $2 OR g.phone ILIKE $2)
       LIMIT 5
     `;
-    const convRes = await db.query(convSearch, [hotelId, ilikeQuery]);
+    const convRes = await db.tenantQuery(hotelId, convSearch, [hotelId, ilikeQuery]);
 
     // 4. Search Rooms (by room number)
     const roomsSearch = `
@@ -56,7 +56,7 @@ export async function GET(req: Request) {
       WHERE r.hotel_id = $1 AND (r.room_number ILIKE $2)
       LIMIT 5
     `;
-    const roomsRes = await db.query(roomsSearch, [hotelId, ilikeQuery]);
+    const roomsRes = await db.tenantQuery(hotelId, roomsSearch, [hotelId, ilikeQuery]);
 
     return NextResponse.json({
       success: true,

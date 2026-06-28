@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 
 export async function GET(req: Request) {
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       ORDER BY al.timestamp DESC
       LIMIT 50
     `;
-    const result = await db.query(query, [hotelId]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId]);
 
     return NextResponse.json({
       success: true,

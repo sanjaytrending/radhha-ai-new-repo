@@ -59,9 +59,14 @@ app.post('/api/relay', (req, res) => {
 });
 // Register Socket connection handlers
 (0, socket_handlers_1.registerSocketHandlers)(io);
-// Basic health check
+// Basic health check exposing connection and room statistics for the Next.js observability metrics
 app.get('/health', (req, res) => {
-    res.status(200).json({ status: 'OK', uptime: process.uptime() });
+    res.status(200).json({
+        status: 'OK',
+        uptime: process.uptime(),
+        clientsCount: io.sockets.sockets.size,
+        roomsCount: io.sockets.adapter.rooms.size
+    });
 });
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {

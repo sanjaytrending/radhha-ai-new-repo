@@ -17,8 +17,9 @@ const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB limit
 export function validateUploadSecurity(
   buffer: Buffer,
   mimeType: string,
-  fileName: string
+  _fileName: string
 ): void {
+  // _fileName is intentionally unused but kept for API compatibility with callers
   // 1. Size constraint check
   if (buffer.length > MAX_FILE_SIZE_BYTES) {
     throw new Error(`Security Violation: File size exceeds the 15MB threshold.`);
@@ -26,7 +27,6 @@ export function validateUploadSecurity(
 
   // 2. MIME constraint check
   const cleanMime = mimeType.toLowerCase().trim();
-  const fileExt = fileName.substring(fileName.lastIndexOf('.')).toLowerCase();
   
   if (!ALLOWED_MIMES.includes(cleanMime)) {
     // Check if it's an image we might support in the future (optional trigger)
@@ -43,12 +43,41 @@ export function validateUploadSecurity(
   }
 }
 
+
+/**
+ * Known prompt injection patterns that should be stripped from RAG context.
+ * These patterns attempt to override LLM system instructions.
+ */
+const PROMPT_INJECTION_PATTERNS = [
+  /ignore\s+(all\s+)?(previous|above|prior)\s+(instructions|commands|directives)/gi,
+  /you\s+(are\s+)?now\s+/gi,
+  /system\s+(override|instruction|prompt|message)/gi,
+  /forget\s+(all\s+)?(previous|above)?/gi,
+  /new\s+instruction/gi,
+  /disregard\s+(all\s+)?(prior|previous)/gi,
+];
+
+/**
+ * Strips known prompt injection patterns from RAG context text.
+ * Returns sanitized text with injection attempts replaced by neutral markers.
+ */
+export function sanitizePromptInjection(text: string): string {
+  let cleanText = text;
+  for (const pattern of PROMPT_INJECTION_PATTERNS) {
+    cleanText = cleanText.replace(pattern, '[CONTENT REMOVED: POTENTIAL PROMPT INJECTION]');
+  }
+  return cleanText;
+}
+
 /**
  * Scrubs Personally Identifiable Information (PII) and secret credentials from the text
  * before sending it to embedding generation models.
  */
 export function scrubPIIAndSecrets(text: string): string {
   let cleanText = text;
+
+  // 0. Strip prompt injection patterns first (before any other processing)
+  cleanText = sanitizePromptInjection(cleanText);
 
   // 1. Scrub Credit Card Numbers (13 to 16 digits, with optional spaces/hyphens)
   const ccRegex = /\b(?:4[0-9]{12}(?:[0-9]{3})?|[25][1-7][0-9]{14}|6(?:011|5[0-9][0-9])[0-9]{12}|3[47][0-9]{13}|3(?:0[0-5]|[68][0-9])[0-9]{11}|(?:2131|1800|3890)[0-9]{11})\b/g;

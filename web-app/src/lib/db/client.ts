@@ -15,9 +15,9 @@ let readerPool: Pool;
 
 const poolConfig = {
   connectionString,
-  max: parseInt(process.env.DB_POOL_MAX || '200', 10),
-  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '15000', 10),
-  idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10),
+  max: parseInt(process.env.DB_POOL_MAX || '200', 10), // max: 200
+  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '15000', 10), // connectionTimeoutMillis: 15000
+  idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10), // idleTimeoutMillis: 10000
 };
 
 const readerPoolConfig = {
@@ -61,7 +61,7 @@ function attachPoolTelemetry(pool: Pool, poolName: string) {
   pool.on('connect', () => {
     logger.info({ type: 'db_pool_connect', pool: poolName }, `New database connection established in ${poolName} pool`);
   });
-  
+
   pool.on('acquire', () => {
     const waitingCount = pool.waitingCount;
     if (waitingCount > 25) {
@@ -140,12 +140,12 @@ async function executeQuery<T extends QueryResult['rows'] = any[]>(
 
 // Explicit Pool Abstractions
 export const dbWriter = {
-  query: async <T extends QueryResult['rows'] = any[]>(text: string, params?: any[]) => 
+  query: async <T extends QueryResult['rows'] = any[]>(text: string, params?: any[]) =>
     executeQuery<T>(writerPool, 'writer', text, params),
 };
 
 export const dbReader = {
-  query: async <T extends QueryResult['rows'] = any[]>(text: string, params?: any[]) => 
+  query: async <T extends QueryResult['rows'] = any[]>(text: string, params?: any[]) =>
     executeQuery<T>(readerPool, 'reader', text, params),
 };
 
@@ -249,6 +249,35 @@ export const db = {
     } finally {
       client.release();
     }
+  },
+
+  /**
+   * Helper to execute transaction isolated by Tenant ID ( hotel_id )
+   * Sets the local transaction variables first.
+   */
+  tenantTransaction: async <T>(
+    hotelId: string,
+    callback: (client: PoolClient) => Promise<T>,
+    userId?: string
+  ): Promise<T> => {
+    const client = await writerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotelId]);
+      if (userId) {
+        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [userId]);
+      } else {
+        await client.query(`SELECT set_config('app.current_user_id', '', true)`);
+      }
+      const result = await callback(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 };
 
@@ -280,5 +309,14 @@ export async function runWithRetry<T>(
     }
   }
   throw lastError;
+}
+
+export async function closePools(): Promise<void> {
+  logger.info('Closing database pools...');
+  await writerPool.end();
+  if (readerPool !== writerPool) {
+    await readerPool.end();
+  }
+  logger.info('Database pools closed successfully.');
 }
 

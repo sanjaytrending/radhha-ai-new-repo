@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { calculateDailyPMSMetrics } from '@/lib/analytics';
 
 const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET;

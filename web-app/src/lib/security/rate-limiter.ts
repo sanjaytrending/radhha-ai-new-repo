@@ -31,6 +31,10 @@ export class DbRateLimiter implements RateLimiter {
     windowSeconds: number,
     hotelId: string | null = null
   ): Promise<boolean> {
+    // Production safety: never bypass rate limiting in production even if WHATSAPP_DEV_MODE is set
+    if (process.env.WHATSAPP_DEV_MODE === 'true' && process.env.NODE_ENV !== 'production' && !key.includes('test_')) {
+      return true;
+    }
     try {
       const now = new Date();
       const selectQuery = `
@@ -44,8 +48,8 @@ export class DbRateLimiter implements RateLimiter {
       try {
         await client.query('BEGIN');
         
-        // Temporarily disable RLS for global system checks (e.g. IP-based rate limiting)
-        await client.query("SELECT set_config('app.current_hotel_id', '', true)");
+        // Set the RLS scope to match the rate limit context (scoped hotel or global)
+        await client.query("SELECT set_config('app.current_hotel_id', $1::text, true)", [hotelId || '']);
 
         const selectRes = await client.query(selectQuery, [key]);
 
@@ -142,21 +146,38 @@ export class DbRateLimiter implements RateLimiter {
 }
 
 
-function createRateLimiter(): RateLimiter {
+let _limiterInstance: RateLimiter | null = null;
+
+function getRateLimiterInstance(): RateLimiter {
+  if (_limiterInstance) return _limiterInstance;
+
   if (process.env.REDIS_URL) {
     try {
       // Dynamic require to avoid circular deps and keep Redis optional
-      const { RedisRateLimiter } = require('@/lib/redis/rate-limiter') as { RedisRateLimiter: new () => RateLimiter };
-      const redisLimiter = new RedisRateLimiter();
-      console.log('[RateLimiter] Using Redis backend.');
-      return redisLimiter;
+      const rateLimiterModule = require('../redis/rate-limiter');
+      const RedisRateLimiter = rateLimiterModule.RedisRateLimiter || (rateLimiterModule.default && rateLimiterModule.default.RedisRateLimiter);
+      if (RedisRateLimiter) {
+        const instance = new RedisRateLimiter();
+        _limiterInstance = instance;
+        console.log('[RateLimiter] Using Redis backend.');
+        return instance;
+      }
     } catch (err) {
       console.warn('[RateLimiter] Redis init failed, falling back to DB:', err);
     }
   }
-  return new DbRateLimiter();
+  
+  _limiterInstance = new DbRateLimiter();
+  return _limiterInstance;
 }
 
-export const rateLimiter: RateLimiter = createRateLimiter();
+export const rateLimiter: RateLimiter = {
+  async isAllowed(key, limit, windowSeconds, hotelId) {
+    return getRateLimiterInstance().isAllowed(key, limit, windowSeconds, hotelId);
+  },
+  async isRateLimited(key, limit, windowSeconds, hotelId, ipAddress) {
+    return getRateLimiterInstance().isRateLimited(key, limit, windowSeconds, hotelId, ipAddress);
+  }
+};
 export const smartRateLimiter: RateLimiter = rateLimiter;
 

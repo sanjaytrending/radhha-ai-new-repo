@@ -82,7 +82,7 @@ export async function GET(req: Request) {
         url.pathname = '/pgbouncer';
         url.search = '';
         pgbouncerConnStr = url.toString();
-      } catch (e) {}
+      } catch {}
     }
 
     let pgbouncerStats: any = { status: 'offline', pools: [], stats: [] };
@@ -120,7 +120,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1
       GROUP BY status
     `;
-    const jobsRes = await db.query(jobsQuery, [hotelId]);
+    const jobsRes = await db.tenantQuery(hotelId, jobsQuery, [hotelId]);
     
     const jobsStats = { queued: 0, processing: 0, completed: 0, failed: 0 };
     jobsRes.rows.forEach((row: any) => {
@@ -151,7 +151,7 @@ export async function GET(req: Request) {
             redisLatency = Date.now() - startRedis;
           }
         }
-      } catch (err) {
+      } catch {
         redisStatus = 'error';
       }
     } else {
@@ -179,7 +179,7 @@ export async function GET(req: Request) {
       const parsed = new URL(socketUrl);
       socketHost = parsed.hostname;
       socketPort = parsed.port ? parseInt(parsed.port) : (parsed.protocol === 'https:' ? 443 : 80);
-    } catch (e) {}
+    } catch {}
     const socketOnline = await pingTcpPort(socketHost, socketPort);
 
     let socketClientsCount = 0;
@@ -195,7 +195,7 @@ export async function GET(req: Request) {
           socketRoomsCount = wsData.roomsCount ?? 0;
           socketUptime = wsData.uptime ?? 0;
         }
-      } catch (e) {}
+      } catch {}
     }
 
     // 9. Email Provider Check
@@ -223,7 +223,7 @@ export async function GET(req: Request) {
           });
           await transporter.verify();
           emailStatus = 'online';
-        } catch (e) {
+        } catch {
           emailStatus = 'offline';
         }
       }

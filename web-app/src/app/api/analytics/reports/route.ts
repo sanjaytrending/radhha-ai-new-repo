@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '../../auth/[...nextauth]/route';
+import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { 
   generatePMSReport, 
@@ -10,7 +10,7 @@ import {
 } from '@/lib/analytics/reports';
 
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
-const ADMIN_ROLES = ['Hotel Admin', 'Super Admin'];
+
 
 /**
  * GET: Retrieves a generated report summary. 
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
       WHERE hotel_id = $1 AND report_type = $2 AND date = CAST($3 AS DATE)
       LIMIT 1
     `;
-    const result = await db.query(query, [hotelId, reportType, date]);
+    const result = await db.tenantQuery(hotelId, query, [hotelId, reportType, date]);
 
     if (result.rowCount === 0) {
       return NextResponse.json(

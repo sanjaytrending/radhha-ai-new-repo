@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
-import { 
-  saveMessage, 
-  getHotelConfig, 
-  updateConversationStatus, 
-  logHandoverEvent, 
-  updateConversationMode 
+import {
+  saveMessage,
+  getHotelConfig,
+  updateConversationStatus
 } from '@/lib/db';
 import { runRadhaAgent } from '@/lib/ai/agent';
 import { generateEmbedding } from '@/lib/rag/embed';
@@ -15,16 +13,23 @@ import { rateLimiter } from '@/lib/security/rate-limiter';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { logSecurityEvent } from '@/lib/security/audit';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+
+const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const messageSchema = z.object({
-  hotel_id: z.string().uuid({ message: 'hotel_id must be a valid UUID' }),
-  guest_id: z.string().uuid().optional().nullable(),
-  conversation_id: z.string().uuid().optional().nullable(),
-  guest_name: z.string().min(1, { message: 'guest_name is required' }),
+  hotel_id: z.string().regex(uuidRegex, { message: 'hotel_id must be a valid UUID' }),
+  guest_id: z.string().regex(uuidRegex).optional().nullable(),
+  conversation_id: z.string().regex(uuidRegex).optional().nullable(),
+  guest_name: z.string().optional().nullable(),
   message: z.string().min(1, { message: 'message cannot be empty' }),
-  message_uuid: z.string().uuid().optional().nullable(),
+  message_uuid: z.string().regex(uuidRegex).optional().nullable(),
   idempotency_key: z.string().optional().nullable(),
+  sender_type: z.enum(['guest', 'staff', 'ai']).optional(),
+  sender_name: z.string().optional(),
 });
+
 
 // RAG Vector search context lookup helper
 async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini'): Promise<string> {
@@ -34,7 +39,7 @@ async function retrieveRAGContext(hotelId: string, query: string, provider: 'ope
     if (!apiKey) return '';
 
     const embedRes = await generateEmbedding(provider, embedModel, apiKey, query);
-    
+
     const searchQuery = `
       SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score
       FROM embeddings e
@@ -45,7 +50,7 @@ async function retrieveRAGContext(hotelId: string, query: string, provider: 'ope
       ORDER BY score DESC
       LIMIT 3
     `;
-    const searchRes = await db.query(searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
+    const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
     return searchRes.rows.map(r => r.content).join('\n\n');
   } catch (err) {
     console.error('[RAG Context Retrieval Failed]:', err);
@@ -84,16 +89,10 @@ async function processAIResponseInBackground(
       is_typing: false
     });
 
-    if (agentResult.text.trim()) {
-      const savedMsg = await saveMessage(
-        conversation.id,
-        'ai',
-        'Radha AI',
-        agentResult.text
-      );
+    if (agentResult.text.trim() && agentResult.savedMessage) {
       await relaySocketEvent(hotelId, 'new_message', {
         conversation_id: conversation.id,
-        message: savedMsg
+        message: agentResult.savedMessage
       });
     }
 
@@ -148,10 +147,32 @@ export async function POST(req: Request) {
       guest_name,
       message,
       message_uuid,
-      idempotency_key
+      idempotency_key,
+      sender_name
     } = validation.data;
 
-    // 1. IP and Conversation rate limiting
+    // 1. Check for authenticated NextAuth staff session
+    const session = await getServerSession(authOptions);
+    const isStaff = !!(session && session.user);
+    const staffHotelId = isStaff ? (session?.user as any)?.hotel_id : null;
+
+    if (isStaff && staffHotelId !== hotel_id) {
+      logSecurityEvent(
+        hotel_id,
+        (session?.user as any)?.id,
+        'permission_denial',
+        'critical',
+        ip,
+        {
+          reason: 'BOLA staff hotel_id mismatch',
+          attempted_hotel_id: hotel_id,
+          actual_hotel_id: staffHotelId
+        }
+      );
+      return NextResponse.json({ error: 'Forbidden: Hotel access violation' }, { status: 403 });
+    }
+
+    // 2. IP and Conversation rate limiting
     const ipLimit = await rateLimiter.isRateLimited(`chat_ip:${ip}`, 10, 60, hotel_id);
     if (ipLimit.limited) {
       return NextResponse.json({ error: 'Too Many Requests' }, { status: 429 });
@@ -169,45 +190,61 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Internal Server Configuration Error' }, { status: 500 });
     }
 
-    // 2. Resolve or Verify Conversation Context
+    // Determine final sender info
+    let finalSenderType: 'guest' | 'staff' | 'ai' = 'guest';
+    let finalSenderName = 'Guest';
+
+    if (isStaff) {
+      finalSenderType = 'staff';
+      finalSenderName = sender_name || session?.user?.name || 'Staff';
+    } else {
+      if (!guest_name) {
+        return NextResponse.json({ error: 'guest_name is required' }, { status: 400 });
+      }
+      finalSenderName = guest_name;
+    }
+
+    // 3. Resolve or Verify Conversation Context
     let conversation: Conversation;
     let guest: Guest;
     let isNewConversation = false;
 
     if (conversation_id) {
-      // Decode and verify guest_token to ensure tenant security
-      let guestToken = body.guest_token;
-      if (!guestToken) {
-        const authHeader = req.headers.get('authorization');
-        if (authHeader && authHeader.startsWith('Bearer ')) {
-          guestToken = authHeader.substring(7);
+      // For guest users, verify guest_token to ensure tenant security
+      if (!isStaff) {
+        let guestToken = body.guest_token;
+        if (!guestToken) {
+          const authHeader = req.headers.get('authorization');
+          if (authHeader && authHeader.startsWith('Bearer ')) {
+            guestToken = authHeader.substring(7);
+          }
         }
-      }
 
-      if (!guestToken) {
-        return NextResponse.json({ error: 'Unauthorized: Guest token is required for existing conversations' }, { status: 401 });
-      }
-
-      try {
-        const decoded = jwt.verify(guestToken, jwtSecret) as {
-          conversation_id?: string;
-          hotel_id?: string;
-          role?: string;
-        };
-
-        if (decoded.role !== 'guest' || decoded.conversation_id !== conversation_id) {
-          return NextResponse.json({ error: 'Forbidden: Invalid guest token scope' }, { status: 403 });
+        if (!guestToken) {
+          return NextResponse.json({ error: 'Unauthorized: Guest token is required for existing conversations' }, { status: 401 });
         }
-      } catch (err) {
-        return NextResponse.json({ error: 'Unauthorized: Invalid or expired guest token' }, { status: 401 });
+
+        try {
+          const decoded = jwt.verify(guestToken, jwtSecret) as {
+            conversation_id?: string;
+            hotel_id?: string;
+            role?: string;
+          };
+
+          if (decoded.role !== 'guest' || decoded.conversation_id !== conversation_id) {
+            return NextResponse.json({ error: 'Forbidden: Invalid guest token scope' }, { status: 403 });
+          }
+        } catch {
+          return NextResponse.json({ error: 'Unauthorized: Invalid or expired guest token' }, { status: 401 });
+        }
       }
 
       // Fetch conversation from database and check hotel boundary
-      const convRes = await db.query('SELECT * FROM conversations WHERE id = $1', [conversation_id]);
+      const convRes = await db.tenantQuery(hotel_id, 'SELECT * FROM conversations WHERE id = $1', [conversation_id]);
       if (convRes.rowCount === 0) {
         return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
       }
-      
+
       conversation = convRes.rows[0];
       if (conversation.hotel_id !== hotel_id) {
         logSecurityEvent(
@@ -227,71 +264,66 @@ export async function POST(req: Request) {
       }
 
       // Fetch guest record
-      const guestRes = await db.query('SELECT * FROM guests WHERE id = $1 AND hotel_id = $2', [conversation.guest_id, hotel_id]);
+      const guestRes = await db.tenantQuery(hotel_id, 'SELECT * FROM guests WHERE id = $1 AND hotel_id = $2', [conversation.guest_id, hotel_id]);
       if (guestRes.rowCount === 0) {
         return NextResponse.json({ error: 'Guest not found' }, { status: 404 });
       }
       guest = guestRes.rows[0];
     } else {
-      // 3. New conversation creation flow
+      if (isStaff) {
+        return NextResponse.json({ error: 'Bad Request: Staff members cannot create new guest webchats directly' }, { status: 400 });
+      }
+
+      // 4. New conversation creation flow
       isNewConversation = true;
-      
+
       if (guest_id) {
-        const guestRes = await db.query('SELECT * FROM guests WHERE id = $1 AND hotel_id = $2', [guest_id, hotel_id]);
+        const guestRes = await db.tenantQuery(hotel_id, 'SELECT * FROM guests WHERE id = $1 AND hotel_id = $2', [guest_id, hotel_id]);
         if (guestRes.rowCount === 0) {
           return NextResponse.json({ error: 'Guest not found' }, { status: 404 });
         }
         guest = guestRes.rows[0];
       } else {
-        const createRes = await db.query(
+        const createRes = await db.tenantQuery(
+          hotel_id,
           'INSERT INTO guests (hotel_id, name) VALUES ($1, $2) RETURNING *',
-          [hotel_id, guest_name]
+          [hotel_id, finalSenderName]
         );
         guest = createRes.rows[0];
       }
 
-      const createRes = await db.query(
+      const createRes = await db.tenantQuery(
+        hotel_id,
         "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) VALUES ($1, $2, 'webchat', 'new', 'ai') RETURNING *",
         [hotel_id, guest.id]
       );
       conversation = createRes.rows[0];
     }
 
-    // 4. Save Guest Message under client-specific RLS transaction block
-    const pgClient = await db.getClient();
-    let savedMsg;
+    // 5. Save Message
+    const savedMsg = await saveMessage(
+      conversation.id,
+      finalSenderType,
+      finalSenderName,
+      message,
+      null,
+      {},
+      'sent',
+      message_uuid || null,
+      idempotency_key || null
+    );
 
-    try {
-      await pgClient.query('BEGIN');
-      await pgClient.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotel_id]);
-
-      savedMsg = await saveMessage(
-        conversation.id,
-        'guest',
-        guest_name,
-        message,
-        null,
-        {},
-        'sent',
-        message_uuid || null,
-        idempotency_key || null
-      );
-
+    if (finalSenderType === 'staff') {
+      await updateConversationStatus(conversation.id, 'waiting_for_guest');
+    } else {
       if (conversation.responder_mode === 'ai') {
         await updateConversationStatus(conversation.id, 'ai_handling');
       } else {
         await updateConversationStatus(conversation.id, 'waiting_for_staff');
       }
-
-      await pgClient.query('COMMIT');
-    } catch (dbErr) {
-      await pgClient.query('ROLLBACK');
-      throw dbErr;
-    } finally {
-      pgClient.release();
     }
 
-    // 5. Broadcast new message event
+    // 6. Broadcast new message event
     await relaySocketEvent(hotel_id, 'new_message', {
       conversation_id: conversation.id,
       message: savedMsg
@@ -300,21 +332,21 @@ export async function POST(req: Request) {
     if (isNewConversation) {
       await relaySocketEvent(hotel_id, 'new_conversation', {
         conversation_id: conversation.id,
-        guest_name
+        guest_name: finalSenderName
       });
     }
 
-    // 6. Spawn background AI response processing thread
-    const updatedConversation = { 
-      ...conversation, 
-      status: conversation.responder_mode === 'ai' ? 'ai_handling' : 'waiting_for_staff' 
+    // 7. Spawn background AI response processing thread for guest messages
+    const updatedConversation = {
+      ...conversation,
+      status: conversation.responder_mode === 'ai' ? 'ai_handling' : 'waiting_for_staff'
     } as Conversation;
-    
-    if (conversation.responder_mode === 'ai') {
-      processAIResponseInBackground(hotel_id, guest_name, message, updatedConversation);
+
+    if (finalSenderType === 'guest' && conversation.responder_mode === 'ai') {
+      processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
     }
 
-    // 7. Generate a new guest token if it was a new conversation
+    // 8. Generate a new guest token if it was a new conversation
     let guestToken = null;
     if (isNewConversation) {
       guestToken = jwt.sign(
