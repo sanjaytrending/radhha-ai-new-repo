@@ -21,6 +21,7 @@ function LoginContent() {
   useEffect(() => {
     const err = searchParams.get('error');
     if (err === 'MFA_REQUIRED') setStep('mfa');
+    else if (err === 'SessionExpired') setError('Your session has expired or was revoked. Please log in again.');
     else if (err) setError('Invalid email or password.');
   }, [searchParams]);
 

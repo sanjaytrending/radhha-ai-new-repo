@@ -109,7 +109,7 @@ export async function logAITokenUsage(
   hotelId: string,
   conversationId: string,
   messageId: string | null,
-  provider: 'openai' | 'gemini' | 'xai',
+  provider: 'openai' | 'gemini' | 'xai' | 'groq',
   modelName: string,
   promptTokens: number,
   completionTokens: number,

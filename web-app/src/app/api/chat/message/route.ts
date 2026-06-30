@@ -32,12 +32,12 @@ const messageSchema = z.object({
 
 
 // RAG Vector search context lookup helper
-async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai'): Promise<string> {
+async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq'): Promise<string> {
   try {
     let embedProvider: 'openai' | 'gemini' = 'gemini';
     if (provider === 'openai') {
       embedProvider = 'openai';
-    } else if (provider === 'xai') {
+    } else if (provider === 'xai' || provider === 'groq') {
       embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
     }
     const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';

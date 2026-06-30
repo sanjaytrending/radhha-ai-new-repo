@@ -258,6 +258,8 @@ export async function runRadhaAgent(
     apiKey = process.env.GEMINI_API_KEY || '';
   } else if (provider === 'xai') {
     apiKey = process.env.XAI_API_KEY || '';
+  } else if (provider === 'groq') {
+    apiKey = process.env.GROQ_API_KEY || '';
   }
 
   if (!apiKey) {
@@ -367,8 +369,11 @@ Instructions:
     RADHA_AGENT_TOOLS
   );
 
+  const actualProvider = aiResult.provider || provider;
+  const actualModel = aiResult.model || modelName;
+
   // 5. Calculate Cost
-  const cost = calculateAICost(modelName, aiResult.usage.promptTokens, aiResult.usage.completionTokens);
+  const cost = calculateAICost(actualModel, aiResult.usage.promptTokens, aiResult.usage.completionTokens);
 
   // 6. Save the AI response text to the database if it exists (not just empty tool calls)
   let savedMessageId: string | null = null;
@@ -391,8 +396,8 @@ Instructions:
     hotel.id,
     conversation.id,
     savedMessageId,
-    provider,
-    modelName,
+    actualProvider,
+    actualModel,
     aiResult.usage.promptTokens,
     aiResult.usage.completionTokens,
     cost

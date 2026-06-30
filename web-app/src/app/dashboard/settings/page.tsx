@@ -7,6 +7,7 @@ import {
   User, Building, Shield, Activity, Save, Loader2, 
   Smartphone, LogOut, CheckCircle2, AlertTriangle, Key
 } from 'lucide-react';
+import { csrfFetch } from '@/lib/security/csrf-client';
 
 interface UserSessionData {
   id: string;
@@ -38,8 +39,8 @@ export default function SettingsPage() {
   const [aiPersonaName, setAiPersonaName] = useState('Radha');
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [primaryColor, setPrimaryColor] = useState('#6366f1');
-  const [aiProvider, setAiProvider] = useState('gemini');
-  const [aiModel, setAiModel] = useState('gemini-2.0-flash');
+  const [aiProvider, setAiProvider] = useState('xai');
+  const [aiModel, setAiModel] = useState('grok-2-1212');
   
   const [hotelLoading, setHotelLoading] = useState(false);
   const [hotelSaveLoading, setHotelSaveLoading] = useState(false);
@@ -86,7 +87,7 @@ export default function SettingsPage() {
     setHotelLoading(true);
     setHotelError('');
     try {
-      const res = await fetch(`/api/settings?hotel_id=${hotelId}`);
+      const res = await csrfFetch(`/api/settings?hotel_id=${hotelId}`);
       const data = await res.json();
       if (data.success && data.hotel) {
         setHotelName(data.hotel.name || '');
@@ -100,8 +101,8 @@ export default function SettingsPage() {
         setPrimaryColor(settings.primary_color || '#6366f1');
         
         const modelConfig = data.hotel.model_config || {};
-        setAiProvider(modelConfig.provider || 'gemini');
-        setAiModel(modelConfig.model || 'gemini-2.0-flash');
+        setAiProvider(modelConfig.provider || 'xai');
+        setAiModel(modelConfig.model || 'grok-2-1212');
       } else {
         setHotelError(data.error || 'Failed to fetch hotel settings');
       }
@@ -120,7 +121,7 @@ export default function SettingsPage() {
 
   async function fetchMfaStatus() {
     try {
-      const res = await fetch('/api/auth/mfa/setup');
+      const res = await csrfFetch('/api/auth/mfa/setup');
       if (res.ok) {
         const data = await res.json();
         setMfaEnabled(data.mfa_enabled);
@@ -134,7 +135,7 @@ export default function SettingsPage() {
     setSessionsLoading(true);
     setSessionsError('');
     try {
-      const res = await fetch('/api/auth/session/revoke');
+      const res = await csrfFetch('/api/auth/session/revoke');
       const data = await res.json();
       if (res.ok) {
         setUserSessions(data.sessions || []);
@@ -156,7 +157,7 @@ export default function SettingsPage() {
     setHotelSuccess('');
     setHotelError('');
     try {
-      const res = await fetch('/api/settings', {
+      const res = await csrfFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -206,7 +207,7 @@ export default function SettingsPage() {
 
     setPassLoading('updating');
     try {
-      const res = await fetch('/api/auth/change-password', {
+      const res = await csrfFetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -236,7 +237,7 @@ export default function SettingsPage() {
     setMfaError('');
     setMfaSetupData(null);
     try {
-      const res = await fetch('/api/auth/mfa/setup', { method: 'POST' });
+      const res = await csrfFetch('/api/auth/mfa/setup', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
         setMfaSetupData(data);
@@ -255,7 +256,7 @@ export default function SettingsPage() {
     if (!totpVerifyToken) return;
 
     try {
-      const res = await fetch('/api/auth/mfa/confirm', {
+      const res = await csrfFetch('/api/auth/mfa/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -286,7 +287,7 @@ export default function SettingsPage() {
     }
 
     try {
-      const res = await fetch('/api/auth/mfa/disable', {
+      const res = await csrfFetch('/api/auth/mfa/disable', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -310,7 +311,7 @@ export default function SettingsPage() {
   // Revoke Session
   async function handleRevokeSession(sessionId: string) {
     try {
-      const res = await fetch('/api/auth/session/revoke', {
+      const res = await csrfFetch('/api/auth/session/revoke', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetSessionId: sessionId }),
@@ -327,7 +328,7 @@ export default function SettingsPage() {
   async function handleRevokeAllSessions() {
     if (!confirm('Are you sure you want to log out all other devices?')) return;
     try {
-      const res = await fetch('/api/auth/session/revoke', {
+      const res = await csrfFetch('/api/auth/session/revoke', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revokeAll: true }),
@@ -344,6 +345,7 @@ export default function SettingsPage() {
     gemini: ['gemini-2.0-flash', 'gemini-2.0-pro', 'gemini-1.5-flash', 'gemini-1.5-pro'],
     openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
     xai: ['grok-2-1212', 'grok-beta'],
+    groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
   };
 
   return (
@@ -547,7 +549,7 @@ export default function SettingsPage() {
                 <h3 className="text-sm font-bold text-neutral-900 dark:text-white">LLM Provider Configuration</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">LLM Provider</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">Default AI Provider</label>
                     <select
                       value={aiProvider}
                       onChange={e => {
@@ -557,9 +559,10 @@ export default function SettingsPage() {
                       }}
                       className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
+                      <option value="xai">xAI Grok (Default)</option>
+                      <option value="groq">Groq LPU</option>
                       <option value="gemini">Google Gemini</option>
                       <option value="openai">OpenAI GPT</option>
-                      <option value="xai">xAI Grok</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">

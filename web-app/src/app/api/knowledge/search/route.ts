@@ -70,8 +70,25 @@ export async function POST(req: Request) {
     }
 
     const provider = hotel.model_config.provider;
-    const embedModel = provider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
-    const apiKey = provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
+    let embedProvider = provider;
+    let embedModel = 'text-embedding-004';
+    let apiKey = process.env.GEMINI_API_KEY;
+
+    if (provider === 'xai' || provider === 'groq') {
+      if (process.env.GEMINI_API_KEY) {
+        embedProvider = 'gemini';
+        embedModel = 'text-embedding-004';
+        apiKey = process.env.GEMINI_API_KEY;
+      } else {
+        embedProvider = 'openai';
+        embedModel = 'text-embedding-3-small';
+        apiKey = process.env.OPENAI_API_KEY;
+      }
+    } else if (provider === 'openai') {
+      embedProvider = 'openai';
+      embedModel = 'text-embedding-3-small';
+      apiKey = process.env.OPENAI_API_KEY;
+    }
 
     if (!apiKey) {
       return NextResponse.json(
@@ -79,7 +96,7 @@ export async function POST(req: Request) {
           success: false,
           error: {
             code: 'API_KEY_MISSING',
-            message: `API key for provider ${provider} is not configured on server.`
+            message: `API key for embedding fallback is not configured on server.`
           }
         },
         { status: 500 }
@@ -87,7 +104,7 @@ export async function POST(req: Request) {
     }
 
     // 2. Generate Query Vector representation
-    const embedRes = await generateEmbedding(provider, embedModel, apiKey, query);
+    const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, query);
 
     // 3. Query pgvector using Cosine Similarity Distance operator <=>
     // Join with knowledge_documents to filter only active versions
