@@ -97,7 +97,11 @@ export function validateEnvironment(): void {
     } else {
       const phs = PLACEHOLDERS[varName];
       if (phs && phs.some((p) => value.startsWith(p) || value === p)) {
-        criticalErrors.push(`${varName} has an unconfigured default placeholder`);
+        if (isProduction) {
+          criticalErrors.push(`${varName} has an unconfigured default placeholder`);
+        } else {
+          warnings.push(`${varName} has a placeholder value (OK in dev)`);
+        }
       }
     }
   }
@@ -109,7 +113,11 @@ export function validateEnvironment(): void {
     if (!value || value.trim() === '') {
       if (isProduction) criticalErrors.push('RESEND_API_KEY is required when EMAIL_PROVIDER=resend');
     } else if (PLACEHOLDERS.RESEND_API_KEY?.some((p) => value.startsWith(p) || value === p)) {
-      criticalErrors.push('RESEND_API_KEY has an unconfigured default placeholder');
+      if (isProduction) {
+        criticalErrors.push('RESEND_API_KEY has an unconfigured default placeholder');
+      } else {
+        warnings.push('RESEND_API_KEY has a placeholder value (OK in dev)');
+      }
     }
   } else if (emailProvider === 'smtp') {
     const host = process.env.SMTP_HOST;
@@ -128,7 +136,11 @@ export function validateEnvironment(): void {
   if (dbUrl) {
     const isSuperUser = /:\/\/(postgres)(:([^@]*))?@/i.test(dbUrl) || /:\/\/(postgres)@/i.test(dbUrl);
     if (isSuperUser) {
-      criticalErrors.push('DATABASE_URL must connect using a restricted application role (e.g., radha_app). Superuser "postgres" is banned.');
+      if (isProduction) {
+        criticalErrors.push('DATABASE_URL must connect using a restricted application role (e.g., radha_app). Superuser "postgres" is banned.');
+      } else {
+        warnings.push('DATABASE_URL is using superuser "postgres" (OK in dev, use a restricted role in production)');
+      }
     }
   }
 

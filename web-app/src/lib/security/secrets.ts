@@ -208,7 +208,11 @@ function validateSecrets() {
     console.error('================================================================');
     errors.forEach((err) => console.error(`[CRITICAL ERROR] ${err}`));
     console.error('================================================================\n');
-    throw new Error(`Radial AI Startup Halted: Critical environment validation failed. [${errors.join(' | ')}]`);
+    if (!isDev) {
+      throw new Error(`Radial AI Startup Halted: Critical environment validation failed. [${errors.join(' | ')}]`);
+    } else {
+      console.warn('[Validation Warn] Continuing in development mode despite validation errors above.');
+    }
   }
 }
 
