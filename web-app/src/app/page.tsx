@@ -18,20 +18,41 @@ export default function LandingPage() {
   }, []);
 
   // WhatsApp Conversation Simulator State
-  const simMessages = [
+  const simMessages: { sender: 'guest' | 'bot'; text: string; image?: string }[] = [
     { sender: 'guest', text: 'Hi, do you have rooms available from 15–17 July?' },
-    { sender: 'bot', text: 'Yes, we currently have Deluxe and Executive rooms available.' },
-    { sender: 'guest', text: 'What is the price for two adults?' },
-    { sender: 'bot', text: 'The Deluxe Room is ₹4,500 per night including breakfast.' },
-    { sender: 'guest', text: 'Can I book now?' },
-    { sender: 'bot', text: 'Absolutely. May I have your name and contact number?' },
+    { sender: 'bot', text: 'Yes, we currently have Deluxe and Executive rooms available. The Deluxe Room is ₹4,500/night and the Executive Suite is ₹7,500/night.' },
+    { sender: 'guest', text: 'Can I see photos of both rooms?' },
+    { 
+      sender: 'bot', 
+      text: 'Here is our Deluxe Room (₹4,500/night). It features a King Bed, premium amenities, and complimentary breakfast.',
+      image: 'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=400&q=80' 
+    },
+    { 
+      sender: 'bot', 
+      text: 'And here is our Executive Suite (₹7,500/night). It offers a separate living area, luxury bath, and club lounge access.',
+      image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=400&q=80' 
+    },
+    { sender: 'guest', text: 'Wow, both look amazing! I want to book the Deluxe Room.' },
+    { sender: 'bot', text: 'Excellent choice! I can reserve that for you right away. May I have your name and contact details?' },
     { sender: 'guest', text: 'Sanjay Sharma, +91 98765 43210' },
-    { sender: 'bot', text: 'Thank you, Sanjay. Your reservation request has been created. A confirmation link has been sent to your number.' },
+    { sender: 'bot', text: 'Perfect! I\'ve reserved it under your name. Click the link to secure your stay directly: confirm.radha.ai/a3f9' },
   ];
+
 
   const [visibleCount, setVisibleCount] = useState(0);
   const [botTyping, setBotTyping] = useState(false);
   const isMounted = useRef(true);
+  const simContainerRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll chat simulator to bottom on messages/typing update
+  useEffect(() => {
+    if (simContainerRef.current) {
+      simContainerRef.current.scrollTo({
+        top: simContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
+  }, [visibleCount, botTyping]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -62,42 +83,51 @@ export default function LandingPage() {
       if (!isMounted.current) return;
       setVisibleCount(3);
       
-      // Step 3: Bot typing for message 4
+      // Step 3: Bot typing for message 4 (Deluxe Room)
       await delay(800);
       if (!isMounted.current) return;
       setBotTyping(true);
-      await delay(1500);
+      await delay(1600);
       if (!isMounted.current) return;
       setBotTyping(false);
       setVisibleCount(4);
-      
-      // Step 5: Guest message 5
-      await delay(1800);
+
+      // Step 4: Bot typing for message 5 (Executive Room)
+      await delay(1000);
       if (!isMounted.current) return;
+      setBotTyping(true);
+      await delay(1600);
+      if (!isMounted.current) return;
+      setBotTyping(false);
       setVisibleCount(5);
       
-      // Step 6: Bot typing for message 6
+      // Step 5: Guest message 6
+      await delay(1800);
+      if (!isMounted.current) return;
+      setVisibleCount(6);
+      
+      // Step 6: Bot typing for message 7
       await delay(800);
       if (!isMounted.current) return;
       setBotTyping(true);
       await delay(1500);
       if (!isMounted.current) return;
       setBotTyping(false);
-      setVisibleCount(6);
-      
-      // Step 7: Guest message 7
-      await delay(1800);
-      if (!isMounted.current) return;
       setVisibleCount(7);
       
-      // Step 8: Bot typing for message 8
+      // Step 7: Guest message 8
+      await delay(1800);
+      if (!isMounted.current) return;
+      setVisibleCount(8);
+      
+      // Step 8: Bot typing for message 9
       await delay(800);
       if (!isMounted.current) return;
       setBotTyping(true);
       await delay(1800);
       if (!isMounted.current) return;
       setBotTyping(false);
-      setVisibleCount(8);
+      setVisibleCount(9);
       
       // Wait before resetting loop
       await delay(8000);
@@ -207,7 +237,7 @@ export default function LandingPage() {
       </nav>
 
       {/* ── HERO SECTION ── */}
-      <section className="relative overflow-hidden pt-32 pb-16 sm:pt-40 sm:pb-20 md:pt-44 md:pb-24 lg:pt-48 lg:pb-32 bg-white">
+      <section className="relative overflow-hidden pt-24 pb-16 sm:pt-28 sm:pb-20 md:pt-32 md:pb-24 lg:pt-32 lg:pb-32 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             
@@ -215,15 +245,15 @@ export default function LandingPage() {
             <div className="space-y-6 lg:col-span-7 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-orange-50 border border-brand-orange-100 text-brand-orange-700 text-xs font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-brand-orange-500 animate-pulse" />
-                Empowering Premium Guest Relations
+                Your AI WhatsApp, Available 24/7
               </div>
+
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-none text-brand-navy-900">
-                Welcome More Guests. <br />
-                Secure Direct Bookings. <br />
-                <span className="text-brand-orange-500 bg-gradient-to-r from-brand-orange-500 to-amber-600 bg-clip-text text-transparent">Zero Commission.</span>
+                Automated Direct <br />
+                <span className="text-brand-orange-500 bg-gradient-to-r from-brand-orange-500 to-amber-600 bg-clip-text text-transparent">Hotel Bookings.</span>
               </h1>
               <p className="text-sm sm:text-base md:text-lg text-brand-navy-600 leading-relaxed max-w-xl">
-                Turn guest conversations into confirmed reservations. Radha AI answers WhatsApp inquiries, checks live room availability, and guides guests from hello to booking — 24/7, with zero commission fees.
+                From answering guest questions to confirming reservations, our AI assistant handles WhatsApp conversations instantly—so your team can focus on delivering exceptional hospitality.
               </p>
               
               <div className="flex flex-wrap gap-4 pt-2">
@@ -269,22 +299,31 @@ export default function LandingPage() {
                 </div>
 
                 {/* Screen Content */}
-                <div className="w-full h-full bg-[#fdfaf6] rounded-[40px] overflow-hidden flex flex-col justify-between relative pt-5 font-sans">
-                  {/* WhatsApp Custom Header */}
-                  <div className="bg-brand-navy-900 text-white p-3.5 pt-4 flex items-center justify-between shadow-sm">
+                <div 
+                  className="w-full h-full rounded-[40px] overflow-hidden flex flex-col justify-between relative pt-0 font-sans"
+                  style={{
+                    backgroundColor: '#efeae2',
+                    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='%23b1bca8' fill-opacity='0.08'%3E%3Cpath d='M10 10a2 2 0 1 1 4 0 2 2 0 0 1 -4 0m20 15c-3 0-5-2-5-5s2-5 5-5 5 2 5 5-2 5-5 5zm5 20h-8v-2h8zm-25 5a3 3 0 0 0 3-3h-6a3 3 0 0 0 3 3zm35-25a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-5 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM15 35h5v5h-5zm30 5h10v-3H45z'/%3E%3C/g%3E%3C/svg%3E")`
+                  }}
+                >
+                  {/* Top Status Bar Filler (White) */}
+                  <div className="w-full h-5 bg-white shrink-0" />
+
+                  {/* WhatsApp Custom Header (Modern White Theme) */}
+                  <div className="bg-white text-gray-900 p-3.5 pt-1 flex items-center justify-between border-b border-gray-100 shadow-sm shrink-0">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-full bg-brand-orange-500 flex items-center justify-center font-bold text-xs text-white">R</div>
                       <div>
-                        <div className="text-xs font-bold leading-tight">Radha AI Concierge</div>
-                        <div className="text-[9px] text-brand-orange-100 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-brand-orange-500 animate-ping" />
-                          Online Guest Support
+                        <div className="text-xs font-bold leading-tight text-brand-navy-900 font-sans">Radha AI Concierge</div>
+                        <div className="text-[9px] text-[#008069] flex items-center gap-1 font-semibold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#008069] animate-ping" />
+                          Online
                         </div>
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center">
-                        <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <div className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center">
+                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.94.725l.548 2.2a1 1 0 01-.321.988l-1.305.98a10.582 10.582 0 004.872 4.872l.98-1.305a1 1 0 01.988-.321l2.2.548a1 1 0 01.725.94V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                         </svg>
                       </div>
@@ -292,64 +331,53 @@ export default function LandingPage() {
                   </div>
 
                   {/* Messages list */}
-                  <div className="flex-1 p-3 space-y-3 overflow-y-auto text-[11px] leading-relaxed">
+                  <div ref={simContainerRef} className="flex-1 p-3 space-y-3 overflow-y-auto text-[11px] leading-relaxed">
                     <div className="flex justify-center my-1.5">
-                      <span className="bg-brand-orange-50 text-brand-orange-700 text-[8px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border border-brand-orange-100/50">Today</span>
+                      <span className="bg-white/90 text-gray-500 text-[8px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider shadow-sm border border-gray-200/50">Today</span>
                     </div>
 
-                    {/* Chat flow messages */}
-                    <div className="flex justify-end">
-                      <div className="bg-[#fee2e2] text-brand-navy-900 rounded-2xl rounded-tr-none p-2.5 max-w-[85%] shadow-sm border border-brand-orange-100">
-                        Hello! Do you have double rooms available for tonight?
-                        <span className="block text-[8px] text-brand-navy-600/60 text-right mt-1 font-semibold">10:35 AM</span>
+                    {simMessages.slice(0, visibleCount).map((msg, i) => (
+                      <div key={i} className={`flex ${msg.sender === 'guest' ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`p-2.5 rounded-xl max-w-[85%] shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] ${msg.sender === 'guest' ? 'bg-[#d9fdd3] text-gray-900 rounded-tr-none' : 'bg-white text-gray-900 rounded-tl-none'}`}>
+                          {msg.sender === 'bot' && <div className="font-semibold text-brand-orange-500 text-[9px] mb-1">Radha AI Concierge</div>}
+                          {msg.image && (
+                            <div className="mb-1.5 rounded-lg overflow-hidden border border-gray-100 shadow-sm">
+                              <img src={msg.image} alt="Room" className="w-full h-24 object-cover" />
+                            </div>
+                          )}
+                          {msg.text}
+                        </div>
                       </div>
-                    </div>
+                    ))}
 
-                    <div className="flex justify-start">
-                      <div className="bg-white text-brand-navy-900 rounded-2xl rounded-tl-none p-2.5 max-w-[85%] shadow-sm border border-gray-100">
-                        <div className="font-semibold text-brand-orange-500 text-[9px] mb-1">Radha AI Concierge</div>
-                        Yes, we have 2 Deluxe Double Rooms available for tonight at ₹4,500/night. Would you like me to reserve one?
-                        <span className="block text-[8px] text-brand-navy-600/60 text-right mt-1 font-semibold">10:35 AM</span>
+                    {botTyping && (
+                      <div className="flex justify-start">
+                        <div className="bg-white text-gray-500 rounded-xl rounded-tl-none p-2.5 max-w-[85%] shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+                        </div>
                       </div>
-                    </div>
-
-                    <div className="flex justify-end">
-                      <div className="bg-[#fee2e2] text-brand-navy-900 rounded-2xl rounded-tr-none p-2.5 max-w-[85%] shadow-sm border border-brand-orange-100">
-                        Yes please, book it for 2 guests.
-                        <span className="block text-[8px] text-brand-navy-600/60 text-right mt-1 font-semibold">10:36 AM</span>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-start">
-                      <div className="bg-white text-brand-navy-900 rounded-2xl rounded-tl-none p-2.5 max-w-[85%] shadow-sm border border-gray-100">
-                        <div className="font-semibold text-brand-orange-500 text-[9px] mb-1">Radha AI Concierge</div>
-                        Perfect! I&apos;ve reserved it under your name. Click the link to secure your stay directly: <span className="text-brand-orange-600 underline font-medium">confirm.radha.ai/a3f9</span>
-                        <span className="block text-[8px] text-brand-navy-600/60 text-right mt-1 font-semibold">10:36 AM</span>
-                      </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Message Input strip */}
                   <div className="p-2 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5">
-                    <div className="flex-1 bg-white border border-gray-200 rounded-full px-3 py-1.5 text-[10px] text-gray-400">
-                      Type message...
+                    <div className="flex-1 bg-white border border-gray-200 rounded-full px-3 py-1.5 text-[10px] text-gray-400 select-none">
+                      Typing simulation running...
                     </div>
                     <div className="w-7 h-7 rounded-full bg-brand-orange-500 flex items-center justify-center text-white text-[10px] shadow-sm">
                       <svg className="w-3.5 h-3.5 rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                       </svg>
                     </div>
-                  </div>
                 </div>
               </div>
-
-
-
-
             </div>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
       {/* ── SECTION 5: HOTEL TRUST & PARTNER LOGO WALL ── */}
       <section className="bg-brand-navy-900 py-16 text-white border-y border-brand-navy-800">
@@ -853,106 +881,7 @@ export default function LandingPage() {
 
 
 
-      {/* ── SECTION 6: LIVE WHATSAPP CONVERSATION DEMO ── */}
-      <section className="py-20 sm:py-24 bg-brand-orange-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            
-            {/* Left side text explanation */}
-            <div className="lg:col-span-6 space-y-6 max-w-xl">
-              <span className="text-xs font-bold text-brand-orange-600 uppercase tracking-widest">Real-Time Interaction</span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-brand-navy-900 tracking-tight leading-none">
-                See Radha AI in Action
-              </h2>
-              <p className="text-sm sm:text-base text-brand-navy-600 leading-relaxed">
-                Watch the chat simulator to see how Radha AI guides Sanjay through dates selection, answers pricing questions, and collects contact information to create a reservation.
-              </p>
 
-              {/* Floating trust badges in grid */}
-              <div className="grid grid-cols-2 gap-4 pt-4">
-                <div className="flex items-center gap-2 bg-white rounded-xl p-3 border border-brand-orange-100/50 shadow-sm text-xs font-bold text-brand-navy-900">
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 shrink-0" />
-                  24/7 Availability
-                </div>
-                <div className="flex items-center gap-2 bg-white rounded-xl p-3 border border-brand-orange-100/50 shadow-sm text-xs font-bold text-brand-navy-900">
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 shrink-0" />
-                  Instant Responses
-                </div>
-                <div className="flex items-center gap-2 bg-white rounded-xl p-3 border border-brand-orange-100/50 shadow-sm text-xs font-bold text-brand-navy-900">
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 shrink-0" />
-                  Direct Bookings
-                </div>
-                <div className="flex items-center gap-2 bg-white rounded-xl p-3 border border-brand-orange-100/50 shadow-sm text-xs font-bold text-brand-navy-900">
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-orange-500 shrink-0" />
-                  Human Takeover Ready
-                </div>
-              </div>
-            </div>
-
-            {/* Right side WhatsApp conversation simulation container */}
-            <div className="lg:col-span-6 flex justify-center">
-              
-              <div className="w-full max-w-[340px] bg-white rounded-3xl p-4 shadow-xl border border-brand-orange-100 flex flex-col justify-between h-[450px]">
-                
-                {/* Chat window Header */}
-                <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-brand-navy-900 text-white flex items-center justify-center font-bold text-sm">R</div>
-                    <div>
-                      <div className="text-xs font-bold text-brand-navy-900">Radha AI Concierge</div>
-                      <div className="text-[9px] text-[#27c93f] flex items-center gap-1 font-bold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#27c93f] animate-pulse" />
-                        Online
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[9px] font-bold text-brand-navy-600 bg-brand-orange-50 px-2 py-0.5 rounded-full border border-brand-orange-100">SIMULATOR</span>
-                </div>
-
-                {/* Simulated messages area */}
-                <div className="flex-1 overflow-y-auto py-4 space-y-3.5 text-[11px] leading-relaxed pr-1">
-                  
-                  {simMessages.slice(0, visibleCount).map((msg, i) => (
-                    <div key={i} className={`flex ${msg.sender === 'guest' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`p-3 rounded-2xl max-w-[85%] shadow-sm ${msg.sender === 'guest' ? 'bg-brand-orange-50 text-brand-navy-900 rounded-tr-none border border-brand-orange-100' : 'bg-[#f1f5f9] text-brand-navy-900 rounded-tl-none'}`}>
-                        {msg.sender === 'bot' && <div className="font-extrabold text-brand-orange-600 text-[8px] mb-1">Radha AI</div>}
-                        {msg.text}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Typing indicator indicator bubble */}
-                  {botTyping && (
-                    <div className="flex justify-start">
-                      <div className="bg-[#f1f5f9] text-gray-500 rounded-2xl rounded-tl-none p-3 max-w-[85%] shadow-sm flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                        <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Input bar */}
-                <div className="pt-2 border-t border-gray-100 flex items-center gap-2">
-                  <div className="flex-1 bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-[10px] text-gray-400 select-none">
-                    Typing simulation running...
-                  </div>
-                  <div className="w-8 h-8 rounded-full bg-brand-navy-900 flex items-center justify-center text-white shrink-0">
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4" />
-                    </svg>
-                  </div>
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-        </div>
-      </section>
 
       {/* ── SECTION 4: Savings Calculator ── */}
       <section id="calculator" className="bg-brand-navy-900 py-20 sm:py-24 text-white">

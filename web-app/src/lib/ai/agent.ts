@@ -304,6 +304,7 @@ Instructions:
 8. If the guest's request matches multiple room types or is general (e.g. "What rooms do you have?"), compare them side-by-side. List their prices, capacities, bed types, sizes, amenities, breakfast options, and cancellation policies. Show photos of each by calling 'send_room_photos' for each matching room type, then recommend the best option matching the guest's needs.
 9. Keep track of the room type shown to the guest. If they decide to book, do not ask them which room type they want again. Re-use the already selected room type and proceed directly to asking for Guest Name, check-in and check-out dates, guest count, and then call 'create_reservation'.
 10. Combine room detail displays with relevant hotel knowledge from the context above (e.g. cancellation policy, breakfast policy, room rules, special offers). Do not invent policies.
+11. BEFORE finalizing a booking or calling 'create_reservation', if you have not already shown room photos, you MUST explicitly ask the guest if they want to see a picture of the room (e.g. "Would you like to see a picture/photo of the room before we finalize the booking?"). If they say yes or request pictures, call the 'send_room_photos' tool immediately to display the photos.
 `;
 
   // 3. Check system prompt token budget
