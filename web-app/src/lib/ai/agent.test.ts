@@ -65,7 +65,12 @@ describe('AI Agent', () => {
     it('should define send_room_photos with optional room_type_id', () => {
       const tool = RADHA_AGENT_TOOLS.find(t => t.function.name === 'send_room_photos');
       // room_type_id is optional (not in required array)
-      expect(tool!.function.parameters.required).toBeUndefined();
+      const required = tool!.function.parameters.required;
+      if (required) {
+        expect(required).not.toContain('room_type_id');
+      } else {
+        expect(required).toBeUndefined();
+      }
     });
   });
 });

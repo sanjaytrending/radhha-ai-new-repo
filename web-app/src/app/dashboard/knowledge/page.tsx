@@ -25,6 +25,7 @@ interface KnowledgeDocument {
   created_at: string;
   updated_at: string;
   content?: string;
+  status?: string;
 }
 
 interface UploadResult {
@@ -67,6 +68,14 @@ export default function KnowledgeManagementPage() {
   const [stats, setStats] = useState<KnowledgeStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+
+  // Multi-tab manager states
+  const [activeTab, setActiveTab] = useState<'documents' | 'corrections' | 'embeddings' | 'inactive'>('documents');
+  const [corrections, setCorrections] = useState<any[]>([]);
+  const [loadingCorrections, setLoadingCorrections] = useState(false);
+  const [submittingActionId, setSubmittingActionId] = useState<string | null>(null);
+  const [editingCorrectionId, setEditingCorrectionId] = useState<string | null>(null);
+  const [editingCorrectionText, setEditingCorrectionText] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
@@ -204,6 +213,122 @@ export default function KnowledgeManagementPage() {
     }
   };
 
+  // ── Fetch Corrections ──────────────────────────────────────────────────
+  const fetchCorrections = useCallback(async () => {
+    if (!hotelId) return;
+    setLoadingCorrections(true);
+    try {
+      const res = await csrfFetch('/api/knowledge/corrections');
+      const data = await res.json();
+      if (data.success) {
+        setCorrections(data.corrections || []);
+      }
+    } catch (err) {
+      console.error('[Knowledge] Failed to fetch corrections:', err);
+    } finally {
+      setLoadingCorrections(false);
+    }
+  }, [hotelId]);
+
+  // ── Approve Correction ──────────────────────────────────────────────────
+  const handleApproveCorrection = async (id: string, correctedText: string) => {
+    setSubmittingActionId(id);
+    try {
+      const res = await csrfFetch('/api/knowledge/corrections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'approved', corrected_response: correctedText })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchCorrections();
+        await fetchDocuments();
+      } else {
+        alert(data.error || 'Failed to approve correction.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to approve correction.');
+    } finally {
+      setSubmittingActionId(null);
+    }
+  };
+
+  // ── Reject Correction ──────────────────────────────────────────────────
+  const handleRejectCorrection = async (id: string) => {
+    if (!confirm('Reject this correction?')) return;
+    setSubmittingActionId(id);
+    try {
+      const res = await csrfFetch('/api/knowledge/corrections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'rejected' })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchCorrections();
+      } else {
+        alert(data.error || 'Failed to reject correction.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to reject correction.');
+    } finally {
+      setSubmittingActionId(null);
+    }
+  };
+
+  // ── Reactivate Document ──────────────────────────────────────────────────
+  const handleReactivateDocument = async (id: string) => {
+    try {
+      const res = await csrfFetch('/api/knowledge', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'reactivate' })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchDocuments();
+      }
+    } catch (err) {
+      console.error('[Knowledge] Reactivation failed:', err);
+    }
+  };
+
+  // ── Reembed Document ──────────────────────────────────────────────────
+  const handleReembedDocument = async (id: string) => {
+    setSubmittingActionId(id);
+    try {
+      const res = await csrfFetch('/api/knowledge', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'reembed' })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Document re-embedded successfully!');
+        await fetchDocuments();
+      } else {
+        alert(data.error || 'Failed to re-embed document.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to re-embed.');
+    } finally {
+      setSubmittingActionId(null);
+    }
+  };
+
+  // ── Permanent Delete Document ──────────────────────────────────────────
+  const handlePermanentDelete = async (id: string) => {
+    if (!confirm('PERMANENTLY delete this document and all its embeddings? This action CANNOT be undone.')) return;
+    try {
+      const res = await csrfFetch(`/api/knowledge?id=${id}&permanent=true`, { method: 'DELETE' });
+      if (res.ok) {
+        await fetchDocuments();
+      }
+    } catch (err) {
+      console.error('[Knowledge] Permanent delete failed:', err);
+    }
+  };
+
   // ── Helpers ────────────────────────────────────────────────────────────
   const getDocType = (fileName: string, mimeType: string): string => {
     const ext = fileName.split('.').pop()?.toLowerCase();
@@ -228,10 +353,24 @@ export default function KnowledgeManagementPage() {
     if (!doc.is_active) {
       return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-neutral-100 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">Archived</span>;
     }
-    if (doc.chunk_count > 0) {
-      return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"><CheckCircle2 className="h-2.5 w-2.5" /> Active</span>;
+    const status = (doc.status || 'ready').toLowerCase();
+    switch (status) {
+      case 'uploading':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400"><Clock className="h-2.5 w-2.5 animate-spin" /> Uploading</span>;
+      case 'parsing':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-cyan-50 text-cyan-700 dark:bg-cyan-950/20 dark:text-cyan-400"><Loader2 className="h-2.5 w-2.5 animate-spin" /> Parsing</span>;
+      case 'chunking':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-violet-50 text-violet-700 dark:bg-violet-950/20 dark:text-violet-400"><Loader2 className="h-2.5 w-2.5 animate-spin" /> Chunking</span>;
+      case 'embedding':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400"><Loader2 className="h-2.5 w-2.5 animate-spin" /> Embedding</span>;
+      case 'indexing':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-yellow-50 text-yellow-700 dark:bg-yellow-950/20 dark:text-yellow-400"><Loader2 className="h-2.5 w-2.5 animate-spin" /> Indexing</span>;
+      case 'failed':
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400"><AlertTriangle className="h-2.5 w-2.5" /> Failed</span>;
+      case 'ready':
+      default:
+        return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450"><CheckCircle2 className="h-2.5 w-2.5" /> Ready</span>;
     }
-    return <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"><Clock className="h-2.5 w-2.5" /> Processing</span>;
   };
 
   const formatDate = (ts: string) => {
@@ -396,190 +535,361 @@ export default function KnowledgeManagementPage() {
         ))}
       </div>
 
-      {/* ── Knowledge Search ────────────────────────────────────────────── */}
-      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-neutral-200 dark:border-neutral-800">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-3">Search Knowledge Base</h2>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
-              <input
-                type="text"
-                placeholder="Search your knowledge documents..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
-              />
+      {/* ── Tabs Selector ────────────────────────────────────────────────── */}
+      <div className="flex border-b border-neutral-200 dark:border-neutral-800 gap-4">
+        {[
+          { id: 'documents', label: 'Uploaded Documents' },
+          { id: 'corrections', label: 'Corrections Queue' },
+          { id: 'embeddings', label: 'Embeddings Search' },
+          { id: 'inactive', label: 'Inactive Documents' }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => {
+              setActiveTab(tab.id as any);
+              if (tab.id === 'corrections') fetchCorrections();
+            }}
+            className={`border-b-2 px-1 pb-3 text-sm font-semibold transition-all ${
+              activeTab === tab.id
+                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Tab Contents: Embeddings Search ──────────────────────────────── */}
+      {activeTab === 'embeddings' && (
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-neutral-200 dark:border-neutral-800">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-3">Search Vector Embeddings</h2>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+                <input
+                  type="text"
+                  placeholder="Test similarity search on RAG embeddings..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && handleSearch()}
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+                />
+              </div>
+              <button
+                onClick={handleSearch}
+                disabled={searching || !searchQuery.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors disabled:opacity-40"
+              >
+                {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                Search
+              </button>
             </div>
-            <button
-              onClick={handleSearch}
-              disabled={searching || !searchQuery.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors disabled:opacity-40"
-            >
-              {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-              Search
-            </button>
           </div>
-        </div>
 
-        {/* Search Results */}
-        {searchResults.length > 0 && (
-          <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
-            {searchResults.map((result, i) => (
-              <div key={i} className="p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900/30 transition-colors">
-                <div className="flex items-start gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
-                        result.score >= 0.8
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
-                          : result.score >= 0.7
-                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
-                            : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400'
-                      }`}>
-                        {(result.score * 100).toFixed(0)}% match
-                      </span>
-                      <span className="text-[10px] text-neutral-400 font-mono">{result.document_name}</span>
-                      {result.version && (
-                        <span className="text-[9px] text-neutral-400 font-mono">v{result.version}</span>
-                      )}
-                    </div>
-                    <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed line-clamp-3">
-                      {result.content}
-                    </p>
-                    <div className="flex items-center gap-2 mt-2 text-[9px] text-neutral-400 font-mono">
-                      <span>Chunk #{result.chunk_index}</span>
-                      {result.source_type && (
-                        <><span>·</span><span>{result.source_type}</span></>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* ── Document List ──────────────────────────────────────────────── */}
-      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
-        {/* Filter Bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
-          <div className="flex items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-neutral-400" />
-            {['all', 'active', 'archived', 'pdf', 'image', 'csv', 'txt'].map(type => (
-              <button
-                key={type}
-                onClick={() => setTypeFilter(type)}
-                className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase transition-colors ${
-                  typeFilter === type
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
-                }`}
-              >
-                {type}
-              </button>
-            ))}
-          </div>
-          <span className="text-[10px] text-neutral-400 font-mono">{filteredDocs.length} documents</span>
-        </div>
-
-        {/* Document Table */}
-        {loading ? (
-          <div className="flex h-48 items-center justify-center">
-            <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
-            <span className="ml-2 text-sm text-neutral-500">Loading documents...</span>
-          </div>
-        ) : filteredDocs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-48 gap-3">
-            <BookOpen className="h-8 w-8 text-neutral-300" />
-            <p className="text-sm text-neutral-500">
-              {searchQuery || typeFilter !== 'all' ? 'No documents match your filters' : 'No documents uploaded yet'}
-            </p>
-            {!searchQuery && typeFilter === 'all' && canManage && (
-              <button
-                onClick={() => setShowUpload(true)}
-                className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-1"
-              >
-                <Upload className="h-3 w-3" /> Upload your first document
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
-            {filteredDocs.map(doc => (
-              <div
-                key={doc.id}
-                className={`p-4 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-900/30 ${
-                  !doc.is_active ? 'opacity-60' : ''
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5">{getFileIcon(doc.type)}</div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
-                          {doc.title}
+          {searchResults.length > 0 && (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+              {searchResults.map((result, i) => (
+                <div key={i} className="p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900/30 transition-colors">
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
+                          result.score >= 0.8
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                            : result.score >= 0.7
+                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
+                              : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400'
+                        }`}>
+                          {(result.score * 100).toFixed(0)}% match
                         </span>
-                        {getStatusBadge(doc)}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {canManage && doc.is_active && (
-                          <button
-                            onClick={() => handleDelete(doc.id)}
-                            className="rounded-lg p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
-                            title="Deactivate document"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        <span className="text-[10px] text-neutral-400 font-mono">{result.document_name}</span>
+                        {result.version && (
+                          <span className="text-[9px] text-neutral-400 font-mono">v{result.version}</span>
                         )}
-                        {doc.file_url && (
-                          <a
-                            href={doc.file_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-lg p-1.5 text-neutral-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-colors"
-                            title="View file"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
+                      </div>
+                      <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed line-clamp-3">
+                        {result.content}
+                      </p>
+                      <div className="flex items-center gap-2 mt-2 text-[9px] text-neutral-400 font-mono">
+                        <span>Chunk #{result.chunk_index}</span>
+                        {result.source_type && (
+                          <><span>·</span><span>{result.source_type}</span></>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 mt-1.5 text-[10px] text-neutral-400 font-mono">
-                      <span>v{doc.version}</span>
-                      <span>·</span>
-                      <span>{doc.chunk_count} chunks</span>
-                      <span>·</span>
-                      <span>{formatDate(doc.created_at)}</span>
-                      {doc.uploaded_by && (
-                        <>
-                          <span>·</span>
-                          <span>by {doc.uploaded_by.substring(0, 8)}</span>
-                        </>
-                      )}
-                    </div>
-                    {/* Document Content Preview (truncated) */}
-                    {doc.content && (
-                      <details className="mt-2">
-                        <summary className="text-[10px] text-indigo-500 cursor-pointer hover:text-indigo-600 font-semibold inline-flex items-center gap-1">
-                          <ChevronRight className="h-3 w-3" />
-                          Preview content
-                        </summary>
-                        <p className="text-[10px] text-neutral-500 mt-1 leading-relaxed line-clamp-5 whitespace-pre-wrap">
-                          {doc.content.substring(0, 500)}
-                        </p>
-                      </details>
-                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab Contents: Uploaded (Active) Documents ────────────────────── */}
+      {activeTab === 'documents' && (
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
+            <div className="flex items-center gap-1.5">
+              <Filter className="h-3.5 w-3.5 text-neutral-400" />
+              {['all', 'pdf', 'image', 'csv', 'txt'].map(type => (
+                <button
+                  key={type}
+                  onClick={() => setTypeFilter(type)}
+                  className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase transition-colors ${
+                    typeFilter === type
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+            <span className="text-[10px] text-neutral-400 font-mono">
+              {documents.filter(d => d.is_active).length} active documents
+            </span>
           </div>
-        )}
-      </div>
+
+          {loading ? (
+            <div className="flex h-48 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+              <span className="ml-2 text-sm text-neutral-500">Loading documents...</span>
+            </div>
+          ) : documents.filter(d => d.is_active).length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3">
+              <BookOpen className="h-8 w-8 text-neutral-300" />
+              <p className="text-sm text-neutral-500">No active documents uploaded yet</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+              {documents
+                .filter(d => d.is_active && (typeFilter === 'all' || d.type.includes(typeFilter)))
+                .map(doc => (
+                  <div key={doc.id} className="p-4 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-900/30">
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5">{getFileIcon(doc.type)}</div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                              {doc.title}
+                            </span>
+                            {getStatusBadge(doc)}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {canManage && (
+                              <>
+                                <button
+                                  onClick={() => handleReembedDocument(doc.id)}
+                                  className="rounded-lg p-1.5 text-neutral-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 transition-colors"
+                                  title="Re-embed document"
+                                  disabled={submittingActionId === doc.id}
+                                >
+                                  {submittingActionId === doc.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(doc.id)}
+                                  className="rounded-lg p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                                  title="Deactivate document"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                            {doc.file_url && (
+                              <a
+                                href={doc.file_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg p-1.5 text-neutral-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/20 transition-colors"
+                                title="View file"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 mt-1.5 text-[10px] text-neutral-400 font-mono">
+                          <span>v{doc.version}</span>
+                          <span>·</span>
+                          <span>{doc.chunk_count} chunks</span>
+                          <span>·</span>
+                          <span>{formatDate(doc.created_at)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab Contents: Inactive Documents ─────────────────────────────── */}
+      {activeTab === 'inactive' && (
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
+          {loading ? (
+            <div className="flex h-48 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+            </div>
+          ) : documents.filter(d => !d.is_active).length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3">
+              <Archive className="h-8 w-8 text-neutral-300" />
+              <p className="text-sm text-neutral-500">No inactive or deactivated documents</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+              {documents
+                .filter(d => !d.is_active)
+                .map(doc => (
+                  <div key={doc.id} className="p-4 transition-colors opacity-70 hover:bg-neutral-50 dark:hover:bg-neutral-900/30">
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5">{getFileIcon(doc.type)}</div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-neutral-900 dark:text-white truncate">
+                            {doc.title}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {canManage && (
+                              <>
+                                <button
+                                  onClick={() => handleReactivateDocument(doc.id)}
+                                  className="rounded-lg p-1.5 text-neutral-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 transition-colors"
+                                  title="Reactivate document"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => handlePermanentDelete(doc.id)}
+                                  className="rounded-lg p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                                  title="PERMANENTLY DELETE document & vectors"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 mt-1.5 text-[10px] text-neutral-400 font-mono">
+                          <span>Deactivated · v{doc.version} · {doc.chunk_count} chunks</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab Contents: Corrections Queue ─────────────────────────────── */}
+      {activeTab === 'corrections' && (
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-xs overflow-hidden">
+          {loadingCorrections ? (
+            <div className="flex h-48 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+            </div>
+          ) : corrections.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3">
+              <Sparkles className="h-8 w-8 text-neutral-300" />
+              <p className="text-sm text-neutral-500">No AI response corrections registered yet</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+              {corrections.map((corr) => (
+                <div key={corr.id} className="p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900/30 transition-colors">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded font-mono uppercase ${
+                          corr.status === 'approved'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                            : corr.status === 'rejected'
+                              ? 'bg-red-100 text-red-700 dark:bg-red-950/30 dark:text-red-400'
+                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
+                        }`}>
+                          {corr.status}
+                        </span>
+                        <span className="text-[10px] text-neutral-400 font-mono">{corr.category || 'General'}</span>
+                        <span className="text-[9px] text-neutral-500">{formatDate(corr.created_at)}</span>
+                      </div>
+                      
+                      {corr.status === 'pending' && canManage && (
+                        <div className="flex items-center gap-1.5">
+                          {editingCorrectionId === corr.id ? (
+                            <>
+                              <button
+                                onClick={() => handleApproveCorrection(corr.id, editingCorrectionText)}
+                                disabled={submittingActionId === corr.id}
+                                className="rounded bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 disabled:opacity-50"
+                              >
+                                {submittingActionId === corr.id && <Loader2 className="h-3 w-3 animate-spin" />}
+                                Confirm Approve
+                              </button>
+                              <button
+                                onClick={() => setEditingCorrectionId(null)}
+                                className="rounded border border-neutral-200 dark:border-neutral-800 px-2.5 py-1 text-[10px] font-bold hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setEditingCorrectionId(corr.id);
+                                  setEditingCorrectionText(corr.corrected_response);
+                                }}
+                                className="rounded bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 text-[10px] font-bold"
+                              >
+                                Edit & Approve
+                              </button>
+                              <button
+                                onClick={() => handleRejectCorrection(corr.id)}
+                                disabled={submittingActionId === corr.id}
+                                className="rounded border border-red-200 dark:border-red-900/30 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 px-2.5 py-1 text-[10px] font-bold"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid md:grid-cols-2 gap-3 text-xs">
+                      <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2.5">
+                        <div className="text-[9px] uppercase font-bold text-neutral-400 mb-1">Guest Query</div>
+                        <div className="text-neutral-700 dark:text-neutral-350">{corr.guest_query}</div>
+                      </div>
+                      <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2.5">
+                        <div className="text-[9px] uppercase font-bold text-neutral-400 mb-1">Corrected response</div>
+                        {editingCorrectionId === corr.id ? (
+                          <textarea
+                            value={editingCorrectionText}
+                            onChange={(e) => setEditingCorrectionText(e.target.value)}
+                            rows={3}
+                            className="w-full bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        ) : (
+                          <div className="text-neutral-700 dark:text-neutral-350">{corr.corrected_response}</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Info Section ────────────────────────────────────────────────── */}
       <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs">

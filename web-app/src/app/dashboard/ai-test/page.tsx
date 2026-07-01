@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { PanelLeft, ChevronLeft } from 'lucide-react';
+import { PanelLeft, ChevronLeft, X, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import {
   Bot, Building2, DollarSign, User, Zap,
   BarChart3, BookOpen, Wrench, BedDouble,
@@ -21,7 +21,6 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { TopNav } from './components/TopNav';
 import { ChatArea } from './components/ChatArea';
 import { Composer } from './components/Composer';
-import { DebugPanel } from './components/DebugPanel';
 
 // ── Quick Actions ──────────────────────────────────────────────────────────
 
@@ -69,6 +68,18 @@ export default function AIConsolePage() {
   const [showQuickActions, setShowQuickActions] = useState(true);
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
 
+  // Correction Modal State
+  const [correctionModalOpen, setCorrectionModalOpen] = useState(false);
+  const [guestQuery, setGuestQuery] = useState('');
+  const [incorrectResponse, setIncorrectResponse] = useState('');
+  const [correctedResponse, setCorrectedResponse] = useState('');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionCategory, setCorrectionCategory] = useState('General');
+  const [correctionMsgId, setCorrectionMsgId] = useState('');
+  const [submittingCorrection, setSubmittingCorrection] = useState(false);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const [correctionSuccess, setCorrectionSuccess] = useState(false);
+
   // Hooks
   const {
     conversations,
@@ -100,6 +111,7 @@ export default function AIConsolePage() {
     initSocket,
     handleNewMessage,
     handleTyping,
+    streamingText,
   } = useSocket();
 
   const {
@@ -196,6 +208,55 @@ export default function AIConsolePage() {
     }
     await sendMessage(hotelId, selectedConv.id, userMsgText, userName);
   }, [selectedConv, hotelId, messages, deleteMessage, sendMessage, userName]);
+
+  const handleCorrectResponseTrigger = useCallback((query: string, incorrect: string, msgId: string) => {
+    setGuestQuery(query);
+    setIncorrectResponse(incorrect);
+    setCorrectedResponse(incorrect); // default to current response text for quick edit
+    setCorrectionReason('');
+    setCorrectionCategory('General');
+    setCorrectionMsgId(msgId);
+    setCorrectionError(null);
+    setCorrectionSuccess(false);
+    setCorrectionModalOpen(true);
+  }, []);
+
+  const handleSaveCorrection = useCallback(async () => {
+    if (!correctedResponse.trim()) {
+      setCorrectionError('Corrected response cannot be empty.');
+      return;
+    }
+    setSubmittingCorrection(true);
+    setCorrectionError(null);
+    try {
+      const res = await fetch('/api/knowledge/corrections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: selectedConv?.id,
+          message_id: correctionMsgId,
+          guest_query: guestQuery,
+          incorrect_response: incorrectResponse,
+          corrected_response: correctedResponse,
+          reason: correctionReason,
+          category: correctionCategory
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCorrectionSuccess(true);
+        setTimeout(() => {
+          setCorrectionModalOpen(false);
+        }, 1500);
+      } else {
+        setCorrectionError(data.error || 'Failed to submit correction.');
+      }
+    } catch (err: any) {
+      setCorrectionError(err.message || 'Failed to submit correction.');
+    } finally {
+      setSubmittingCorrection(false);
+    }
+  }, [selectedConv?.id, correctionMsgId, guestQuery, incorrectResponse, correctedResponse, correctionReason, correctionCategory]);
 
   // ── Quick Action ────────────────────────────────────────────────────────
   const handleQuickAction = useCallback((action: QuickAction) => {
@@ -346,7 +407,7 @@ export default function AIConsolePage() {
           messages={messages}
           messagesLoading={messagesLoading}
           isAiTyping={isAiTyping}
-          streamingText=""
+          streamingText={streamingText}
           selectedConvId={selectedConv?.id || null}
           showQuickActions={showQuickActions}
           categories={CATEGORIES}
@@ -357,6 +418,7 @@ export default function AIConsolePage() {
           onDeleteMessage={handleDeleteMessage}
           onRetryMessage={handleRetryMessage}
           pipelineStep={pipelineStep}
+          onCorrectResponse={handleCorrectResponseTrigger}
         />
 
         {/* Composer */}
@@ -370,16 +432,108 @@ export default function AIConsolePage() {
         />
       </div>
 
-      {/* Dev Debug Panel */}
-      <DebugPanel
-        stats={aiStats}
-        selectedConv={selectedConv}
-        hotelId={hotelId}
-        userName={userName}
-        socketConnected={socketConnected}
-        messages={messages}
-        error={null}
-      />
+      {/* Correction Modal */}
+      {correctionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-6 shadow-xl text-neutral-900 dark:text-neutral-100 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3 mb-4">
+              <h3 className="text-base font-bold">Correct AI Response</h3>
+              <button
+                onClick={() => setCorrectionModalOpen(false)}
+                className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {correctionSuccess ? (
+              <div className="flex flex-col items-center justify-center py-6 text-emerald-500 gap-2">
+                <CheckCircle2 className="h-10 w-10" />
+                <span className="text-sm font-bold">Correction submitted successfully!</span>
+                <span className="text-xs text-neutral-400">Waiting for manager approval...</span>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {correctionError && (
+                  <div className="flex gap-2 rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 p-3 text-xs text-red-600 dark:text-red-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{correctionError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-400 uppercase mb-1">Guest Query</label>
+                  <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900 p-3 text-xs text-neutral-600 dark:text-neutral-350 border border-neutral-200 dark:border-neutral-800">
+                    {guestQuery}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-400 uppercase mb-1">Incorrect AI Response</label>
+                  <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900 p-3 text-xs text-neutral-600 dark:text-neutral-350 border border-neutral-200 dark:border-neutral-800 line-through">
+                    {incorrectResponse}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-400 uppercase mb-1">Corrected Response</label>
+                  <textarea
+                    rows={4}
+                    value={correctedResponse}
+                    onChange={(e) => setCorrectedResponse(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-3 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    placeholder="Type the correct response..."
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-400 uppercase mb-1">Category</label>
+                    <select
+                      value={correctionCategory}
+                      onChange={(e) => setCorrectionCategory(e.target.value)}
+                      className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                      <option value="General">General</option>
+                      <option value="Bookings">Bookings</option>
+                      <option value="Room Info">Room Info</option>
+                      <option value="Policies">Policies</option>
+                      <option value="Dining">Dining</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-400 uppercase mb-1">Reason (Optional)</label>
+                    <input
+                      type="text"
+                      value={correctionReason}
+                      onChange={(e) => setCorrectionReason(e.target.value)}
+                      className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      placeholder="e.g. wrong room price"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+                  <button
+                    onClick={() => setCorrectionModalOpen(false)}
+                    className="rounded-lg border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-xs font-bold hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveCorrection}
+                    disabled={submittingCorrection}
+                    className="flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    {submittingCorrection && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Save Correction
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -55,9 +55,8 @@ export function ConversationItem({
   };
 
   const statusColor = (status: string) => {
-    if (status === 'active' || status === 'ai_handling') return 'bg-emerald-500';
-    if (status === 'waiting_for_staff') return 'bg-amber-500';
-    if (status === 'human_handling') return 'bg-purple-500';
+    if (status === 'active' || status === 'ai_handling' || status === 'resolved') return 'bg-emerald-500';
+    if (status === 'waiting_for_staff' || status === 'waiting_for_guest') return 'bg-amber-500';
     return 'bg-neutral-400';
   };
 
@@ -147,15 +146,15 @@ export function ConversationItem({
           <div className="flex items-center gap-1.5 mt-1">
             <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase ${
               conversation.responder_mode === 'ai'
-                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400'
             }`}>
               {conversation.responder_mode === 'ai' ? 'AI' : 'Staff'}
             </span>
             <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase ${
-              conversation.status === 'active' || conversation.status === 'ai_handling'
+              conversation.status === 'active' || conversation.status === 'ai_handling' || conversation.status === 'resolved'
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-                : conversation.status === 'waiting_for_staff'
+                : conversation.status === 'waiting_for_staff' || conversation.status === 'waiting_for_guest'
                   ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
                   : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400'
             }`}>

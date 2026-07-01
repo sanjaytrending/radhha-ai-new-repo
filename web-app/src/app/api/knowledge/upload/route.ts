@@ -87,23 +87,10 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Document Extraction & PII Scrubbing
-    const rawText = await parseDocument(buffer, file.type, file.name);
-    const sanitizedText = scrubPIIAndSecrets(rawText);
-
-    // 4. Recursive Character Chunking
-    const chunks = chunkText(sanitizedText, 1000, 200);
-    if (chunks.length === 0) {
-      return NextResponse.json({ error: 'No readable text content extracted from document' }, { status: 422 });
-    }
-
-    // 5. Versioning logic
-    // Acquire DB client to run in a SQL transaction
+    // 3. Versioning logic & initial insertion
     const pgClient = await db.getClient();
     let documentId: string;
     let newVersion = 1;
-    let totalEmbeddingCost = 0;
-    let totalTokens = 0;
 
     try {
       await pgClient.query('BEGIN');
@@ -131,79 +118,32 @@ export async function POST(req: Request) {
         await pgClient.query(invalidateQuery, [hotelId, title]);
       }
 
-      // Upload file to Supabase Storage using the client
-      const fileSavePath = `hotels/${hotelId}/documents/${newVersion}_${file.name}`;
-      const { publicUrl } = await uploadMediaToSupabase('documents', fileSavePath, buffer, file.type);
-      const fileUrl = publicUrl;
+      // Upload file to Supabase Storage
+      let fileUrl = '';
+      try {
+        const fileSavePath = `hotels/${hotelId}/documents/${newVersion}_${file.name}`;
+        const { publicUrl } = await uploadMediaToSupabase('documents', fileSavePath, buffer, file.type);
+        fileUrl = publicUrl;
+      } catch (supaErr) {
+        console.warn('[Knowledge Upload Warning]:', supaErr);
+        fileUrl = `/uploads/${hotelId}/${file.name}`;
+      }
 
-      // Insert new active document record
+      // Insert new document record with status = 'parsing'
       const insertDocQuery = `
-        INSERT INTO knowledge_documents (hotel_id, title, content, type, file_url, version, is_active, uploaded_by)
-        VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7)
+        INSERT INTO knowledge_documents (hotel_id, title, content, type, file_url, version, is_active, uploaded_by, status)
+        VALUES ($1, $2, '', $3, $4, $5, TRUE, $6, 'parsing')
         RETURNING id
       `;
       const docInsertRes = await pgClient.query(insertDocQuery, [
         hotelId,
         title,
-        sanitizedText,
         docType,
         fileUrl,
         newVersion,
         userId || null
       ]);
       documentId = docInsertRes.rows[0].id;
-
-      // 6. Generate and save embeddings
-      console.log(`[RAG Ingestion] Generating vector representations for ${chunks.length} chunks...`);
-
-      for (let i = 0; i < chunks.length; i++) {
-        const chunkText = chunks[i];
-        
-        // Generate Vector Embedding
-        const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, chunkText);
-        totalTokens += embedRes.tokens;
-        totalEmbeddingCost += embedRes.cost;
-
-        // Insert chunk into embeddings table with source metadata
-        const insertChunkQuery = `
-          INSERT INTO embeddings (
-            hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version
-          ) VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, $9)
-        `;
-        await pgClient.query(insertChunkQuery, [
-          hotelId,
-          documentId,
-          title,
-          i,
-          chunkText,
-          JSON.stringify(embedRes.embedding), // formatted vector array
-          docType,
-          userId || null,
-          newVersion
-        ]);
-      }
-
-      // Log embedding costs to audit logs for analytics tracking
-      const auditLogQuery = `
-        INSERT INTO audit_logs (hotel_id, user_id, action, entity_type, entity_id, metadata)
-        VALUES ($1, $2, $3, $4, $5, $6)
-      `;
-      await pgClient.query(auditLogQuery, [
-        hotelId,
-        userId || null,
-        'RAG_INGESTION',
-        'knowledge_documents',
-        documentId,
-        JSON.stringify({
-          document_name: title,
-          chunks: chunks.length,
-          version: newVersion,
-          provider,
-          model: embedModel,
-          tokens_used: totalTokens,
-          estimated_cost: totalEmbeddingCost
-        })
-      ]);
 
       await pgClient.query('COMMIT');
     } catch (err) {
@@ -214,15 +154,26 @@ export async function POST(req: Request) {
       pgClient.release();
     }
 
+    // 4. Trigger Trigger.dev Background Ingestion Job
+    const { tasks } = await import('@trigger.dev/sdk/v3');
+    await tasks.trigger('ingest-document', {
+      documentId,
+      hotelId,
+      userId,
+      title,
+      docType,
+      bufferBase64: buffer.toString('base64'),
+      mimeType: file.type,
+      fileName: file.name
+    });
+
     return NextResponse.json({
       success: true,
-      message: 'Document successfully parsed, sanitized, chunked, and embedded.',
+      message: 'Document successfully uploaded and queued for processing.',
       details: {
         document_id: documentId,
-        chunks_count: chunks.length,
-        version: newVersion,
-        tokens_used: totalTokens,
-        estimated_cost_usd: totalEmbeddingCost
+        status: 'parsing',
+        version: newVersion
       }
     });
 

@@ -1,4 +1,27 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('mammoth', () => ({
+  default: {
+    extractRawText: vi.fn().mockResolvedValue({ value: 'mocked docx text' })
+  }
+}));
+
+vi.mock('@google/generative-ai', () => {
+  return {
+    GoogleGenerativeAI: class {
+      constructor(apiKey: string) {}
+      getGenerativeModel(config: any) {
+        return {
+          generateContent: vi.fn().mockResolvedValue({
+            response: {
+              text: () => 'mocked ocr text'
+            }
+          })
+        };
+      }
+    }
+  };
+});
 
 describe('RAG Parser', () => {
   describe('parseDocument', () => {
@@ -24,20 +47,20 @@ describe('RAG Parser', () => {
       expect(result).toBe('Plain text file content');
     });
 
-    it('should throw error for image files', async () => {
+    it('should support image OCR for png files', async () => {
+      process.env.GEMINI_API_KEY = 'mock-key';
       const { parseDocument } = await import('./parser');
       const buffer = Buffer.from('fake png data', 'utf-8');
-      await expect(
-        parseDocument(buffer, 'image/png', 'photo.png')
-      ).rejects.toThrow('Image and OCR document ingestion is planned');
+      const result = await parseDocument(buffer, 'image/png', 'photo.png');
+      expect(result).toBe('mocked ocr text');
     });
 
-    it('should throw error for JPEG files', async () => {
+    it('should support image OCR for JPEG files', async () => {
+      process.env.GEMINI_API_KEY = 'mock-key';
       const { parseDocument } = await import('./parser');
       const buffer = Buffer.from('fake jpeg data', 'utf-8');
-      await expect(
-        parseDocument(buffer, 'image/jpeg', 'photo.jpg')
-      ).rejects.toThrow('Image and OCR document ingestion is planned');
+      const result = await parseDocument(buffer, 'image/jpeg', 'photo.jpg');
+      expect(result).toBe('mocked ocr text');
     });
 
     it('should throw error for unsupported formats', async () => {
@@ -48,12 +71,11 @@ describe('RAG Parser', () => {
       ).rejects.toThrow('Unsupported document file format');
     });
 
-    it('should throw error for unsupported DOCX format', async () => {
+    it('should parse DOCX format using mammoth', async () => {
       const { parseDocument } = await import('./parser');
       const buffer = Buffer.from('fake docx content', 'utf-8');
-      await expect(
-        parseDocument(buffer, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'doc.docx')
-      ).rejects.toThrow('Unsupported document file format');
+      const result = await parseDocument(buffer, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'doc.docx');
+      expect(result).toBe('mocked docx text');
     });
 
     it('should detect file type by extension when MIME is text/plain', async () => {

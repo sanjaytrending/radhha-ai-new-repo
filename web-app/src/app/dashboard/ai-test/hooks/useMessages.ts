@@ -76,13 +76,12 @@ export function useMessages(): UseMessagesReturn {
     console.log('[AI-TRACE] [STEP 3] Message appended optimistically');
 
     try {
-      console.log('[AI-TRACE] [STEP 4] POST request sent to /api/chat/message');
-      const res = await fetch('/api/chat/message', {
+      console.log(`[AI-TRACE] [STEP 4] POST request sent to /api/conversations/${conversationId}/messages`);
+      const res = await fetch(`/api/conversations/${conversationId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hotel_id: hotelId,
-          conversation_id: conversationId,
           message,
           sender_type: 'staff',
           sender_name: senderName,

@@ -54,7 +54,7 @@ async function retrieveRAGContext(hotelId: string, query: string, provider: 'ope
       WHERE e.hotel_id = $2 
         AND d.is_active = TRUE
         AND (1 - (e.embedding <=> $1::vector)) >= 0.65
-      ORDER BY score DESC
+      ORDER BY (e.source_type = 'correction') DESC, score DESC
       LIMIT 3
     `;
     const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);

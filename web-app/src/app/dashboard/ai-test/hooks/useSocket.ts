@@ -8,6 +8,7 @@ interface UseSocketReturn {
   socketConnected: boolean;
   isAiTyping: boolean;
   pipelineStep: string | null;
+  streamingText: string;
   initSocket: (hotelId: string) => Promise<void>;
   disconnectSocket: () => void;
   handleNewMessage: (conversationId: string, handler: (msg: Message) => void) => void;
@@ -19,6 +20,7 @@ export function useSocket(): UseSocketReturn {
   const [socketConnected, setSocketConnected] = useState(false);
   const [isAiTyping, setIsAiTyping] = useState(false);
   const [pipelineStep, setPipelineStep] = useState<string | null>(null);
+  const [streamingText, setStreamingText] = useState('');
 
   const socketRef = useRef<Socket | null>(null);
   const newMessageHandlersRef = useRef<Map<string, (msg: Message) => void>>(new Map());
@@ -66,8 +68,18 @@ export function useSocket(): UseSocketReturn {
         console.error('[useSocket] socket connect error:', err);
       });
 
+      socket.on('chat_stream', (data: any) => {
+        console.log('[useSocket] chat_stream event received:', data);
+        if (data.text !== undefined) {
+          setStreamingText(data.text);
+        } else if (data.chunk) {
+          setStreamingText(prev => prev + data.chunk);
+        }
+      });
+
       socket.on('new_message', (data: any) => {
         console.log('[useSocket] new_message event received:', data);
+        setStreamingText('');
         const handler = newMessageHandlersRef.current.get(data.conversation_id);
         if (handler && data.message) {
           handler(data.message);
@@ -76,6 +88,9 @@ export function useSocket(): UseSocketReturn {
 
       socket.on('typing_indicator', (data: any) => {
         console.log('[useSocket] typing_indicator event received:', data);
+        if (data.is_typing) {
+          setStreamingText('');
+        }
         const handler = typingHandlersRef.current.get(data.conversation_id);
         if (handler) {
           handler(data.is_typing);
@@ -128,6 +143,7 @@ export function useSocket(): UseSocketReturn {
     socketConnected,
     isAiTyping,
     pipelineStep,
+    streamingText,
     initSocket,
     disconnectSocket,
     handleNewMessage,

@@ -91,7 +91,7 @@ BEGIN
   ) THEN
     -- Delete duplicates keeping the first one
     DELETE FROM rooms r1 USING (
-      SELECT MIN(id) as id, hotel_id, room_number
+      SELECT MIN(id::text)::uuid as id, hotel_id, room_number
       FROM rooms
       GROUP BY hotel_id, room_number
       HAVING COUNT(*) > 1

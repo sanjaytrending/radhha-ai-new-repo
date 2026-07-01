@@ -247,7 +247,7 @@ export async function GET(req: NextRequest) {
 
     const res = await db.tenantQuery(
       hotelId,
-      `SELECT id, title, type, file_url, version, is_active, uploaded_by, created_at, updated_at
+      `SELECT id, title, type, file_url, version, is_active, uploaded_by, created_at, updated_at, status
        FROM knowledge_documents
        WHERE hotel_id = $1
        ORDER BY created_at DESC`,
@@ -302,32 +302,151 @@ export async function DELETE(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const documentId = searchParams.get('id');
+    const permanent = searchParams.get('permanent') === 'true';
 
     if (!documentId) {
       return NextResponse.json({ error: 'Document ID required (query param: id)' }, { status: 400 });
     }
 
-    await db.tenantQuery(
-      hotelId,
-      `UPDATE knowledge_documents SET is_active = FALSE WHERE id = $1 AND hotel_id = $2`,
-      [documentId, hotelId]
-    );
+    if (permanent) {
+      // Permanent delete
+      await db.tenantTransaction(hotelId, async (client) => {
+        await client.query(`DELETE FROM embeddings WHERE document_id = $1 AND hotel_id = $2`, [documentId, hotelId]);
+        await client.query(`DELETE FROM knowledge_documents WHERE id = $1 AND hotel_id = $2`, [documentId, hotelId]);
+      });
+    } else {
+      // Soft deactivate
+      await db.tenantQuery(
+        hotelId,
+        `UPDATE knowledge_documents SET is_active = FALSE WHERE id = $1 AND hotel_id = $2`,
+        [documentId, hotelId]
+      );
+    }
 
     writeAuditLog(
       userId,
       hotelId,
-      'knowledge_document_deactivated',
+      permanent ? 'knowledge_document_deleted' : 'knowledge_document_deactivated',
       'knowledge_document',
       documentId,
       null,
       req.headers.get('x-forwarded-for') || '0.0.0.0',
       null,
-      { reason: 'admin_deletion' }
+      { reason: permanent ? 'permanent_deletion' : 'admin_deactivation' }
     );
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('[Knowledge Delete Error]:', error);
+    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+  }
+}
+
+/**
+ * PUT /api/knowledge
+ * Reactivate a document or re-generate embeddings.
+ */
+export async function PUT(req: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const hotelId = (session.user as any).hotel_id;
+    const userId = (session.user as any).id;
+    const userRole = (session.user as any).role;
+
+    if (!hotelId) {
+      return NextResponse.json({ error: 'No hotel associated with account' }, { status: 400 });
+    }
+
+    if (!['Hotel Admin', 'Manager', 'Super Admin'].includes(userRole)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const { id, action } = body;
+
+    if (!id || !action) {
+      return NextResponse.json({ error: 'id and action (reactivate/reembed) are required' }, { status: 400 });
+    }
+
+    if (action === 'reactivate') {
+      await db.tenantQuery(
+        hotelId,
+        `UPDATE knowledge_documents SET is_active = TRUE WHERE id = $1 AND hotel_id = $2`,
+        [id, hotelId]
+      );
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'reembed') {
+      const docRes = await db.tenantQuery(
+        hotelId,
+        `SELECT title, content, type FROM knowledge_documents WHERE id = $1 AND hotel_id = $2`,
+        [id, hotelId]
+      );
+      if (docRes.rowCount === 0) {
+        return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      }
+      const doc = docRes.rows[0];
+
+      const geminiKey = process.env.GEMINI_API_KEY;
+      const openaiKey = process.env.OPENAI_API_KEY;
+      
+      const hotelConfig = await db.tenantQuery(hotelId, `SELECT model_config FROM hotels WHERE id = $1`, [hotelId]);
+      const modelConfig = hotelConfig.rows[0]?.model_config || { provider: 'xai' };
+      const provider = modelConfig.provider || 'xai';
+      let embedProvider = provider;
+      let embedModel = 'text-embedding-004';
+      let apiKey = geminiKey;
+
+      if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
+        if (geminiKey) {
+          embedProvider = 'gemini';
+          embedModel = 'text-embedding-004';
+          apiKey = geminiKey;
+        } else {
+          embedProvider = 'openai';
+          embedModel = 'text-embedding-3-small';
+          apiKey = openaiKey;
+        }
+      } else if (provider === 'openai') {
+        embedProvider = 'openai';
+        embedModel = 'text-embedding-3-small';
+        apiKey = openaiKey;
+      }
+
+      if (!apiKey) {
+        return NextResponse.json({ error: 'AI provider API key not configured for embedding' }, { status: 500 });
+      }
+
+      const chunks = chunkText(doc.content, 1000, 200);
+      if (chunks.length === 0) {
+        return NextResponse.json({ error: 'No content to embed' }, { status: 400 });
+      }
+
+      await db.tenantTransaction(hotelId, async (client) => {
+        await client.query(`DELETE FROM embeddings WHERE document_id = $1 AND hotel_id = $2`, [id, hotelId]);
+
+        for (let i = 0; i < chunks.length; i++) {
+          const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, chunks[i]);
+          await client.query(
+            `INSERT INTO embeddings (
+              hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version
+            ) VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, 1)`,
+            [hotelId, id, doc.title, i, chunks[i], JSON.stringify(embedRes.embedding), doc.type, userId]
+          );
+        }
+      });
+
+      return NextResponse.json({ success: true, chunks: chunks.length });
+    }
+
+    return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+  } catch (error: any) {
+    console.error('[Knowledge PUT Error]:', error);
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
   }
 }

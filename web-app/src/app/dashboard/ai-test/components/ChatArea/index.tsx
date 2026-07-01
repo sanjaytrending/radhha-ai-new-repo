@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState } from 'react';
-import { Bot, Loader2, User, Copy, Check, RotateCcw, Trash2 } from 'lucide-react';
+import { Bot, Loader2, User, Copy, Check, RotateCcw, Trash2, Edit3 } from 'lucide-react';
 import { Message } from '../../types';
 import { WelcomeScreen } from './WelcomeScreen';
 import { EmptyState } from './EmptyState';
@@ -22,6 +22,7 @@ interface ChatAreaProps {
   onDeleteMessage?: (id: string) => void;
   onRetryMessage?: (messageText: string) => void;
   pipelineStep?: string | null;
+  onCorrectResponse?: (guestQuery: string, incorrectResponse: string, messageId: string) => void;
 }
 
 function parseInlineMarkdown(text: string): React.ReactNode[] {
@@ -37,15 +38,15 @@ function parseInlineMarkdown(text: string): React.ReactNode[] {
 function parseMarkdown(text: string): React.ReactNode {
   const lines = text.split('\n');
   const elements: React.ReactNode[] = [];
-  
+
   let inList = false;
   let listItems: string[] = [];
   let listType: 'ul' | 'ol' | null = null;
-  
+
   let inTable = false;
   let tableHeaders: string[] = [];
   let tableRows: string[][] = [];
-  
+
   let inCodeBlock = false;
   let codeContent: string[] = [];
   let codeLang = '';
@@ -145,12 +146,12 @@ function parseMarkdown(text: string): React.ReactNode {
       flushList(key);
       inTable = true;
       const cells = line.split('|').map(c => c.trim()).filter((_, idx, arr) => idx > 0 && idx < arr.length - 1);
-      
+
       const isSeparator = cells.every(c => c.replace(/-+/g, '').trim() === '');
       if (isSeparator) {
         continue;
       }
-      
+
       if (tableHeaders.length === 0 && tableRows.length === 0) {
         tableHeaders = cells;
       } else {
@@ -225,6 +226,7 @@ export function ChatArea({
   onDeleteMessage,
   onRetryMessage,
   pipelineStep,
+  onCorrectResponse,
 }: ChatAreaProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -256,22 +258,20 @@ export function ChatArea({
 
     return (
       <div key={msg.id} className={`flex gap-3 ${!isAI ? 'flex-row-reverse' : ''} ${isError ? 'opacity-80' : ''}`}>
-        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-          isAI
+        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isAI
             ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-350 border border-neutral-200 dark:border-neutral-800'
             : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300'
-        }`}>
+          }`}>
           {isAI ? <Bot className="h-4 w-4" /> : <User className="h-4 w-4" />}
         </div>
         <div className={`max-w-[80%] ${!isAI ? 'items-end flex flex-col' : ''}`}>
           <div className={`text-[10px] font-semibold mb-1 ${!isAI ? 'text-right text-neutral-400' : 'text-neutral-500'}`}>
             {msg.sender_name} · {isAI ? 'AI' : 'Staff'}
           </div>
-          <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-            !isAI
+          <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${!isAI
               ? 'bg-indigo-600 text-white rounded-tr-sm'
               : 'bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 rounded-tl-sm'
-          }`}>
+            }`}>
             {isError ? (
               <span className="text-red-300">{msg.message}</span>
             ) : isAI ? (
@@ -280,11 +280,11 @@ export function ChatArea({
               <span className="whitespace-pre-wrap">{msg.message}</span>
             )}
           </div>
-          
+
           {/* Action Row */}
           <div className={`flex items-center gap-2 mt-1.5 text-[10px] text-neutral-400 ${!isAI ? 'justify-end' : ''}`}>
             <span>{formatTime(msg.timestamp)}</span>
-            
+
             {isAI && !isError && (
               <>
                 <button
@@ -294,6 +294,19 @@ export function ChatArea({
                 >
                   {copiedId === msg.id ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                 </button>
+                {onCorrectResponse && (
+                  <button
+                    onClick={() => {
+                      const userMsg = messages[index - 1];
+                      const queryText = userMsg ? userMsg.message : 'General Query';
+                      onCorrectResponse(queryText, msg.message, msg.id);
+                    }}
+                    className="hover:text-white transition-colors p-0.5 rounded hover:bg-neutral-800"
+                    title="Correct response"
+                  >
+                    <Edit3 className="h-3 w-3" />
+                  </button>
+                )}
                 {onRetryMessage && index > 0 && (
                   <button
                     onClick={() => {

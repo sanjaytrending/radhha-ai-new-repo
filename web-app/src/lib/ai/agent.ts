@@ -173,7 +173,8 @@ export const RADHA_AGENT_TOOLS = [
         properties: {
           room_type_id: { type: 'string', description: 'The UUID of the room type. Either room_type_id or room_type_name must be provided.' },
           room_type_name: { type: 'string', description: 'The name of the room type (e.g. Deluxe Room, Suite, Standard Room).' }
-        }
+        },
+        required: []
       }
     }
   },
@@ -189,7 +190,8 @@ export const RADHA_AGENT_TOOLS = [
           room_type_name: { type: 'string', description: 'Optional room type name to filter by (e.g. "Deluxe Room", "Standard Room", "Suite"). Provide either room_type_name or room_type_id.' },
           status: { type: 'string', description: 'Optional status filter: "available", "occupied", "maintenance", "cleaning", "reserved", "out_of_service".' },
           floor: { type: 'number', description: 'Optional floor number to filter by.' }
-        }
+        },
+        required: []
       }
     }
   }

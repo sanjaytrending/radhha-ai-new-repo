@@ -1,9 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { Conversation } from '../../types';
 import { ConversationList } from './ConversationList';
 import { SidebarFooter } from './SidebarFooter';
-import { Plus, Search, PanelLeftClose, Bot, MessageSquare, Loader2 } from 'lucide-react';
+import { Plus, Search, PanelLeftClose, Bot, MessageSquare, Loader2, Filter } from 'lucide-react';
 
 interface LeftSidebarProps {
   conversations: Conversation[];
@@ -38,12 +39,42 @@ export function LeftSidebar({
   onDuplicate,
   onRename,
 }: LeftSidebarProps) {
+  const [filter, setFilter] = useState<'active' | 'waiting' | 'resolved' | 'archived' | 'test' | 'all'>('active');
+
   // Filter conversations: show non-archived by default
-  const activeConversations = conversations.filter(c => !c.is_archived);
+  const filteredByStatus = conversations.filter(c => {
+    // Test/Dev conversations tab
+    if (filter === 'test') {
+      return (c as any).is_test_dev === true;
+    }
+    // Omit test/dev conversations from all other filters
+    if ((c as any).is_test_dev === true) {
+      return false;
+    }
+
+    if (filter === 'active') {
+      return !c.is_archived && ['active', 'new', 'ai_handling', 'human_handling'].includes(c.status);
+    }
+    if (filter === 'waiting') {
+      return !c.is_archived && ['waiting_for_staff', 'waiting_for_guest'].includes(c.status);
+    }
+    if (filter === 'resolved') {
+      return !c.is_archived && ['resolved', 'closed'].includes(c.status);
+    }
+    if (filter === 'archived') {
+      return c.is_archived;
+    }
+    if (filter === 'all') {
+      return !c.is_archived;
+    }
+    return true;
+  });
+
+  const activeConversations = conversations.filter(c => !c.is_archived && !(c as any).is_test_dev);
   
   // Filter by search
   const filtered = searchQuery
-    ? activeConversations.filter(c => {
+    ? filteredByStatus.filter(c => {
         const q = searchQuery.toLowerCase();
         return (
           (c.title || c.guest_name).toLowerCase().includes(q) ||
@@ -51,7 +82,7 @@ export function LeftSidebar({
           c.last_message?.toLowerCase().includes(q)
         );
       })
-    : activeConversations;
+    : filteredByStatus;
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-neutral-950 border-r border-neutral-200 dark:border-neutral-800">
@@ -83,8 +114,24 @@ export function LeftSidebar({
         </button>
       </div>
 
-      {/* Search */}
-      <div className="px-3 pb-2">
+      {/* Dropdown Filters and Search */}
+      <div className="px-3 pb-2 space-y-2">
+        <div className="relative flex items-center gap-2">
+          <Filter className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
+          <select
+            value={filter}
+            onChange={e => setFilter(e.target.value as any)}
+            className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-700 dark:text-neutral-300 outline-none focus:ring-1 focus:ring-indigo-500/30"
+          >
+            <option value="active">🟢 Active</option>
+            <option value="waiting">🟡 Waiting for Guest</option>
+            <option value="resolved">Resolved</option>
+            <option value="archived">Archived</option>
+            <option value="test">🔬 Test / Dev Conversations</option>
+            <option value="all">All Conversations</option>
+          </select>
+        </div>
+
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-neutral-400" />
           <input
