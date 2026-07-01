@@ -1455,22 +1455,22 @@ export default function RoomGalleryPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setViewHistoryAlloc(null)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
             />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-4 text-zinc-100"
+              className="relative w-full max-w-md bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-4 text-neutral-900 dark:text-neutral-100"
             >
-              <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <Clock className="h-5 w-5 text-indigo-400" />
+                  <h2 className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                    <Clock className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
                     Room History: {viewHistoryAlloc.room_number}
                   </h2>
                 </div>
-                <button onClick={() => setViewHistoryAlloc(null)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900">
+                <button onClick={() => setViewHistoryAlloc(null)} className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -1478,28 +1478,28 @@ export default function RoomGalleryPage() {
               <div className="space-y-3 text-sm">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Room Number</span>
-                    <span className="font-semibold">{viewHistoryAlloc.room_number}</span>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block">Room Number</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{viewHistoryAlloc.room_number}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Floor / Wing</span>
-                    <span className="font-semibold">Floor {viewHistoryAlloc.floor}{viewHistoryAlloc.wing ? ` - ${viewHistoryAlloc.wing}` : ''}</span>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block">Floor / Wing</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">Floor {viewHistoryAlloc.floor}{viewHistoryAlloc.wing ? ` - ${viewHistoryAlloc.wing}` : ''}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Bed Type</span>
-                    <span>{viewHistoryAlloc.bed_type}</span>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block">Bed Type</span>
+                    <span className="text-neutral-700 dark:text-neutral-300">{viewHistoryAlloc.bed_type}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Capacity</span>
-                    <span>{viewHistoryAlloc.capacity} guests</span>
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block">Capacity</span>
+                    <span className="text-neutral-700 dark:text-neutral-300">{viewHistoryAlloc.capacity} guests</span>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Status</span>
+                  <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block">Status</span>
                   {(() => {
                     const badge = STATUS_BADGES[viewHistoryAlloc.status];
                     return (
@@ -1511,40 +1511,40 @@ export default function RoomGalleryPage() {
                   })()}
                 </div>
 
-                <div className="border-t border-zinc-800 pt-3 space-y-2">
+                <div className="border-t border-neutral-100 dark:border-neutral-900 pt-3 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-500">Created</span>
-                    <span className="font-mono">{new Date(viewHistoryAlloc.created_at).toLocaleString()}</span>
+                    <span className="text-neutral-400 dark:text-neutral-500">Created</span>
+                    <span className="font-mono text-neutral-600 dark:text-neutral-400">{new Date(viewHistoryAlloc.created_at).toLocaleString()}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-500">Last Updated</span>
-                    <span className="font-mono">{new Date(viewHistoryAlloc.updated_at).toLocaleString()}</span>
+                    <span className="text-neutral-400 dark:text-neutral-500">Last Updated</span>
+                    <span className="font-mono text-neutral-600 dark:text-neutral-400">{new Date(viewHistoryAlloc.updated_at).toLocaleString()}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-500">Display Order</span>
-                    <span className="font-mono">#{viewHistoryAlloc.display_order}</span>
+                    <span className="text-neutral-400 dark:text-neutral-500">Display Order</span>
+                    <span className="font-mono text-neutral-600 dark:text-neutral-400">#{viewHistoryAlloc.display_order}</span>
                   </div>
                 </div>
 
                 {viewHistoryAlloc.notes && (
-                  <div className="border-t border-zinc-800 pt-3">
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block mb-1">Notes</span>
-                    <p className="text-xs text-zinc-300 bg-zinc-900 rounded-lg p-2.5">{viewHistoryAlloc.notes}</p>
+                  <div className="border-t border-neutral-100 dark:border-neutral-900 pt-3">
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block mb-1">Notes</span>
+                    <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-900 rounded-lg p-2.5">{viewHistoryAlloc.notes}</p>
                   </div>
                 )}
 
                 {viewHistoryAlloc.staff_notes && (
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block mb-1">Staff Notes</span>
-                    <p className="text-xs text-amber-300 bg-zinc-900 rounded-lg p-2.5">{viewHistoryAlloc.staff_notes}</p>
+                  <div className="border-t border-neutral-100 dark:border-neutral-900 pt-3">
+                    <span className="text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500 block mb-1">Staff Notes</span>
+                    <p className="text-xs text-amber-700 dark:text-amber-450 bg-neutral-50 dark:bg-neutral-900 rounded-lg p-2.5">{viewHistoryAlloc.staff_notes}</p>
                   </div>
                 )}
               </div>
 
-              <div className="border-t border-zinc-800 pt-3 flex justify-end">
+              <div className="border-t border-neutral-100 dark:border-neutral-900 pt-3 flex justify-end">
                 <button
                   onClick={() => setViewHistoryAlloc(null)}
-                  className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                  className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 text-neutral-500 dark:text-neutral-400 px-4 py-2 text-xs font-semibold transition-colors"
                 >
                   Close
                 </button>
@@ -1563,25 +1563,25 @@ export default function RoomGalleryPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowAllocModal(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
             />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-5 text-zinc-100"
+              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-5 text-neutral-900 dark:text-neutral-100"
             >
-              <div className="flex items-start justify-between border-b border-zinc-800 pb-4">
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-4">
                 <div>
-                  <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <DoorOpen className="h-5 w-5 text-indigo-400" />
+                  <h2 className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                    <DoorOpen className="h-5 w-5 text-indigo-550 dark:text-indigo-400" />
                     {editingAlloc ? `Edit Room ${editingAlloc.room_number}` : 'Add New Room'}
                   </h2>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                  <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-0.5">
                     {editingAlloc ? 'Modify room details and configuration.' : `Create a new physical room for ${selectedRoomType?.name || 'this room type'}.`}
                   </p>
                 </div>
-                <button onClick={() => setShowAllocModal(false)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 transition-colors">
+                <button onClick={() => setShowAllocModal(false)} className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -1589,43 +1589,43 @@ export default function RoomGalleryPage() {
               <form onSubmit={handleAllocSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Number *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Room Number *</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. 101, 202A"
                       value={allocForm.room_number}
                       onChange={e => setAllocForm({...allocForm, room_number: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Floor *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Floor *</label>
                     <input
                       type="number"
                       required
                       min="0"
                       value={allocForm.floor}
                       onChange={e => setAllocForm({...allocForm, floor: parseInt(e.target.value) || 0})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Wing / Block</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Wing / Block</label>
                     <input
                       type="text"
                       placeholder="e.g. East Wing, Tower A"
                       value={allocForm.wing}
                       onChange={e => setAllocForm({...allocForm, wing: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Type</label>
-                    <div className="w-full bg-zinc-900/60 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-zinc-300 font-medium">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Room Type</label>
+                    <div className="w-full bg-neutral-100/50 dark:bg-neutral-900/50 text-sm border border-neutral-200 dark:border-neutral-850 rounded-lg px-3 py-2 text-neutral-700 dark:text-neutral-300 font-medium">
                       {selectedRoomType?.name || 'N/A'}
                     </div>
                   </div>
@@ -1633,11 +1633,11 @@ export default function RoomGalleryPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Bed Type *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Bed Type *</label>
                     <select
                       value={allocForm.bed_type}
                       onChange={e => setAllocForm({...allocForm, bed_type: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
                       <option value="King Bed">King Bed</option>
                       <option value="Queen Bed">Queen Bed</option>
@@ -1649,22 +1649,22 @@ export default function RoomGalleryPage() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Max Guests *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Max Guests *</label>
                     <input
                       type="number"
                       required
                       min="1"
                       value={allocForm.capacity}
                       onChange={e => setAllocForm({...allocForm, capacity: parseInt(e.target.value) || 1})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Status *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Status *</label>
                     <select
                       value={allocForm.status}
                       onChange={e => setAllocForm({...allocForm, status: e.target.value as any})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
                       {Object.entries(STATUS_BADGES).map(([key, val]) => (
                         <option key={key} value={key}>{val.label}</option>
@@ -1675,74 +1675,74 @@ export default function RoomGalleryPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Base Price (₹) *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Base Price (₹) *</label>
                     <input
                       type="number"
                       required
                       min="0"
                       value={allocForm.base_price}
                       onChange={e => setAllocForm({...allocForm, base_price: parseFloat(e.target.value) || 0})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Price Override (₹)</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Price Override (₹)</label>
                     <input
                       type="number"
                       min="0"
                       placeholder="Optional custom price"
                       value={allocForm.price_override}
                       onChange={e => setAllocForm({...allocForm, price_override: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Amenities Override</label>
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Amenities Override</label>
                   <input
                     type="text"
                     placeholder="Wi-Fi, AC, Smart TV (comma separated, overrides room type amenities)"
                     value={allocForm.amenities_override}
                     onChange={e => setAllocForm({...allocForm, amenities_override: e.target.value})}
-                    className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Special Notes (Guest-facing)</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Special Notes (Guest-facing)</label>
                     <textarea
                       rows={2}
                       placeholder="Any special notes for guests about this room"
                       value={allocForm.notes}
                       onChange={e => setAllocForm({...allocForm, notes: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700 resize-none"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 resize-none"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Internal Staff Notes</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Internal Staff Notes</label>
                     <textarea
                       rows={2}
                       placeholder="Internal notes for housekeeping/maintenance"
                       value={allocForm.staff_notes}
                       onChange={e => setAllocForm({...allocForm, staff_notes: e.target.value})}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700 resize-none"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 resize-none"
                     />
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3 border-t border-zinc-800 pt-4">
+                <div className="flex justify-end gap-3 border-t border-neutral-100 dark:border-neutral-900 pt-4">
                   <button
                     type="button"
                     onClick={() => setShowAllocModal(false)}
-                    className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                    className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 text-neutral-500 dark:text-neutral-400 px-4 py-2 text-xs font-semibold transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-white hover:bg-zinc-200 text-black px-4 py-2 text-xs font-bold transition-colors"
+                    className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
                   >
                     {editingAlloc ? 'Save Changes' : 'Add Room'}
                   </button>

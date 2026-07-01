@@ -117,9 +117,6 @@ export default function LandingPage() {
   const [calcRate, setCalcRate] = useState(4500);
   const [calcCommission, setCalcCommission] = useState(18);
 
-  // Dashboard Panel Tab State
-  const [dashboardTab, setDashboardTab] = useState(0);
-
   const monthlyCommissionPaid = calcBookings * calcRate * (calcCommission / 100);
   const annualCommissionPaid = monthlyCommissionPaid * 12;
   const potentialSavings = monthlyCommissionPaid; // saving OTA commissions by moving direct
@@ -268,8 +265,19 @@ export default function LandingPage() {
                   <div className="w-2 h-2 bg-gray-900 rounded-full border border-gray-800" />
                 </div>
 
+                {/* Status Bar */}
+                <div className="absolute top-1 left-0 right-0 px-6 pt-1 flex justify-between items-center text-[9px] text-brand-navy-900/60 font-bold font-sans z-20">
+                  <span>10:38 AM</span>
+                  <div className="flex items-center gap-1">
+                    <span>5G</span>
+                    <div className="w-3.5 h-2 border border-brand-navy-900/40 rounded-xs p-0.5 flex items-center">
+                      <div className="h-full w-full bg-brand-navy-900/60 rounded-xs" />
+                    </div>
+                  </div>
+                </div>
+
                 {/* Screen Content */}
-                <div className="w-full h-full bg-[#fdfaf6] rounded-[40px] overflow-hidden flex flex-col justify-between relative pt-5 font-sans">
+                <div className="w-full h-full bg-[#fdfaf6] rounded-[40px] overflow-hidden flex flex-col justify-between relative pt-8 font-sans">
                   {/* WhatsApp Custom Header */}
                   <div className="bg-brand-navy-900 text-white p-3.5 pt-4 flex items-center justify-between shadow-sm">
                     <div className="flex items-center gap-2">
@@ -343,8 +351,30 @@ export default function LandingPage() {
                 </div>
               </div>
 
+              {/* Floating badges on desktop */}
+              <div className="hidden lg:block absolute -left-12 top-10 bg-white rounded-xl shadow-xl p-3.5 flex items-center gap-3 border border-gray-100 max-w-[190px] hover:scale-105 transition-transform duration-300">
+                <div className="w-8 h-8 rounded-lg bg-brand-orange-50 flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4 text-brand-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase text-brand-navy-600 font-bold tracking-wider">Availability</div>
+                  <div className="text-xs font-extrabold text-brand-navy-900">24/7 Assistance</div>
+                </div>
+              </div>
 
-
+              <div className="hidden lg:block absolute -right-12 bottom-12 bg-white rounded-xl shadow-xl p-3.5 flex items-center gap-3 border border-gray-100 max-w-[190px] hover:scale-105 transition-transform duration-300">
+                <div className="w-8 h-8 rounded-lg bg-brand-orange-50 flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4 text-brand-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase text-brand-navy-600 font-bold tracking-wider">Setup Time</div>
+                  <div className="text-xs font-extrabold text-brand-navy-900">15 Min Go-Live</div>
+                </div>
+              </div>
 
             </div>
           </div>
@@ -524,7 +554,7 @@ export default function LandingPage() {
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="text-xs font-bold text-brand-orange-500 uppercase tracking-widest">Live Control Center</span>
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-2">
-              Manage Stays &amp; Guest Chats in Real-Time
+              Manage Stays & Guest Chats in Real-Time
             </h2>
             <p className="text-sm text-gray-300 mt-2">
               Replace manual tracking with a unified control center synchronized in real time with WhatsApp.
@@ -532,43 +562,25 @@ export default function LandingPage() {
           </div>
 
           {/* Browser Mockup Wrapper */}
-          <div className="bg-brand-navy-800 rounded-2xl sm:rounded-3xl border border-brand-navy-600 shadow-2xl overflow-hidden max-w-5xl mx-auto">
+          <div className="bg-brand-navy-800 rounded-3xl border border-brand-navy-600 shadow-2xl overflow-hidden max-w-5xl mx-auto">
             {/* Header controls bar */}
-            <div className="px-3 py-2.5 sm:p-4 bg-brand-navy-900/60 border-b border-brand-navy-600 flex items-center gap-2">
+            <div className="p-4 bg-brand-navy-900/60 border-b border-brand-navy-600 flex items-center gap-2">
               <div className="flex gap-1.5 shrink-0">
-                <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#ff5f56]" />
-                <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#ffbd2e]" />
-                <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-[#27c93f]" />
+                <div className="w-3 h-3 rounded-full bg-[#ff5f56]" />
+                <div className="w-3 h-3 rounded-full bg-[#ffbd2e]" />
+                <div className="w-3 h-3 rounded-full bg-[#27c93f]" />
               </div>
-              <div className="flex-1 flex justify-center">
-                <div className="bg-brand-navy-900 border border-brand-navy-600 rounded-lg px-3 sm:px-16 py-1 text-[9px] sm:text-[10px] text-gray-400 font-mono select-none truncate max-w-[180px] sm:max-w-md">
-                  pms.radha.ai/hotel-grand-luxury
+              <div className="flex-1 flex justify-center pr-10">
+                <div className="bg-brand-navy-900 border border-brand-navy-600 rounded-lg px-8 sm:px-16 py-1 text-[10px] text-gray-400 font-mono select-none truncate max-w-xs sm:max-w-md">
+                  https://pms.radha.ai/hotel-grand-luxury
                 </div>
               </div>
             </div>
-
-            {/* Mobile Tab Bar — visible only on small screens */}
-            <div className="md:hidden flex overflow-x-auto gap-1 px-2 py-2 bg-brand-navy-900/40 border-b border-brand-navy-600 scrollbar-hide">
-              {[
-                { name: 'Dashboard', icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z' },
-                { name: 'Inbox', icon: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
-                { name: 'Rooms', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
-                { name: 'Guests', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
-                { name: 'Revenue', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2m0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' }
-              ].map((item, idx) => (
-                <button key={idx} onClick={() => setDashboardTab(idx)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[10px] font-bold whitespace-nowrap transition-all shrink-0 ${dashboardTab === idx ? 'bg-brand-orange-500/15 text-brand-orange-500' : 'text-gray-400 hover:text-white'}`}>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-                  </svg>
-                  {item.name}
-                </button>
-              ))}
-            </div>
             
             {/* Content pane */}
-            <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] min-h-[380px] sm:min-h-[480px]">
+            <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] min-h-[480px]">
               
-              {/* Sidebar layout — desktop only */}
+              {/* Sidebar layout */}
               <div className="hidden md:block bg-brand-navy-900/40 p-6 space-y-1.5 border-r border-brand-navy-600">
                 <div className="text-[10px] font-extrabold text-brand-orange-500 uppercase tracking-widest mb-6">CONTROL PANEL</div>
                 {[
@@ -578,7 +590,7 @@ export default function LandingPage() {
                   { name: 'Guest CRM', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
                   { name: 'Revenue Reports', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2m0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' }
                 ].map((item, idx) => (
-                  <div key={idx} onClick={() => setDashboardTab(idx)} className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all duration-200 ${dashboardTab === idx ? 'bg-brand-orange-500/10 text-brand-orange-500' : 'text-gray-400 hover:bg-brand-navy-900 hover:text-white'}`}>
+                  <div key={idx} className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${idx === 0 ? 'bg-brand-orange-500/10 text-brand-orange-500' : 'text-gray-400 hover:bg-brand-navy-900 hover:text-white'}`}>
                     <div className="flex items-center gap-2.5">
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                         <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
@@ -591,258 +603,88 @@ export default function LandingPage() {
               </div>
 
               {/* Main Content Area */}
-              <div className="p-3 sm:p-6 bg-[#0f172a]">
-
-                {/* ── TAB 0: Dashboard Overview ── */}
-                {dashboardTab === 0 && (
-                  <div className="space-y-4 sm:space-y-6 animate-[fadeIn_0.3s_ease-out]">
-                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-                      {[
-                        { label: "Today's Direct Bookings", value: "₹42,000", change: "+14% vs OTA", highlight: true },
-                        { label: "Active Guest Chats", value: "38", change: "12 Deflected", highlight: false },
-                        { label: "Avg Response Time", value: "12 Seconds", change: "Instant AI replies", highlight: false },
-                        { label: "Occupancy Rate", value: "87%", change: "Rooms synced live", highlight: false }
-                      ].map((card, i) => (
-                        <div key={i} className="bg-brand-navy-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-brand-navy-600 flex flex-col justify-between">
-                          <div>
-                            <span className="text-[8px] sm:text-[9px] text-gray-400 font-extrabold uppercase tracking-wider block">{card.label}</span>
-                            <span className={`text-base sm:text-xl font-extrabold mt-1 block ${card.highlight ? 'text-brand-orange-500' : 'text-white'}`}>{card.value}</span>
-                          </div>
-                          <span className="text-[8px] text-brand-orange-100/60 font-semibold mt-1 sm:mt-2 block">{card.change}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-                      <div className="lg:col-span-1 bg-brand-navy-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-brand-navy-600 space-y-3">
-                        <div className="flex justify-between items-center border-b border-brand-navy-600 pb-2">
-                          <span className="text-[9px] sm:text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Takeover Queue</span>
-                          <span className="text-[8px] bg-brand-orange-500/20 text-brand-orange-500 px-2 py-0.5 rounded-full font-bold">3 Pending</span>
-                        </div>
-                        <div className="space-y-2">
-                          {[
-                            { name: 'Sanjay Sharma', room: 'Deluxe Room Booking', time: '1m ago', tag: 'Needs Action' },
-                            { name: 'Priya Mehta', room: 'Late Check-out', time: '5m ago', tag: 'Needs Action' },
-                            { name: 'Ananya Gupta', room: 'Room 101: Towels', time: '12m ago', tag: 'Escalated' }
-                          ].map((chat, idx) => (
-                            <div key={idx} className="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-brand-navy-900/60 border border-brand-navy-600 flex items-center justify-between text-[10px] gap-2">
-                              <div className="min-w-0">
-                                <div className="font-extrabold text-white text-[10px] sm:text-[11px] truncate">{chat.name}</div>
-                                <div className="text-[8px] sm:text-[9px] text-gray-400 truncate mt-0.5">{chat.room}</div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <span className="text-[7px] sm:text-[8px] text-gray-500 block mb-1 font-semibold">{chat.time}</span>
-                                <span className={`px-1.5 py-0.5 rounded text-[7px] sm:text-[8px] font-bold whitespace-nowrap ${chat.tag === 'Escalated' ? 'bg-red-500/10 text-red-500' : 'bg-brand-orange-500/10 text-brand-orange-500'}`}>{chat.tag}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+              <div className="p-4 sm:p-6 bg-[#0f172a] space-y-6">
+                
+                {/* Metric cards grid */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: "Today's Direct Bookings", value: "₹42,000", change: "+14% vs OTA", highlight: true },
+                    { label: "Active Guest Chats", value: "38", change: "12 Deflected", highlight: false },
+                    { label: "Avg Response Time", value: "12 Seconds", change: "Instant AI replies", highlight: false },
+                    { label: "Occupancy Rate", value: "87%", change: "Rooms synced live", highlight: false }
+                  ].map((card, i) => (
+                    <div key={i} className="bg-brand-navy-800 rounded-2xl p-4 border border-brand-navy-600 flex flex-col justify-between">
+                      <div>
+                        <span className="text-[9px] text-gray-400 font-extrabold uppercase tracking-wider block">{card.label}</span>
+                        <span className={`text-lg sm:text-xl font-extrabold mt-1 block ${card.highlight ? 'text-brand-orange-500' : 'text-white'}`}>{card.value}</span>
                       </div>
-
-                      <div className="lg:col-span-2 bg-brand-navy-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-brand-navy-600 space-y-3">
-                        <div className="flex justify-between items-center border-b border-brand-navy-600 pb-2">
-                          <span className="text-[9px] sm:text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Room Availability</span>
-                          <span className="text-[8px] sm:text-[9px] text-[#27c93f] font-bold bg-[#27c93f]/10 px-2 py-0.5 rounded-full flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#27c93f] animate-pulse" />
-                            PMS Synced
-                          </span>
-                        </div>
-                        <div className="space-y-2.5 sm:space-y-3">
-                          {[
-                            { room: 'Room 101', type: 'Deluxe Double', guest: 'Sharma (Jul 15-17)', progress: 'w-[45%]', offset: 'ml-[10%]', color: 'bg-brand-orange-500 text-white' },
-                            { room: 'Room 102', type: 'Deluxe Double', guest: 'Available', progress: 'w-full', offset: 'ml-0', color: 'bg-brand-navy-900 border border-dashed border-brand-navy-600 text-gray-500' },
-                            { room: 'Room 201', type: 'Suite Pool View', guest: 'Gupta (Jul 14-18)', progress: 'w-[65%]', offset: 'ml-0', color: 'bg-brand-orange-600 text-white' }
-                          ].map((t, idx) => (
-                            <div key={idx} className="space-y-1 sm:space-y-0 sm:grid sm:grid-cols-[70px_1fr] sm:gap-3 sm:items-center text-[10px]">
-                              <div className="flex sm:block items-center gap-2">
-                                <div className="font-extrabold text-white text-[10px] sm:text-[11px]">{t.room}</div>
-                                <div className="text-[8px] text-gray-500">{t.type}</div>
-                              </div>
-                              <div className="bg-brand-navy-900 h-7 sm:h-8 rounded-lg overflow-hidden relative flex items-center p-1">
-                                <div className={`h-full rounded-md flex items-center justify-center font-bold px-2 text-[8px] sm:text-[10px] truncate ${t.color} ${t.progress} ${t.offset}`}>
-                                  {t.guest}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <span className="text-[8px] text-brand-orange-100/60 font-semibold mt-2 block">{card.change}</span>
                     </div>
-                  </div>
-                )}
+                  ))}
+                </div>
 
-                {/* ── TAB 1: WhatsApp Inbox ── */}
-                {dashboardTab === 1 && (
-                  <div className="space-y-4 sm:space-y-6 animate-[fadeIn_0.3s_ease-out]">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-sm sm:text-base font-extrabold text-white">WhatsApp Inbox</h3>
-                      <span className="text-[9px] bg-brand-orange-500/20 text-brand-orange-500 px-2.5 py-1 rounded-full font-bold">3 Unread</span>
+                {/* Dashboard Sub-layouts */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  
+                  {/* Left Column: WhatsApp Inbox Queue */}
+                  <div className="lg:col-span-1 bg-brand-navy-800 rounded-2xl p-4 border border-brand-navy-600 space-y-3.5">
+                    <div className="flex justify-between items-center border-b border-brand-navy-600 pb-2">
+                      <span className="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Human Takeover Queue</span>
+                      <span className="text-[8px] bg-brand-orange-500/20 text-brand-orange-500 px-2 py-0.5 rounded-full font-bold">3 Pending</span>
                     </div>
-                    <div className="space-y-2.5">
+                    
+                    <div className="space-y-2">
                       {[
-                        { name: 'Sanjay Sharma', phone: '+91 98765 43210', msg: 'Hi, do you have rooms for this weekend?', time: '1 min', unread: true, avatar: 'SS' },
-                        { name: 'Priya Mehta', phone: '+91 87654 32109', msg: 'Can I extend my stay by one more night?', time: '5 min', unread: true, avatar: 'PM' },
-                        { name: 'Ananya Gupta', phone: '+91 76543 21098', msg: 'Need extra towels in Room 101 please', time: '12 min', unread: true, avatar: 'AG' },
-                        { name: 'Vikram Singh', phone: '+91 65432 10987', msg: 'Thank you! The room was excellent.', time: '1 hr', unread: false, avatar: 'VS' },
-                        { name: 'Neha Kapoor', phone: '+91 54321 09876', msg: 'What time is breakfast served?', time: '2 hr', unread: false, avatar: 'NK' }
+                        { name: 'Sanjay Sharma', room: 'Deluxe Room Booking Request', time: '1m ago', tag: 'Needs Action' },
+                        { name: 'Priya Mehta', room: 'Late Check-out request', time: '5m ago', tag: 'Needs Action' },
+                        { name: 'Ananya Gupta', room: 'Room 101: Towels delivery', time: '12m ago', tag: 'Escalated' }
                       ].map((chat, idx) => (
-                        <div key={idx} className={`p-3 sm:p-3.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-all hover:border-brand-orange-500/40 ${chat.unread ? 'bg-brand-navy-800 border-brand-orange-500/20' : 'bg-brand-navy-900/40 border-brand-navy-600'}`}>
-                          <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-extrabold shrink-0 ${chat.unread ? 'bg-brand-orange-500 text-white' : 'bg-brand-navy-700 text-gray-400'}`}>
-                            {chat.avatar}
+                        <div key={idx} className="p-2.5 rounded-xl bg-brand-navy-900/60 border border-brand-navy-600 flex items-center justify-between text-[10px]">
+                          <div>
+                            <div className="font-extrabold text-white">{chat.name}</div>
+                            <div className="text-[9px] text-gray-400 truncate max-w-[130px] mt-0.5">{chat.room}</div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex justify-between items-center">
-                              <span className="font-extrabold text-white text-[11px] sm:text-xs truncate">{chat.name}</span>
-                              <span className="text-[8px] sm:text-[9px] text-gray-500 shrink-0 ml-2 font-semibold">{chat.time}</span>
-                            </div>
-                            <div className="text-[9px] sm:text-[10px] text-gray-400 truncate mt-0.5">{chat.msg}</div>
+                          <div className="text-right shrink-0">
+                            <span className="text-[8px] text-gray-500 block mb-1 font-semibold">{chat.time}</span>
+                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold ${chat.tag === 'Escalated' ? 'bg-red-500/10 text-red-500' : 'bg-brand-orange-500/10 text-brand-orange-500'}`}>{chat.tag}</span>
                           </div>
-                          {chat.unread && <div className="w-2 h-2 rounded-full bg-brand-orange-500 shrink-0" />}
                         </div>
                       ))}
                     </div>
                   </div>
-                )}
 
-                {/* ── TAB 2: Room Timeline ── */}
-                {dashboardTab === 2 && (
-                  <div className="space-y-4 sm:space-y-6 animate-[fadeIn_0.3s_ease-out]">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-sm sm:text-base font-extrabold text-white">Room Timeline — July 2026</h3>
-                      <span className="text-[8px] sm:text-[9px] text-[#27c93f] font-bold bg-[#27c93f]/10 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  {/* Right Column: Room Availability Timeline (Gantt style) */}
+                  <div className="lg:col-span-2 bg-brand-navy-800 rounded-2xl p-4 border border-brand-navy-600 space-y-3.5">
+                    <div className="flex justify-between items-center border-b border-brand-navy-600 pb-2">
+                      <span className="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Room Availability Timeline</span>
+                      <span className="text-[9px] text-[#27c93f] font-bold bg-[#27c93f]/10 px-2 py-0.5 rounded-full flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#27c93f] animate-pulse" />
-                        Live PMS
+                        PMS Synced
                       </span>
                     </div>
 
-                    {/* Date Header */}
-                    <div className="hidden sm:grid grid-cols-[80px_1fr] gap-3">
-                      <div />
-                      <div className="grid grid-cols-7 text-center text-[8px] sm:text-[9px] text-gray-500 font-bold uppercase tracking-wider">
-                        {['Mon 14', 'Tue 15', 'Wed 16', 'Thu 17', 'Fri 18', 'Sat 19', 'Sun 20'].map(d => <span key={d}>{d}</span>)}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {[
-                        { room: 'Room 101', type: 'Deluxe Double', segments: [{ guest: 'Available', span: 'col-span-1', color: 'border border-dashed border-brand-navy-600 text-gray-600' }, { guest: 'Sharma', span: 'col-span-3', color: 'bg-brand-orange-500 text-white' }, { guest: 'Available', span: 'col-span-3', color: 'border border-dashed border-brand-navy-600 text-gray-600' }] },
-                        { room: 'Room 102', type: 'Deluxe Double', segments: [{ guest: 'Available', span: 'col-span-7', color: 'border border-dashed border-brand-navy-600 text-gray-600' }] },
-                        { room: 'Room 201', type: 'Suite Pool View', segments: [{ guest: 'Gupta', span: 'col-span-5', color: 'bg-brand-orange-600 text-white' }, { guest: 'Available', span: 'col-span-2', color: 'border border-dashed border-brand-navy-600 text-gray-600' }] },
-                        { room: 'Room 202', type: 'Suite Garden', segments: [{ guest: 'Kapoor', span: 'col-span-2', color: 'bg-blue-500 text-white' }, { guest: 'Maintenance', span: 'col-span-1', color: 'bg-red-500/20 text-red-400 border border-red-500/30' }, { guest: 'Singh', span: 'col-span-4', color: 'bg-brand-orange-500 text-white' }] },
-                        { room: 'Room 301', type: 'Premium Suite', segments: [{ guest: 'Available', span: 'col-span-3', color: 'border border-dashed border-brand-navy-600 text-gray-600' }, { guest: 'VIP — Jain', span: 'col-span-4', color: 'bg-amber-500 text-white' }] }
-                      ].map((row, idx) => (
-                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-[80px_1fr] gap-2 sm:gap-3 items-center bg-brand-navy-800 rounded-xl p-2.5 sm:p-3 border border-brand-navy-600">
-                          <div>
-                            <div className="font-extrabold text-white text-[10px] sm:text-[11px]">{row.room}</div>
-                            <div className="text-[8px] text-gray-500">{row.type}</div>
+                        { room: 'Room 101', type: 'Deluxe Double', guest: 'Sharma (Jul 15 - 17)', progress: 'w-[45%]', offset: 'ml-[10%]', color: 'bg-brand-orange-500 text-white' },
+                        { room: 'Room 102', type: 'Deluxe Double', guest: 'Available', progress: 'w-full', offset: 'ml-0', color: 'bg-brand-navy-900 border border-dashed border-brand-navy-600 text-gray-500' },
+                        { room: 'Room 201', type: 'Suite Pool View', guest: 'Gupta (Jul 14 - 18)', progress: 'w-[65%]', offset: 'ml-0', color: 'bg-brand-orange-600 text-white' }
+                      ].map((t, idx) => (
+                        <div key={idx} className="grid grid-cols-[70px_1fr] gap-3 items-center text-[10px]">
+                          <div className="shrink-0 text-left">
+                            <div className="font-extrabold text-white">{t.room}</div>
+                            <div className="text-[8px] text-gray-500 mt-0.5">{t.type}</div>
                           </div>
-                          <div className="grid grid-cols-7 gap-1 h-7 sm:h-8">
-                            {row.segments.map((seg, sIdx) => (
-                              <div key={sIdx} className={`${seg.span} rounded-md flex items-center justify-center text-[7px] sm:text-[9px] font-bold truncate px-1 ${seg.color}`}>
-                                {seg.guest}
-                              </div>
-                            ))}
+                          <div className="bg-brand-navy-900 h-8 rounded-lg overflow-hidden relative flex items-center p-1">
+                            <div className={`h-full rounded-md flex items-center justify-center font-bold px-2 truncate ${t.color} ${t.progress} ${t.offset}`}>
+                              {t.guest}
+                            </div>
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
-                )}
 
-                {/* ── TAB 3: Guest CRM ── */}
-                {dashboardTab === 3 && (
-                  <div className="space-y-4 sm:space-y-6 animate-[fadeIn_0.3s_ease-out]">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-sm sm:text-base font-extrabold text-white">Guest Database</h3>
-                      <span className="text-[9px] text-gray-400 font-bold bg-brand-navy-800 px-2.5 py-1 rounded-full border border-brand-navy-600">247 Total Guests</span>
-                    </div>
-
-                    {/* Guest Table */}
-                    <div className="bg-brand-navy-800 rounded-xl sm:rounded-2xl border border-brand-navy-600 overflow-hidden">
-                      <div className="hidden sm:grid grid-cols-[1fr_1fr_100px_80px_90px] gap-4 px-4 py-2.5 text-[9px] text-gray-500 font-extrabold uppercase tracking-wider border-b border-brand-navy-600">
-                        <span>Guest</span><span>Contact</span><span>Visits</span><span>Spend</span><span>Status</span>
-                      </div>
-                      {[
-                        { name: 'Sanjay Sharma', email: 'sanjay@email.com', phone: '+91 98765 43210', visits: '5 stays', spend: '₹78,500', status: 'VIP', statusColor: 'bg-amber-500/15 text-amber-500', avatar: 'SS' },
-                        { name: 'Priya Mehta', email: 'priya@email.com', phone: '+91 87654 32109', visits: '2 stays', spend: '₹22,000', status: 'Active', statusColor: 'bg-[#27c93f]/15 text-[#27c93f]', avatar: 'PM' },
-                        { name: 'Ananya Gupta', email: 'ananya@email.com', phone: '+91 76543 21098', visits: '1 stay', spend: '₹12,500', status: 'New', statusColor: 'bg-blue-500/15 text-blue-400', avatar: 'AG' },
-                        { name: 'Vikram Singh', email: 'vikram@email.com', phone: '+91 65432 10987', visits: '8 stays', spend: '₹1,45,000', status: 'VIP', statusColor: 'bg-amber-500/15 text-amber-500', avatar: 'VS' },
-                        { name: 'Neha Kapoor', email: 'neha@email.com', phone: '+91 54321 09876', visits: '3 stays', spend: '₹36,000', status: 'Active', statusColor: 'bg-[#27c93f]/15 text-[#27c93f]', avatar: 'NK' }
-                      ].map((g, idx) => (
-                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_100px_80px_90px] gap-2 sm:gap-4 px-3 sm:px-4 py-3 border-b border-brand-navy-700/50 hover:bg-brand-navy-900/30 transition-colors cursor-pointer">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-brand-navy-700 flex items-center justify-center text-[9px] font-extrabold text-gray-300 shrink-0">{g.avatar}</div>
-                            <div>
-                              <div className="font-extrabold text-white text-[10px] sm:text-[11px]">{g.name}</div>
-                              <div className="text-[8px] text-gray-500 sm:hidden">{g.phone}</div>
-                            </div>
-                          </div>
-                          <div className="hidden sm:flex flex-col justify-center">
-                            <div className="text-[10px] text-gray-300">{g.email}</div>
-                            <div className="text-[9px] text-gray-500">{g.phone}</div>
-                          </div>
-                          <div className="hidden sm:flex items-center text-[10px] text-gray-300 font-semibold">{g.visits}</div>
-                          <div className="hidden sm:flex items-center text-[10px] text-brand-orange-500 font-bold">{g.spend}</div>
-                          <div className="flex items-center">
-                            <span className={`px-2 py-0.5 rounded-full text-[8px] sm:text-[9px] font-bold ${g.statusColor}`}>{g.status}</span>
-                            <span className="sm:hidden text-[9px] text-gray-500 ml-2">{g.visits} · {g.spend}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* ── TAB 4: Revenue Reports ── */}
-                {dashboardTab === 4 && (
-                  <div className="space-y-4 sm:space-y-6 animate-[fadeIn_0.3s_ease-out]">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-sm sm:text-base font-extrabold text-white">Revenue Overview</h3>
-                      <span className="text-[9px] text-gray-400 font-bold bg-brand-navy-800 px-2.5 py-1 rounded-full border border-brand-navy-600">July 2026</span>
-                    </div>
-
-                    {/* Revenue KPI Cards */}
-                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-                      {[
-                        { label: 'Total Revenue', value: '₹8,42,000', change: '+18% vs June', icon: '↑', changeColor: 'text-[#27c93f]' },
-                        { label: 'Direct Bookings', value: '₹5,64,000', change: '67% of total', icon: '★', changeColor: 'text-brand-orange-500' },
-                        { label: 'OTA Commission Saved', value: '₹1,01,520', change: 'vs Booking.com avg', icon: '💰', changeColor: 'text-amber-400' }
-                      ].map((kpi, i) => (
-                        <div key={i} className="bg-brand-navy-800 rounded-xl p-3 sm:p-4 border border-brand-navy-600">
-                          <span className="text-[8px] sm:text-[9px] text-gray-400 font-extrabold uppercase tracking-wider block">{kpi.label}</span>
-                          <span className="text-lg sm:text-2xl font-black text-white mt-1 block">{kpi.value}</span>
-                          <span className={`text-[8px] sm:text-[9px] font-bold mt-1 block ${kpi.changeColor}`}>{kpi.icon} {kpi.change}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Revenue Breakdown Bar Chart */}
-                    <div className="bg-brand-navy-800 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-brand-navy-600 space-y-3">
-                      <div className="flex justify-between items-center border-b border-brand-navy-600 pb-2">
-                        <span className="text-[9px] sm:text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Revenue by Channel</span>
-                      </div>
-                      <div className="space-y-3">
-                        {[
-                          { channel: 'WhatsApp Direct', amount: '₹5,64,000', pct: 67, color: 'bg-brand-orange-500' },
-                          { channel: 'Walk-in', amount: '₹1,68,400', pct: 20, color: 'bg-blue-500' },
-                          { channel: 'OTA (MakeMyTrip)', amount: '₹67,360', pct: 8, color: 'bg-purple-500' },
-                          { channel: 'OTA (Booking.com)', amount: '₹42,240', pct: 5, color: 'bg-pink-500' }
-                        ].map((ch, idx) => (
-                          <div key={idx} className="space-y-1.5">
-                            <div className="flex justify-between text-[9px] sm:text-[10px]">
-                              <span className="text-gray-300 font-semibold">{ch.channel}</span>
-                              <span className="text-white font-bold">{ch.amount} <span className="text-gray-500">({ch.pct}%)</span></span>
-                            </div>
-                            <div className="h-2 sm:h-2.5 bg-brand-navy-900 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${ch.color} transition-all duration-700`} style={{ width: `${ch.pct}%` }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
+                </div>
               </div>
 
             </div>
@@ -851,7 +693,97 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ── SECTION 3: GUEST JOURNEY FLOW ── */}
+      <section id="journey" className="py-20 sm:py-24 bg-white border-b border-gray-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          
+          <div className="text-center max-w-3xl mx-auto mb-16">
+            <span className="text-xs font-bold text-brand-orange-500 uppercase tracking-widest">Seamless Automation</span>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-brand-navy-900 mt-2">
+              From Message to Confirmed Booking
+            </h2>
+            <p className="text-sm sm:text-base text-brand-navy-600 mt-2">
+              See how Radha AI handles guest inquiries naturally and guides them through checkout.
+            </p>
+          </div>
 
+          {/* Stepper Grid Timeline */}
+          <div className="relative">
+            {/* Desktop alignment connector line */}
+            <div className="hidden lg:block absolute top-[56px] left-[10%] right-[10%] h-[2px] bg-brand-orange-100 -z-10" />
+
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+              {/* Step 1 */}
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-brand-orange-500 text-white font-extrabold flex items-center justify-center shadow-md shadow-brand-orange-500/20 text-sm">
+                  1
+                </div>
+                <div className="bg-[#f8fafc] rounded-2xl p-5 border border-gray-100 w-full max-w-[220px] shadow-sm">
+                  <h4 className="text-xs font-extrabold text-brand-navy-900 uppercase tracking-wider mb-2">Guest WhatsApp</h4>
+                  <p className="text-[11px] text-brand-navy-600 leading-relaxed italic">
+                    &ldquo;Hi, do you have a deluxe room available this weekend?&rdquo;
+                  </p>
+                </div>
+              </div>
+
+              {/* Step 2 */}
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-brand-orange-500 text-white font-extrabold flex items-center justify-center shadow-md shadow-brand-orange-500/20 text-sm">
+                  2
+                </div>
+                <div className="bg-[#f8fafc] rounded-2xl p-5 border border-gray-100 w-full max-w-[220px] shadow-sm">
+                  <h4 className="text-xs font-extrabold text-brand-navy-900 uppercase tracking-wider mb-2">Radha AI Reply</h4>
+                  <p className="text-[11px] text-brand-navy-600 leading-relaxed font-medium text-brand-orange-600">
+                    &ldquo;Yes, we have availability for your dates.&rdquo;
+                  </p>
+                </div>
+              </div>
+
+              {/* Step 3 */}
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-brand-orange-500 text-white font-extrabold flex items-center justify-center shadow-md shadow-brand-orange-500/20 text-sm">
+                  3
+                </div>
+                <div className="bg-[#f8fafc] rounded-2xl p-5 border border-gray-100 w-full max-w-[220px] shadow-sm">
+                  <h4 className="text-xs font-extrabold text-brand-navy-900 uppercase tracking-wider mb-2">Info Collected</h4>
+                  <ul className="text-[10px] text-brand-navy-600 space-y-1 text-left list-disc list-inside">
+                    <li>Dates & room choice</li>
+                    <li>Guest contact info</li>
+                    <li>Number of guests</li>
+                  </ul>
+                </div>
+              </div>
+
+              {/* Step 4 */}
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-brand-orange-500 text-white font-extrabold flex items-center justify-center shadow-md shadow-brand-orange-500/20 text-sm">
+                  4
+                </div>
+                <div className="bg-[#f8fafc] rounded-2xl p-5 border border-gray-100 w-full max-w-[220px] shadow-sm">
+                  <h4 className="text-xs font-extrabold text-brand-navy-900 uppercase tracking-wider mb-2">Booking Confirmed</h4>
+                  <p className="text-[11px] text-brand-navy-600 leading-relaxed">
+                    Guest receives booking confirmation link instantly.
+                  </p>
+                </div>
+              </div>
+
+              {/* Step 5 */}
+              <div className="flex flex-col items-center text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-brand-orange-600 text-white font-extrabold flex items-center justify-center shadow-md shadow-brand-orange-500/20 text-sm">
+                  5
+                </div>
+                <div className="bg-[#f8fafc] rounded-2xl p-5 border border-gray-100 w-full max-w-[220px] shadow-sm">
+                  <h4 className="text-xs font-extrabold text-brand-navy-900 uppercase tracking-wider mb-2">Staff Takeover</h4>
+                  <p className="text-[11px] text-brand-navy-600 leading-relaxed">
+                    Complex requests are transferred to hotel staff.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
 
       {/* ── SECTION 6: LIVE WHATSAPP CONVERSATION DEMO ── */}
       <section className="py-20 sm:py-24 bg-brand-orange-50">

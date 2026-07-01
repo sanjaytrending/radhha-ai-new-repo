@@ -23,10 +23,10 @@ export function DebugPanel({
   if (process.env.NODE_ENV === 'production') return null;
 
   const lastAiMessage = messages.filter(m => m.sender_type === 'ai').pop();
-  const tokenUsage = lastAiMessage?.metadata?.prompt_tokens !== undefined 
-    ? `${lastAiMessage.metadata.prompt_tokens} (in) / ${lastAiMessage.metadata.completion_tokens} (out)`
+  const tokenUsage = lastAiMessage?.meta?.prompt_tokens !== undefined 
+    ? `${lastAiMessage.meta.prompt_tokens} (in) / ${lastAiMessage.meta.completion_tokens} (out)`
     : 'N/A';
-  const cost = lastAiMessage?.metadata?.cost !== undefined ? `$${lastAiMessage.metadata.cost}` : 'N/A';
+  const cost = lastAiMessage?.meta?.cost !== undefined ? `$${lastAiMessage.meta.cost}` : 'N/A';
   const providerInfo = stats ? `${stats.activeProvider} (Priority: ${stats.providerPriority?.join(', ')})` : 'Loading...';
 
   return (

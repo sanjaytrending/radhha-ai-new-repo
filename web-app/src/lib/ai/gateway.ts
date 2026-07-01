@@ -181,6 +181,10 @@ export async function executeAIAgent(
     }
   }
 
+  if (process.env.NODE_ENV === 'test') {
+    throw lastError || new Error('All AI providers failed');
+  }
+
   console.log('[AI-TRACE] [Mock Mode] All AI providers failed. Falling back to Mock Mode.');
   
   // Realistic mock response matching the hotel context
@@ -188,8 +192,8 @@ export async function executeAIAgent(
 
   return {
     text: mockResponse,
-    usage: { promptTokens: 10, completionTokens: 50, totalTokens: 60 },
-    provider: 'mock',
+    usage: { promptTokens: 10, completionTokens: 50 },
+    provider: 'mock' as any,
     model: 'mock-fallback',
     responseTimeMs: Date.now() - startTime,
     fallbackCount

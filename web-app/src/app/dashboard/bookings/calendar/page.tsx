@@ -1481,34 +1481,34 @@ export default function BookingCalendar() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsNewBookingModalOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              className="absolute inset-0 bg-black/40 backdrop-blur-xs"
             />
             {/* Box */}
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-6 text-zinc-100"
+              className="relative w-full max-w-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-6 text-neutral-900 dark:text-neutral-100"
             >
-              <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <Plus className="h-5 w-5 text-indigo-400" />
+                  <h2 className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                    <Plus className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
                     New Booking Reservation
                   </h2>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">Pre-filled with database room types and dynamic price lookups.</p>
+                  <p className="text-[11px] text-neutral-450 dark:text-neutral-500 mt-0.5">Pre-filled with database room types and dynamic price lookups.</p>
                 </div>
                 <button 
                   onClick={() => setIsNewBookingModalOpen(false)} 
-                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 transition-colors"
+                  className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               {formError && (
-                <div className="rounded-lg bg-rose-950/40 text-rose-300 p-3 text-xs flex items-center gap-2 border border-rose-900/50">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                <div className="rounded-lg bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 p-3 text-xs flex items-center gap-2 border border-rose-100 dark:border-rose-900/50">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500 dark:text-rose-455" />
                   <span>{formError}</span>
                 </div>
               )}
@@ -1517,48 +1517,48 @@ export default function BookingCalendar() {
                 {/* Guest Details */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Guest Full Name *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Guest Full Name *</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Sanjay Kumar"
                       value={newGuestName}
                       onChange={(e) => setNewGuestName(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">WhatsApp / Phone</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">WhatsApp / Phone</label>
                     <input
                       type="tel"
                       placeholder="e.g. +91 9876543210"
                       value={newGuestPhone}
                       onChange={(e) => setNewGuestPhone(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Email Address</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Email Address</label>
                     <input
                       type="email"
                       placeholder="e.g. sanjay@example.com"
                       value={newGuestEmail}
                       onChange={(e) => setNewGuestEmail(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Number of Guests *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Number of Guests *</label>
                     <input
                       type="number"
                       min="1"
                       required
                       value={newNumGuests}
                       onChange={(e) => setNewNumGuests(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
@@ -1566,11 +1566,11 @@ export default function BookingCalendar() {
                 {/* Room Configurations */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Type *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Room Type *</label>
                     <select
                       value={newRoomTypeId}
                       onChange={(e) => handleRoomTypeChange(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
                       {derivedRoomTypes.map((type) => (
                         <option key={type.id} value={type.id}>{type.name}</option>
@@ -1578,11 +1578,11 @@ export default function BookingCalendar() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Number *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Room Number *</label>
                     <select
                       value={newRoomId}
                       onChange={(e) => setNewRoomId(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
                       <option value="">Select Room</option>
                       {rooms
@@ -1595,8 +1595,8 @@ export default function BookingCalendar() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Price per Night</label>
-                    <div className="w-full bg-zinc-900/60 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-zinc-300 font-semibold font-mono">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Price per Night</label>
+                    <div className="w-full bg-neutral-100/50 dark:bg-neutral-900/50 text-sm border border-neutral-200 dark:border-neutral-850 rounded-lg px-3 py-2 text-neutral-700 dark:text-neutral-300 font-semibold font-mono">
                       ₹{uniqueRoomTypesMap[newRoomTypeId]?.price || '0'}
                     </div>
                   </div>
@@ -1605,23 +1605,23 @@ export default function BookingCalendar() {
                 {/* Dates */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Check-in Date *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Check-in Date *</label>
                     <input
                       type="date"
                       required
                       value={newCheckIn}
                       onChange={(e) => setNewCheckIn(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Check-out Date *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Check-out Date *</label>
                     <input
                       type="date"
                       required
                       value={newCheckOut}
                       onChange={(e) => setNewCheckOut(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
@@ -1629,11 +1629,11 @@ export default function BookingCalendar() {
                 {/* Status and payment details */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Booking Status *</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Booking Status *</label>
                     <select
                       value={newStatus}
                       onChange={(e) => setNewStatus(e.target.value as any)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
                       <option value="confirmed">Confirmed</option>
                       <option value="pending">Pending</option>
@@ -1641,30 +1641,30 @@ export default function BookingCalendar() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Discount (₹)</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-455 block">Discount (₹)</label>
                     <input
                       type="number"
                       min="0"
                       value={newDiscountAmount}
                       onChange={(e) => setNewDiscountAmount(e.target.value)}
-                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                      className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     />
                   </div>
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex justify-end gap-3 border-t border-zinc-850 pt-4">
+                <div className="flex justify-end gap-3 border-t border-neutral-100 dark:border-neutral-900 pt-4">
                   <button
                     type="button"
                     onClick={() => setIsNewBookingModalOpen(false)}
-                    className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                    className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 text-neutral-500 dark:text-neutral-400 px-4 py-2 text-xs font-semibold transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="rounded-lg bg-white hover:bg-zinc-200 text-black px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                    className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
                   >
                     {isSubmitting ? 'Creating...' : 'Create Booking'}
                   </button>
