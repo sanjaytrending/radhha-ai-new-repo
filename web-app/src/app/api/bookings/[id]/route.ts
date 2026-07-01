@@ -150,6 +150,9 @@ export async function PATCH(
       room_id,
       check_in,
       check_out,
+      guest_name,
+      guest_phone,
+      guest_email,
     } = body;
 
     // hotel_id sourced strictly from authenticated session
@@ -164,7 +167,7 @@ export async function PATCH(
     // 1. Fetch original booking row with lock
     const originalQuery = `
       SELECT b.id, b.status, b.payment_status, b.room_id, b.check_in, b.check_out, b.total_amount, b.booking_reference,
-             g.name as guest_name
+             b.guest_id, g.name as guest_name, g.phone as guest_phone, g.email as guest_email
       FROM bookings b
       JOIN guests g ON b.guest_id = g.id
       WHERE b.id = $1 AND b.hotel_id = $2
@@ -176,6 +179,15 @@ export async function PATCH(
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
     const original = originalRes.rows[0];
+
+    // Past-date prevention (cannot move booking start date to the past)
+    if (check_in) {
+      const todayStr = new Date().toISOString().split('T')[0];
+      if (check_in < todayStr && check_in !== original.check_in) {
+        await pgClient.query('ROLLBACK');
+        return NextResponse.json({ error: 'Cannot move booking check-in date to a past date.' }, { status: 400 });
+      }
+    }
 
     // 2. Conflict Checks if shifting room/dates
     const newRoomId = room_id || original.room_id;
@@ -212,6 +224,42 @@ export async function PATCH(
 
     // 3. Compute Diffs and Updates
     const changes: Record<string, { old: any; new: any }> = {};
+    
+    // Update guest record if details provided
+    if (guest_name !== undefined || guest_phone !== undefined || guest_email !== undefined) {
+      const guestUpdates: string[] = [];
+      const guestParams: any[] = [];
+      let gIndex = 1;
+
+      if (guest_name !== undefined && guest_name !== original.guest_name) {
+        guestUpdates.push(`name = $${gIndex}`);
+        guestParams.push(guest_name);
+        gIndex++;
+        changes['guest_name'] = { old: original.guest_name, new: guest_name };
+      }
+      if (guest_phone !== undefined && guest_phone !== original.guest_phone) {
+        guestUpdates.push(`phone = $${gIndex}`);
+        guestParams.push(guest_phone);
+        gIndex++;
+        changes['guest_phone'] = { old: original.guest_phone, new: guest_phone };
+      }
+      if (guest_email !== undefined && guest_email !== original.guest_email) {
+        guestUpdates.push(`email = $${gIndex}`);
+        guestParams.push(guest_email);
+        gIndex++;
+        changes['guest_email'] = { old: original.guest_email || null, new: guest_email };
+      }
+
+      if (guestUpdates.length > 0) {
+        guestParams.push(original.guest_id, hotel_id);
+        await pgClient.query(`
+          UPDATE guests 
+          SET ${guestUpdates.join(', ')} 
+          WHERE id = $${gIndex} AND hotel_id = $${gIndex + 1}
+        `, guestParams);
+      }
+    }
+
     const updates: string[] = [];
     const queryParams: any[] = [];
     let paramIndex = 1;

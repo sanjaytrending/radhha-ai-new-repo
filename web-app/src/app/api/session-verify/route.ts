@@ -3,7 +3,7 @@ import { db } from '@/lib/db/client';
 import crypto from 'crypto';
 
 /**
- * POST /api/auth/session/verify
+ * POST /api/session-verify
  * Internal endpoint called by middleware to check if a session token is still valid.
  * Validated by x-internal-secret header to prevent external abuse.
  */
@@ -60,3 +60,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ valid: false, error: 'Internal server error' }, { status: 500 });
   }
 }
+export const dynamic = 'force-dynamic';

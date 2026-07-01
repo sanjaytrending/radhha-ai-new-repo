@@ -8,6 +8,7 @@
     "dev": "npx concurrently --kill-others \"npm run dev --prefix websocket-server\" \"npm run dev --prefix web-app\""
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "concurrently": "^8.2.2"
   }
 }

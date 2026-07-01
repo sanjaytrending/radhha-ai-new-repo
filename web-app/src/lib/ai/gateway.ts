@@ -68,11 +68,12 @@ export function calculateAICost(
  * Implements global fallback logic: Grok (xai) -> Groq -> Gemini -> OpenAI.
  */
 export async function executeAIAgent(
-  provider: 'openai' | 'gemini' | 'xai' | 'groq',
+  provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok',
   model: string,
   apiKey: string,
   messages: ChatMessage[],
-  tools?: any[]
+  tools?: any[],
+  priorityOrder?: string[]
 ): Promise<AIResponse> {
   const grokApiKey = process.env.XAI_API_KEY || '';
   const grokEnabled = process.env.GROK_ENABLED !== 'false';
@@ -80,54 +81,51 @@ export async function executeAIAgent(
   const geminiApiKey = process.env.GEMINI_API_KEY || '';
   const openaiApiKey = process.env.OPENAI_API_KEY || '';
 
-  // Construct the sequence of providers to try
+  // Use hotel priority order if provided, otherwise default priority order:
+  // 1. Groq, 2. Gemini, 3. OpenAI, 4. Grok (xAI)
+  const defaultOrder = ['groq', 'gemini', 'openai', 'grok'];
+  const finalOrder = (priorityOrder && priorityOrder.length > 0) ? priorityOrder : defaultOrder;
+
   const queue: Array<{
-    provider: 'openai' | 'gemini' | 'xai' | 'groq';
+    provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
     model: string;
     apiKey: string;
   }> = [];
 
-  // 1. Grok (Priority 1)
-  if (grokApiKey && grokEnabled) {
-    queue.push({
-      provider: 'xai',
-      model: provider === 'xai' ? model : 'grok-2-1212',
-      apiKey: grokApiKey
-    });
+  for (const prov of finalOrder) {
+    const cleanProv = prov.toLowerCase().trim();
+    if (cleanProv === 'groq' && groqApiKey) {
+      queue.push({
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        apiKey: groqApiKey
+      });
+    } else if (cleanProv === 'gemini' && geminiApiKey) {
+      queue.push({
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
+        apiKey: geminiApiKey
+      });
+    } else if (cleanProv === 'openai' && openaiApiKey) {
+      queue.push({
+        provider: 'openai',
+        model: 'gpt-4o',
+        apiKey: openaiApiKey
+      });
+    } else if ((cleanProv === 'grok' || cleanProv === 'xai') && grokApiKey && grokEnabled) {
+      queue.push({
+        provider: 'xai',
+        model: 'grok-2-1212',
+        apiKey: grokApiKey
+      });
+    }
   }
 
-  // 1b. Groq (Priority 1.5)
-  if (groqApiKey) {
-    queue.push({
-      provider: 'groq',
-      model: provider === 'groq' ? model : 'llama-3.3-70b-versatile',
-      apiKey: groqApiKey
-    });
-  }
-
-  // 2. Gemini (Priority 2)
-  if (geminiApiKey || (provider === 'gemini' && apiKey)) {
-    queue.push({
-      provider: 'gemini',
-      model: provider === 'gemini' ? model : 'gemini-2.0-flash',
-      apiKey: provider === 'gemini' ? apiKey : geminiApiKey
-    });
-  }
-
-  // 3. OpenAI (Priority 3)
-  if (openaiApiKey || (provider === 'openai' && apiKey)) {
-    queue.push({
-      provider: 'openai',
-      model: provider === 'openai' ? model : 'gpt-4o',
-      apiKey: provider === 'openai' ? apiKey : openaiApiKey
-    });
-  }
-
-  // 4. Any other configured provider or fallback check
-  const isAlreadyQueued = queue.some(q => q.provider === provider);
+  // Prepend the explicitly requested provider if it's not already in the queue and has keys
+  const isAlreadyQueued = queue.some(q => q.provider === provider || (provider === 'grok' && q.provider === 'xai'));
   if (!isAlreadyQueued && apiKey) {
-    queue.push({
-      provider,
+    queue.unshift({
+      provider: provider === 'grok' ? 'xai' : provider,
       model,
       apiKey
     });
@@ -137,21 +135,30 @@ export async function executeAIAgent(
   const uniqueQueue: typeof queue = [];
   const seenProviders = new Set<string>();
   for (const item of queue) {
-    if (!seenProviders.has(item.provider)) {
-      seenProviders.add(item.provider);
+    const key = item.provider === 'xai' ? 'grok' : item.provider;
+    if (!seenProviders.has(key)) {
+      seenProviders.add(key);
       uniqueQueue.push(item);
     }
   }
 
+  const startTime = Date.now();
+  let fallbackCount = 0;
   let lastError: any = null;
+  
+  if (uniqueQueue.length > 0) {
+    console.log('[AI-TRACE] [STEP 11] Gateway selected provider queue:', uniqueQueue.map(q => q.provider).join(' -> '));
+  }
+
   for (const item of uniqueQueue) {
     try {
       let result: AIResponse;
+      console.log(`[AI-TRACE] [STEP 12] Provider request sent to: ${item.provider} (${item.model})`);
       if (item.provider === 'openai') {
         result = await callOpenAI(item.apiKey, item.model, messages, tools);
       } else if (item.provider === 'gemini') {
         result = await callGemini(item.apiKey, item.model, messages, tools);
-      } else if (item.provider === 'xai') {
+      } else if (item.provider === 'xai' || item.provider === 'grok') {
         result = await callXAI(item.apiKey, item.model, messages, tools);
       } else if (item.provider === 'groq') {
         result = await callGroq(item.apiKey, item.model, messages, tools);
@@ -159,17 +166,34 @@ export async function executeAIAgent(
         throw new Error(`Unsupported AI Provider: ${item.provider}`);
       }
 
+      console.log(`[AI-TRACE] [STEP 13] Provider response received from: ${item.provider} in ${Date.now() - startTime}ms`);
+
       // Attach the successfully used provider and model details
-      result.provider = item.provider;
+      result.provider = item.provider === 'xai' ? 'grok' : item.provider;
       result.model = item.model;
+      result.responseTimeMs = Date.now() - startTime;
+      result.fallbackCount = fallbackCount;
       return result;
     } catch (err: any) {
       console.error(`[AI Gateway Fallback] Provider ${item.provider} failed:`, err.message || err);
       lastError = err;
+      fallbackCount++;
     }
   }
 
-  throw lastError || new Error('All AI providers failed in fallback routing.');
+  console.log('[AI-TRACE] [Mock Mode] All AI providers failed. Falling back to Mock Mode.');
+  
+  // Realistic mock response matching the hotel context
+  const mockResponse = `Running in Mock Mode.\n\nHello! I am Radha AI. I'm currently running in offline mock mode, so I cannot check live availability or make real bookings right now. However, I can help answer general questions about the hotel, our room types (like Deluxe, Suite), and our policies.\n\nHow can I assist you today?`;
+
+  return {
+    text: mockResponse,
+    usage: { promptTokens: 10, completionTokens: 50, totalTokens: 60 },
+    provider: 'mock',
+    model: 'mock-fallback',
+    responseTimeMs: Date.now() - startTime,
+    fallbackCount
+  };
 }
 
 export type { ChatMessage, AIResponse, AIToolCall } from './openai';

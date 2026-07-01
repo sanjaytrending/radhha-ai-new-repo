@@ -14,7 +14,7 @@ export interface Hotel {
   address: string | null;
   settings: Record<string, any>;
   model_config: {
-    provider: 'openai' | 'gemini' | 'xai' | 'groq';
+    provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
     model: string;
   };
   created_at: string;
@@ -73,12 +73,22 @@ export interface Booking {
   hotel_id: string;
   guest_id: string;
   room_id: string;
+  booking_reference: string;
   check_in: string;
   check_out: string;
   status: 'pending' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
-  total_price: number;
+  subtotal: number;
+  tax_amount: number;
+  discount_amount: number;
+  total_amount: number;
+  total_price?: number;
   payment_status: 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
+  source: string;
   created_at: string;
+  guest_name: string;
+  guest_phone: string | null;
+  guest_email: string | null;
+  room_number: string;
 }
 
 export interface Room {
@@ -97,6 +107,30 @@ export interface RoomType {
   capacity: number;
   base_price: number;
 }
+
+export interface RoomAllocation {
+  id: string;
+  hotel_id: string;
+  room_type_id: string;
+  room_number: string;
+  floor: number;
+  wing: string | null;
+  bed_type: string;
+  capacity: number;
+  base_price: number;
+  price_override: number | null;
+  status: 'available' | 'occupied' | 'maintenance' | 'cleaning' | 'reserved' | 'out_of_service';
+  notes: string | null;
+  staff_notes: string | null;
+  amenities_override: string[] | null;
+  display_order: number;
+  is_active: boolean;
+  is_deleted: boolean;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 
 export interface HandoverLog {
   id: string;

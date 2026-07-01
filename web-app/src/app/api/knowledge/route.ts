@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     let embedModel = 'text-embedding-004';
     let apiKey = geminiKey;
 
-    if (provider === 'xai' || provider === 'groq') {
+    if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
       if (geminiKey) {
         embedProvider = 'gemini';
         embedModel = 'text-embedding-004';

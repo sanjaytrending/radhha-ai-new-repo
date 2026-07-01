@@ -148,10 +148,10 @@ export async function POST(req: Request) {
     // 6. Insert database entry
     const insertQuery = `
       INSERT INTO room_images (
-        hotel_id, room_type_id, filename, public_url, storage_path, 
+        hotel_id, room_type_id, filename, public_url, image_url, storage_path, 
         caption, alt_text, display_order, uploaded_by, is_active
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+      VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, true)
       RETURNING *
     `;
     const dbRes = await db.tenantQuery(hotelId, insertQuery, [

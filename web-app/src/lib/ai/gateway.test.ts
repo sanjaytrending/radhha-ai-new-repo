@@ -44,9 +44,6 @@ describe('AI Gateway', () => {
 
     it('should calculate Groq Llama 3.3 70B cost correctly', () => {
       const cost = calculateAICost('llama-3.3-70b-versatile', 1000000, 1000000);
-      // Input: 1000000 * 0.00000059 = 0.59
-      // Output: 1000000 * 0.00000079 = 0.79
-      // Total: 1.38
       expect(cost).toBe(1.38);
     });
 
@@ -72,43 +69,28 @@ describe('AI Gateway', () => {
       process.env = { ...originalEnv };
     });
 
-    it('should call Grok first if configured and enabled', async () => {
-      const mockResponse = { text: 'grok success', usage: { promptTokens: 10, completionTokens: 10 } };
-      vi.mocked(callXAI).mockResolvedValueOnce(mockResponse);
-
-      const result = await executeAIAgent('gemini', 'gemini-2.0-flash', 'some-key', []);
-
-      expect(callXAI).toHaveBeenCalledWith('mock-xai-key', 'grok-2-1212', [], undefined);
-      expect(callGroq).not.toHaveBeenCalled();
-      expect(callGemini).not.toHaveBeenCalled();
-      expect(result.text).toBe('grok success');
-      expect(result.provider).toBe('xai');
-      expect(result.model).toBe('grok-2-1212');
-    });
-
-    it('should fall back to Groq if Grok fails', async () => {
-      vi.mocked(callXAI).mockRejectedValueOnce(new Error('Grok error'));
-      const mockGroqResponse = { text: 'groq success', usage: { promptTokens: 8, completionTokens: 8 } };
-      vi.mocked(callGroq).mockResolvedValueOnce(mockGroqResponse);
+    it('should call Groq first by default (Priority 1)', async () => {
+      const mockResponse = { text: 'groq success', usage: { promptTokens: 10, completionTokens: 10 } };
+      vi.mocked(callGroq).mockResolvedValueOnce(mockResponse);
 
       const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
 
-      expect(callXAI).toHaveBeenCalled();
       expect(callGroq).toHaveBeenCalledWith('mock-groq-key', 'llama-3.3-70b-versatile', [], undefined);
       expect(callGemini).not.toHaveBeenCalled();
+      expect(callOpenAI).not.toHaveBeenCalled();
+      expect(callXAI).not.toHaveBeenCalled();
+      expect(result.text).toBe('groq success');
       expect(result.provider).toBe('groq');
       expect(result.model).toBe('llama-3.3-70b-versatile');
     });
 
-    it('should fall back to Gemini if Grok and Groq fail', async () => {
-      vi.mocked(callXAI).mockRejectedValueOnce(new Error('Grok error'));
+    it('should fall back to Gemini if Groq fails', async () => {
       vi.mocked(callGroq).mockRejectedValueOnce(new Error('Groq error'));
-      const mockGeminiResponse = { text: 'gemini success', usage: { promptTokens: 5, completionTokens: 5 } };
+      const mockGeminiResponse = { text: 'gemini success', usage: { promptTokens: 8, completionTokens: 8 } };
       vi.mocked(callGemini).mockResolvedValueOnce(mockGeminiResponse);
 
       const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
 
-      expect(callXAI).toHaveBeenCalled();
       expect(callGroq).toHaveBeenCalled();
       expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-2.0-flash', [], undefined);
       expect(callOpenAI).not.toHaveBeenCalled();
@@ -116,13 +98,41 @@ describe('AI Gateway', () => {
       expect(result.model).toBe('gemini-2.0-flash');
     });
 
+    it('should fall back to OpenAI if Groq and Gemini fail', async () => {
+      vi.mocked(callGroq).mockRejectedValueOnce(new Error('Groq error'));
+      vi.mocked(callGemini).mockRejectedValueOnce(new Error('Gemini error'));
+      const mockOpenAIResponse = { text: 'openai success', usage: { promptTokens: 5, completionTokens: 5 } };
+      vi.mocked(callOpenAI).mockResolvedValueOnce(mockOpenAIResponse);
+
+      const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
+
+      expect(callGroq).toHaveBeenCalled();
+      expect(callGemini).toHaveBeenCalled();
+      expect(callOpenAI).toHaveBeenCalledWith('mock-openai-key', 'gpt-4o', [], undefined);
+      expect(callXAI).not.toHaveBeenCalled();
+      expect(result.provider).toBe('openai');
+      expect(result.model).toBe('gpt-4o');
+    });
+
+    it('should respect custom priorityOrder parameter if provided', async () => {
+      const mockXAIResponse = { text: 'grok success', usage: { promptTokens: 4, completionTokens: 4 } };
+      vi.mocked(callXAI).mockResolvedValueOnce(mockXAIResponse);
+
+      const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', [], undefined, ['grok', 'groq']);
+
+      expect(callXAI).toHaveBeenCalledWith('mock-xai-key', 'grok-2-1212', [], undefined);
+      expect(callGroq).not.toHaveBeenCalled();
+      expect(result.provider).toBe('grok');
+      expect(result.model).toBe('grok-2-1212');
+    });
+
     it('should throw last error if all providers fail', async () => {
-      vi.mocked(callXAI).mockRejectedValueOnce(new Error('Grok error'));
       vi.mocked(callGroq).mockRejectedValueOnce(new Error('Groq error'));
       vi.mocked(callGemini).mockRejectedValueOnce(new Error('Gemini error'));
       vi.mocked(callOpenAI).mockRejectedValueOnce(new Error('OpenAI error'));
+      vi.mocked(callXAI).mockRejectedValueOnce(new Error('Grok error'));
 
-      await expect(executeAIAgent('openai', 'gpt-4o', 'some-key', [])).rejects.toThrow('OpenAI error');
+      await expect(executeAIAgent('openai', 'gpt-4o', 'some-key', [])).rejects.toThrow('Grok error');
     });
   });
 });

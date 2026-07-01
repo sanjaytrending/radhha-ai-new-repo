@@ -23,12 +23,13 @@ const createBookingSchema = z.object({
   room_id: z.string().regex(uuidRegex, { message: 'room_id must be a valid UUID.' }),
   check_in: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'check_in must be YYYY-MM-DD.' }),
   check_out: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'check_out must be YYYY-MM-DD.' }),
-  discount_amount: z.number().nonnegative({ message: 'discount_amount cannot be negative.' }).optional(),
+  discount_amount: z.coerce.number().nonnegative({ message: 'discount_amount cannot be negative.' }).optional(),
   source: z.enum(['website', 'whatsapp', 'staff', 'walk_in', 'phone_call', 'ota']).optional(),
   guest_id: z.string().regex(uuidRegex).optional(),
   guest_name: z.string().max(255).optional(),
   guest_phone: z.string().max(30).optional(),
   guest_email: z.string().email().max(255).optional(),
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'checked_in', 'checked_out']).optional(),
 });
 
 
@@ -45,7 +46,7 @@ export async function GET() {
     const query = `
       SELECT b.id, b.hotel_id, b.guest_id, b.room_id, b.booking_reference, b.check_in, b.check_out, 
              b.status, b.subtotal, b.tax_amount, b.discount_amount, b.total_amount, b.payment_status, 
-             b.source, b.created_at, g.name as guest_name, g.phone as guest_phone, r.room_number
+             b.source, b.created_at, g.name as guest_name, g.phone as guest_phone, g.email as guest_email, r.room_number
       FROM bookings b
       JOIN guests g ON b.guest_id = g.id
       JOIN rooms r ON b.room_id = r.id
@@ -100,6 +101,7 @@ export async function POST(req: Request) {
       guest_name,
       guest_phone,
       guest_email,
+      status,
     } = validation.data;
 
     const hotel_id = sessionHotelId;
@@ -215,7 +217,7 @@ export async function POST(req: Request) {
     // 4. Create Booking & Insert record
     const bookingRef = generateBookingReference();
     const payStatus = amount_paid && parseFloat(amount_paid) >= pricing.totalAmount ? 'paid' : (amount_paid && parseFloat(amount_paid) > 0 ? 'partially_paid' : 'pending');
-    const bookingStatus = payStatus === 'paid' ? 'confirmed' : 'pending';
+    const bookingStatus = status || (payStatus === 'paid' ? 'confirmed' : 'pending');
     const bookingSource = source || 'staff';
 
     const insertBookingQuery = `

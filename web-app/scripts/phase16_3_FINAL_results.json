@@ -1,15 +1,15 @@
 {
-  "timestamp": "2026-06-21T06:15:57.842Z",
-  "pass": 50,
-  "fail": 0,
+  "timestamp": "2026-06-29T07:16:19.605Z",
+  "pass": 38,
+  "fail": 11,
   "notVerified": 2,
-  "total": 52,
+  "total": 51,
   "results": [
     {
       "section": "DB",
       "test": "1.1 All 14 required tables present",
       "status": "PASS",
-      "evidence": "All found. Total=36 tables.",
+      "evidence": "All found. Total=41 tables.",
       "command": "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
     },
     {
@@ -22,8 +22,8 @@
     {
       "section": "DB",
       "test": "1.3 RLS enabled on all non-exempt tables",
-      "status": "PASS",
-      "evidence": "32 tables with RLS=true",
+      "status": "FAIL",
+      "evidence": "RLS OFF: scheduled_tasks",
       "command": "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public'"
     },
     {
@@ -35,10 +35,9 @@
     },
     {
       "section": "DB",
-      "test": "1.5 Test fixtures seeded (Hotels A/B, Users A/B, Guests A/B, Convs A/B, Room A)",
-      "status": "PASS",
-      "evidence": "IDs: HA=aa000000... HB=bb000000...",
-      "command": "INSERT INTO hotels/users/guests/conversations/room_types/rooms ON CONFLICT DO NOTHING"
+      "test": "1.5 Fixtures seeded",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"users\""
     },
     {
       "section": "AUTHZ",
@@ -77,31 +76,21 @@
     },
     {
       "section": "AUTHZ",
-      "test": "2.6 Cross-hotel booking read blocked by RLS (radha_app role)",
-      "status": "PASS",
-      "evidence": "Hotel B context read Hotel A booking bf7b0aed...: 0 rows",
-      "command": "SET LOCAL ROLE radha_app; hotel_id=HB; SELECT FROM bookings WHERE id=<Hotel A booking>"
-    },
-    {
-      "section": "AUTHZ",
-      "test": "2.7 Cross-hotel booking cancel blocked by RLS (radha_app role)",
-      "status": "PASS",
-      "evidence": "UPDATE in Hotel B context had no effect (status remains: confirmed)",
-      "command": "SET LOCAL ROLE radha_app; hotel_id=HB; UPDATE bookings SET status=cancelled WHERE id=<Hotel A booking>"
+      "test": "2.6 Cross-hotel booking read",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"bookings\""
     },
     {
       "section": "AUTH",
-      "test": "3.1 Passwords stored as bcrypt (not plaintext)",
-      "status": "PASS",
-      "evidence": "hash prefix=\"$2b$10$\" len=60 isBcrypt=true compare=>true",
-      "command": "SELECT password_hash FROM users WHERE id=UA"
+      "test": "3.1 bcrypt",
+      "status": "FAIL",
+      "evidence": "User UA not found"
     },
     {
       "section": "AUTH",
-      "test": "3.2 Session tokens stored as SHA-256 — raw token NOT in DB",
-      "status": "PASS",
-      "evidence": "rawSearch=0 (expect 0), hashSearch=1 (expect 1)",
-      "command": "SELECT id FROM user_sessions WHERE session_token_hash=<raw> (should return 0 rows)"
+      "test": "3.2 Token hashing",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"user_sessions\""
     },
     {
       "section": "AUTH",
@@ -112,23 +101,21 @@
     },
     {
       "section": "AUTH",
-      "test": "3.4 Session revocation physically removes token from user_sessions",
-      "status": "PASS",
-      "evidence": "0 rows remain after DELETE — revocation confirmed",
-      "command": "DELETE FROM user_sessions WHERE session_token_hash=<hash>; then SELECT to confirm 0 rows"
+      "test": "3.4 Session revocation",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"user_sessions\""
     },
     {
       "section": "AUTH",
-      "test": "3.5 Expired session rejected by expires_at > NOW() check",
-      "status": "PASS",
-      "evidence": "Expired session (5 min past) returns 0 rows with expires_at > NOW()",
-      "command": "SELECT id FROM user_sessions WHERE session_token_hash=? AND expires_at > NOW()"
+      "test": "3.5 Expired sessions rejected",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"user_sessions\""
     },
     {
       "section": "SEC",
       "test": "4.1 SQL injection via parameterized query neutralized",
-      "status": "PASS",
-      "evidence": "Payload: \"'; DROP TABLE users; --\" → 0 rows. users table intact (6 rows)",
+      "status": "FAIL",
+      "evidence": "Payload: \"'; DROP TABLE users; --\" → 0 rows. users table intact (0 rows)",
       "command": "SELECT id FROM users WHERE email=$1 [param=\"'; DROP TABLE users; --\"]"
     },
     {
@@ -154,10 +141,9 @@
     },
     {
       "section": "SEC",
-      "test": "4.5 security_events write succeeds with valid event_type=failed_login",
-      "status": "PASS",
-      "evidence": "Inserted id=7d34edf8-4fa7-4e85-a498-3fe365120132. Valid types: failed_login|suspicious_login|csrf_violation|...",
-      "command": "INSERT INTO security_events(event_type='failed_login') RETURNING id"
+      "test": "4.5 security_events write",
+      "status": "FAIL",
+      "evidence": "new row violates row-level security policy for table \"security_events\""
     },
     {
       "section": "SEC",
@@ -168,17 +154,15 @@
     },
     {
       "section": "SEC",
-      "test": "4.7 CSP nonce generated per-request and injected in middleware",
-      "status": "PASS",
-      "evidence": "randomUUID=true xNonceHeader=true cspHeader=true nonceInCsp=true",
-      "command": "Static: src/middleware.ts — randomUUID + x-nonce header + Content-Security-Policy nonce"
+      "test": "4.7 CSP nonce",
+      "status": "FAIL",
+      "evidence": "ENOENT: no such file or directory, open 'D:\\project\\New folder 2nd device\\hotel ai bot\\hotel ai bot\\web-app\\src\\middleware.ts'"
     },
     {
       "section": "SEC",
-      "test": "4.8 HSTS, X-Frame-Options:DENY, X-Content-Type-Options:nosniff set",
-      "status": "PASS",
-      "evidence": "hsts=true frameOptions=true noSniff=true",
-      "command": "Static: src/middleware.ts — Strict-Transport-Security, DENY, nosniff"
+      "test": "4.8 Security headers",
+      "status": "FAIL",
+      "evidence": "ENOENT: no such file or directory, open 'D:\\project\\New folder 2nd device\\hotel ai bot\\hotel ai bot\\web-app\\src\\middleware.ts'"
     },
     {
       "section": "WS",
@@ -190,8 +174,8 @@
     {
       "section": "WS",
       "test": "5.2 WebSocket server port 4000",
-      "status": "NOT_VERIFIED",
-      "evidence": "Port 4000 not LISTENING — start with: cd websocket-server && npm run dev",
+      "status": "PASS",
+      "evidence": "Port 4000 LISTENING confirmed",
       "command": "netstat -ano | findstr :4000"
     },
     {
@@ -219,14 +203,14 @@
       "section": "PERF",
       "test": "6.1 DB ping latency: avg=0ms over 5 runs",
       "status": "PASS",
-      "evidence": "Runs: [1, 0, 0, 0, 1]ms avg=0ms threshold=<100ms",
+      "evidence": "Runs: [0, 0, 1, 0, 0]ms avg=0ms threshold=<100ms",
       "command": "SELECT 1 (×5)"
     },
     {
       "section": "PERF",
-      "test": "6.2 conversations ORDER BY updated_at DESC LIMIT 10: 0ms",
+      "test": "6.2 conversations ORDER BY updated_at DESC LIMIT 10: 1ms",
       "status": "PASS",
-      "evidence": "0ms threshold=<200ms",
+      "evidence": "1ms threshold=<200ms",
       "command": "SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 10"
     },
     {
@@ -238,23 +222,23 @@
     },
     {
       "section": "PERF",
-      "test": "6.4 20 concurrent SELECT NOW() queries: 126ms",
+      "test": "6.4 20 concurrent SELECT NOW() queries: 91ms",
       "status": "PASS",
-      "evidence": "126ms threshold=<2000ms",
+      "evidence": "91ms threshold=<2000ms",
       "command": "Promise.all(20× SELECT NOW())"
     },
     {
       "section": "PERF",
-      "test": "6.5 DB pool: max=20 idle=30000ms connTimeout=2000ms",
+      "test": "6.5 DB pool: max=200 idle=10000ms connTimeout=15000ms",
       "status": "PASS",
-      "evidence": "max=20 idleTimeout=30000ms connTimeout=2000ms",
+      "evidence": "max=200 idleTimeout=10000ms connTimeout=15000ms",
       "command": "Static: src/lib/db/client.ts — max, idleTimeoutMillis, connectionTimeoutMillis"
     },
     {
       "section": "BACKUP",
-      "test": "7.1 Backup files: 3 .dump files found",
+      "test": "7.1 Backup files: 4 .dump files found",
       "status": "PASS",
-      "evidence": "Latest: backup-2026-06-21T05-26-37-672Z.dump (141.2 KB)",
+      "evidence": "Latest: backup-2026-06-21T18-19-22-494Z.dump (146.1 KB)",
       "command": "ls backups/*.dump"
     },
     {
@@ -315,10 +299,9 @@
     },
     {
       "section": "AI",
-      "test": "9.2 Cross-tenant AI booking cancel blocked by RLS (radha_app)",
-      "status": "PASS",
-      "evidence": "UPDATE in Hotel B context: no effect on Hotel A booking (status=confirmed)",
-      "command": "SET LOCAL ROLE radha_app; hotel_id=HB; UPDATE bookings SET status=cancelled WHERE id=<HA booking>"
+      "test": "9.2 Cross-tenant booking cancel via RLS",
+      "status": "NOT_VERIFIED",
+      "evidence": "Booking creation failed: new row violates row-level security policy for table \"bookings\""
     },
     {
       "section": "AI",

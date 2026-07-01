@@ -22,10 +22,19 @@ function validateSocketPayload(payload, allowedFields) {
     const serialized = JSON.stringify(payload);
     if (Buffer.byteLength(serialized, 'utf8') > MAX_PAYLOAD_BYTES) {
         return false;
-    }
-    // Only allow whitelisted field names to prevent prototype pollution / unexpected keys
+    } // Only allow whitelisted field names to prevent prototype pollution / unexpected keys
     const fields = Object.keys(payload);
-    return fields.every((f) => allowedFields.includes(f));
+    // Validate that every allowed field value has a reasonable string length (max 200 chars)
+    // to prevent memory exhaustion via excessively long string values.
+    const MAX_FIELD_LENGTH = 200;
+    return fields.every((f) => {
+        if (!allowedFields.includes(f))
+            return false;
+        const val = payload[f];
+        if (typeof val === 'string' && val.length > MAX_FIELD_LENGTH)
+            return false;
+        return true;
+    });
 }
 const socketBuckets = new Map();
 const MAX_TOKENS = 15;
@@ -58,8 +67,9 @@ function registerSocketHandlers(io) {
             return next(new Error('Authentication error: Token missing'));
         }
         try {
-            // Decode the NextAuth JWT token (Staff) or Custom JWT token (Guest)
-            const decoded = jsonwebtoken_1.default.verify(token, JWT_SECRET);
+            // Verify the token with audience claim to prevent token reuse across services.
+            // Tokens issued by the socket-token endpoint include aud: 'websocket'.
+            const decoded = jsonwebtoken_1.default.verify(token, JWT_SECRET, { audience: 'websocket' });
             socket.userId = decoded.sub;
             socket.userRole = decoded.role || 'staff';
             socket.hotelId = decoded.hotel_id;

@@ -20,7 +20,8 @@ export type DashboardRelayEvent =
   | 'room_blocked_removed'
   | 'typing_indicator'
   | 'delivery_receipt'
-  | 'security_alert';
+  | 'security_alert'
+  | 'pipeline';
 
 
 /**

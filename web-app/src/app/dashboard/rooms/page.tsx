@@ -3,10 +3,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   BedDouble, Plus, Trash2, CheckCircle2, AlertTriangle, Loader2, 
   Upload, Image as ImageIcon, Sparkles, Sliders, Check, X, 
-  ChevronRight, ArrowUp, ArrowDown, HelpCircle, HardDrive, RefreshCw
+  ChevronRight, ArrowUp, ArrowDown, HelpCircle, HardDrive, RefreshCw,
+  DoorOpen, Building, Users, IndianRupee, GripVertical, Search, Filter,
+  Eye, Copy, Clock, Hash, MapPin, BookOpen
 } from 'lucide-react';
 
 interface RoomImage {
@@ -41,6 +44,39 @@ interface StorageStats {
   max_bytes: number;
 }
 
+interface RoomAllocation {
+  id: string;
+  hotel_id: string;
+  room_type_id: string;
+  room_number: string;
+  floor: number;
+  wing: string | null;
+  bed_type: string;
+  capacity: number;
+  base_price: number;
+  price_override: number | null;
+  status: 'available' | 'occupied' | 'maintenance' | 'cleaning' | 'reserved' | 'out_of_service';
+  notes: string | null;
+  staff_notes: string | null;
+  amenities_override: string[] | null;
+  display_order: number;
+  is_active: boolean;
+  is_deleted: boolean;
+  created_at: string;
+  updated_at: string;
+  room_type_name?: string;
+  rt_base_price?: number;
+}
+
+const STATUS_BADGES: Record<string, { bg: string; text: string; dot: string; label: string }> = {
+  available: { bg: 'bg-emerald-50/80 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500', label: 'Available' },
+  occupied: { bg: 'bg-blue-50/80 dark:bg-blue-950/30', text: 'text-blue-700 dark:text-blue-300', dot: 'bg-blue-500', label: 'Occupied' },
+  maintenance: { bg: 'bg-red-50/80 dark:bg-red-950/30', text: 'text-red-700 dark:text-red-300', dot: 'bg-red-500', label: 'Maintenance' },
+  cleaning: { bg: 'bg-amber-50/80 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-300', dot: 'bg-amber-400', label: 'Cleaning' },
+  reserved: { bg: 'bg-orange-50/80 dark:bg-orange-950/30', text: 'text-orange-700 dark:text-orange-300', dot: 'bg-orange-500', label: 'Reserved' },
+  out_of_service: { bg: 'bg-neutral-100 dark:bg-neutral-900/60', text: 'text-neutral-500 dark:text-neutral-400', dot: 'bg-neutral-400', label: 'Out of Service' },
+};
+
 export default function RoomGalleryPage() {
   const { data: session } = useSession();
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
@@ -67,6 +103,292 @@ export default function RoomGalleryPage() {
     amenities: '',
     cancellation_policy: 'Free cancellation up to 24 hours before check-in.'
   });
+
+  // Room Allocation states
+  const [allocations, setAllocations] = useState<RoomAllocation[]>([]);
+  const [allocLoading, setAllocLoading] = useState(false);
+  const [showAllocModal, setShowAllocModal] = useState(false);
+  const [editingAlloc, setEditingAlloc] = useState<RoomAllocation | null>(null);
+  const [allocForm, setAllocForm] = useState({
+    room_number: '',
+    floor: 1,
+    wing: '',
+    bed_type: 'King Bed',
+    capacity: 2,
+    base_price: 2000,
+    price_override: '',
+    status: 'available' as RoomAllocation['status'],
+    notes: '',
+    staff_notes: '',
+    amenities_override: '',
+  });
+
+  // Allocation search & filter states
+  const [allocSearch, setAllocSearch] = useState('');
+  const [allocStatusFilter, setAllocStatusFilter] = useState('all');
+  const [allocFloorFilter, setAllocFloorFilter] = useState('all');
+  const [allocAvailabilityFilter, setAllocAvailabilityFilter] = useState(false);
+  const [allocSort, setAllocSort] = useState('display_order');
+
+  // View History state
+  const [viewHistoryAlloc, setViewHistoryAlloc] = useState<RoomAllocation | null>(null);
+
+  // Drag state
+  const [dragItem, setDragItem] = useState<number | null>(null);
+  const [dragOverItem, setDragOverItem] = useState<number | null>(null);
+
+  // Current booking for room (for display)
+  const [currentBookings, setCurrentBookings] = useState<Map<string, string>>(new Map());
+
+  const fetchAllocations = async (roomTypeId: string) => {
+    try {
+      setAllocLoading(true);
+      const res = await fetch(`/api/rooms/allocations?room_type_id=${roomTypeId}`);
+      const data = await res.json();
+      if (data.success) {
+        setAllocations(data.allocations);
+      }
+    } catch (err) {
+      console.error('Failed to fetch allocations:', err);
+    } finally {
+      setAllocLoading(false);
+    }
+  };
+
+  const fetchCurrentBookings = async () => {
+    try {
+      const res = await fetch('/api/bookings');
+      const data = await res.json();
+      if (data.success) {
+        const today = new Date().toISOString().split('T')[0];
+        const active = new Map<string, string>();
+        for (const b of data.bookings) {
+          if (b.status !== 'cancelled' && b.status !== 'checked_out' && b.check_in <= today && b.check_out > today) {
+            active.set(b.room_number, b.guest_name);
+          }
+        }
+        setCurrentBookings(active);
+      }
+    } catch (err) {
+      console.error('Failed to fetch current bookings:', err);
+    }
+  };
+
+  const openAddAllocModal = () => {
+    if (!selectedRoomType) return;
+    setEditingAlloc(null);
+    setAllocForm({
+      room_number: '',
+      floor: 1,
+      wing: '',
+      bed_type: selectedRoomType.bed_type || 'King Bed',
+      capacity: selectedRoomType.capacity,
+      base_price: selectedRoomType.base_price,
+      price_override: '',
+      status: 'available',
+      notes: '',
+      staff_notes: '',
+      amenities_override: '',
+    });
+    setShowAllocModal(true);
+  };
+
+  const openEditAllocModal = (alloc: RoomAllocation) => {
+    setEditingAlloc(alloc);
+    setAllocForm({
+      room_number: alloc.room_number,
+      floor: alloc.floor,
+      wing: alloc.wing || '',
+      bed_type: alloc.bed_type,
+      capacity: alloc.capacity,
+      base_price: alloc.base_price,
+      price_override: alloc.price_override ? String(alloc.price_override) : '',
+      status: alloc.status,
+      notes: alloc.notes || '',
+      staff_notes: alloc.staff_notes || '',
+      amenities_override: (alloc.amenities_override || []).join(', '),
+    });
+    setShowAllocModal(true);
+  };
+
+  const handleAllocSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRoomType) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const amenitiesArr = allocForm.amenities_override
+      .split(',')
+      .map(a => a.trim())
+      .filter(Boolean);
+
+    const payload: any = {
+      room_type_id: selectedRoomType.id,
+      room_number: allocForm.room_number,
+      floor: allocForm.floor,
+      wing: allocForm.wing || null,
+      bed_type: allocForm.bed_type,
+      capacity: allocForm.capacity,
+      base_price: allocForm.base_price,
+      price_override: allocForm.price_override ? parseFloat(allocForm.price_override) : null,
+      status: allocForm.status,
+      notes: allocForm.notes || null,
+      staff_notes: allocForm.staff_notes || null,
+      amenities_override: amenitiesArr.length > 0 ? amenitiesArr : null,
+    };
+
+    try {
+      let res;
+      if (editingAlloc) {
+        res = await fetch('/api/rooms/allocations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: editingAlloc.id, ...payload }),
+        });
+      } else {
+        res = await fetch('/api/rooms/allocations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
+      const data = await res.json();
+      if (data.success) {
+        setSuccessMsg(editingAlloc ? 'Room updated successfully' : 'Room created successfully');
+        setShowAllocModal(false);
+        fetchAllocations(selectedRoomType.id);
+      } else {
+        setErrorMsg(data.error?.message || 'Failed to save room');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to save room');
+    }
+  };
+
+  const handleDeleteAlloc = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this room? This action soft-deletes the room.')) return;
+    try {
+      setErrorMsg(null);
+      const res = await fetch(`/api/rooms/allocations?id=${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setSuccessMsg('Room deleted successfully');
+        if (selectedRoomType) fetchAllocations(selectedRoomType.id);
+      } else {
+        setErrorMsg(data.error?.message || 'Delete failed');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete room');
+    }
+  };
+
+  const handleDuplicateAlloc = async (alloc: RoomAllocation) => {
+    if (!selectedRoomType) return;
+    setErrorMsg(null);
+    // Find next available number suffix
+    const baseNum = alloc.room_number.replace(/-\d+$/, '');
+    const existingNumbers = allocations.map(a => a.room_number);
+    let suffix = 2;
+    let newRoomNumber = `${baseNum}-${suffix}`;
+    while (existingNumbers.includes(newRoomNumber)) {
+      suffix++;
+      newRoomNumber = `${baseNum}-${suffix}`;
+    }
+    const payload = {
+      room_type_id: selectedRoomType.id,
+      room_number: newRoomNumber,
+      floor: alloc.floor,
+      wing: alloc.wing,
+      bed_type: alloc.bed_type,
+      capacity: alloc.capacity,
+      base_price: alloc.price_override || alloc.base_price,
+      price_override: alloc.price_override,
+      status: 'available' as const,
+      notes: alloc.notes,
+      staff_notes: null,
+      amenities_override: alloc.amenities_override,
+    };
+    try {
+      const res = await fetch('/api/rooms/allocations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSuccessMsg('Room duplicated successfully');
+        fetchAllocations(selectedRoomType.id);
+      } else {
+        setErrorMsg(data.error?.message || 'Duplicate failed');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to duplicate room');
+    }
+  };
+
+  const handleReorder = async () => {
+    if (!selectedRoomType) return;
+    const updated = allocations.map((a, i) => ({ id: a.id, display_order: i + 1 }));
+    try {
+      const res = await fetch('/api/rooms/allocations', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reorder', allocations: updated }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchAllocations(selectedRoomType.id);
+      }
+    } catch (err) {
+      console.error('Reorder failed:', err);
+    }
+  };
+
+  const handleDragStart = (index: number) => {
+    setDragItem(index);
+  };
+
+  const handleDragEnter = (index: number) => {
+    setDragOverItem(index);
+  };
+
+  const handleDragEnd = () => {
+    if (dragItem === null || dragOverItem === null || dragItem === dragOverItem) {
+      setDragItem(null);
+      setDragOverItem(null);
+      return;
+    }
+    const newAllocs = [...allocations];
+    const draggedItem = newAllocs.splice(dragItem, 1)[0];
+    newAllocs.splice(dragOverItem, 0, draggedItem);
+    setAllocations(newAllocs);
+    setDragItem(null);
+    setDragOverItem(null);
+    handleReorder();
+  };
+
+  // Filtered and sorted allocations
+  const filteredAllocations = allocations
+    .filter(a => {
+      if (allocSearch && !a.room_number.toLowerCase().includes(allocSearch.toLowerCase())) return false;
+      if (allocStatusFilter !== 'all' && a.status !== allocStatusFilter) return false;
+      if (allocFloorFilter !== 'all' && String(a.floor) !== allocFloorFilter) return false;
+      if (allocAvailabilityFilter && a.status !== 'available') return false;
+      return true;
+    })
+    .sort((a, b) => {
+      switch (allocSort) {
+        case 'room_number': return a.room_number.localeCompare(b.room_number);
+        case 'price': return (a.price_override || a.base_price) - (b.price_override || b.base_price);
+        case 'status': return a.status.localeCompare(b.status);
+        case 'newest': return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        case 'oldest': return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        default: return a.display_order - b.display_order;
+      }
+    });
+
+  // Get unique floors for filter
+  const uniqueFloors = [...new Set(allocations.map(a => a.floor))].sort((a, b) => a - b);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -104,6 +426,8 @@ export default function RoomGalleryPage() {
     setSelectedImages([]);
     setErrorMsg(null);
     setSuccessMsg(null);
+    fetchAllocations(rt.id);
+    fetchCurrentBookings();
   };
 
   const handleEditRoomType = (rt: RoomType) => {
@@ -771,6 +1095,213 @@ export default function RoomGalleryPage() {
                 )}
               </div>
 
+              {/* Room Allocation Section */}
+              <div className="space-y-4 border-t border-neutral-200 dark:border-neutral-800 pt-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm flex items-center gap-2">
+                    <DoorOpen className="h-4 w-4 text-neutral-400" />
+                    Room Allocation ({allocations.length} rooms)
+                  </h3>
+                  <button
+                    onClick={openAddAllocModal}
+                    className="inline-flex items-center gap-1.5 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add New Room
+                  </button>
+                </div>
+
+                {/* Search & Filters */}
+                <div className="flex flex-col sm:flex-row gap-3 bg-neutral-50/50 dark:bg-neutral-900/20 border border-neutral-200 dark:border-neutral-800 rounded-xl p-3">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-neutral-400" />
+                    <input
+                      type="text"
+                      placeholder="Search room number..."
+                      value={allocSearch}
+                      onChange={e => setAllocSearch(e.target.value)}
+                      className="w-full bg-white dark:bg-neutral-800 pl-8 pr-3 py-1.5 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                    />
+                  </div>
+                  <select
+                    value={allocStatusFilter}
+                    onChange={e => setAllocStatusFilter(e.target.value)}
+                    className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs focus:outline-none"
+                  >
+                    <option value="all">All Status</option>
+                    {Object.entries(STATUS_BADGES).map(([key, val]) => (
+                      <option key={key} value={key}>{val.label}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => setAllocAvailabilityFilter(!allocAvailabilityFilter)}
+                    className={`whitespace-nowrap px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                      allocAvailabilityFilter
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700'
+                        : 'bg-white dark:bg-neutral-800 text-neutral-500 border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'
+                    }`}
+                  >
+                    {allocAvailabilityFilter ? '✓ Only Available' : 'All Availability'}
+                  </button>
+                  <select
+                    value={allocFloorFilter}
+                    onChange={e => setAllocFloorFilter(e.target.value)}
+                    className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs focus:outline-none"
+                  >
+                    <option value="all">All Floors</option>
+                    {uniqueFloors.map(f => (
+                      <option key={f} value={String(f)}>Floor {f}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={allocSort}
+                    onChange={e => setAllocSort(e.target.value)}
+                    className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs focus:outline-none"
+                  >
+                    <option value="display_order">Sort: Default</option>
+                    <option value="room_number">Sort: Room Number</option>
+                    <option value="price">Sort: Price</option>
+                    <option value="status">Sort: Status</option>
+                    <option value="newest">Sort: Newest</option>
+                    <option value="oldest">Sort: Oldest</option>
+                  </select>
+                </div>
+
+                {/* Allocations Table */}
+                {allocLoading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
+                  </div>
+                ) : filteredAllocations.length === 0 ? (
+                  <div className="bg-neutral-50 dark:bg-neutral-900/30 border border-neutral-200 dark:border-neutral-800 rounded-xl p-8 text-center text-xs text-neutral-400">
+                    {allocations.length === 0
+                      ? 'No rooms allocated yet. Click "Add New Room" to create one.'
+                      : 'No rooms match the current filters.'}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-neutral-50 dark:bg-neutral-900/50 border-b border-neutral-200 dark:border-neutral-800">
+                          <th className="w-8 p-2"></th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Room</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Floor</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Type</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Status</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Max Guests</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Price</th>
+                          <th className="p-2 text-left font-semibold text-neutral-600 dark:text-neutral-400">Current Booking</th>
+                          <th className="p-2 text-right font-semibold text-neutral-600 dark:text-neutral-400">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
+                        {filteredAllocations.map((alloc, index) => {
+                          const badge = STATUS_BADGES[alloc.status];
+                          const currBooking = currentBookings.get(alloc.room_number);
+                          const price = alloc.price_override || alloc.base_price;
+                          return (
+                            <tr
+                              key={alloc.id}
+                              draggable
+                              onDragStart={() => handleDragStart(index)}
+                              onDragEnter={() => handleDragEnter(index)}
+                              onDragEnd={handleDragEnd}
+                              onDragOver={e => e.preventDefault()}
+                              className={`hover:bg-neutral-50/50 dark:hover:bg-neutral-900/20 transition-colors ${
+                                dragOverItem === index ? 'border-t-2 border-indigo-500 dark:border-indigo-400' : ''
+                              }`}
+                            >
+                              <td className="p-2 cursor-grab active:cursor-grabbing">
+                                <GripVertical className="h-3.5 w-3.5 text-neutral-300" />
+                              </td>
+                              <td className="p-2">
+                                <div className="flex items-center gap-2">
+                                  <DoorOpen className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
+                                  <span className="font-semibold">{alloc.room_number}</span>
+                                </div>
+                              </td>
+                              <td className="p-2">
+                                <div className="flex items-center gap-1.5">
+                                  <Building className="h-3 w-3 text-neutral-400" />
+                                  <span>Floor {alloc.floor}</span>
+                                  {alloc.wing && <span className="text-neutral-400">- {alloc.wing}</span>}
+                                </div>
+                              </td>
+                              <td className="p-2">
+                                <span className="text-neutral-600 dark:text-neutral-400">{alloc.bed_type}</span>
+                              </td>
+                              <td className="p-2">
+                                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge.bg} ${badge.text}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                                  {badge.label}
+                                </span>
+                              </td>
+                              <td className="p-2 font-mono">
+                                <div className="flex items-center gap-1">
+                                  <Users className="h-3 w-3 text-neutral-400" />
+                                  {alloc.capacity}
+                                </div>
+                              </td>
+                              <td className="p-2">
+                                <div className="flex items-center gap-1 font-mono font-semibold">
+                                  <IndianRupee className="h-3 w-3 text-neutral-400" />
+                                  {Number(price).toLocaleString()}
+                                  {alloc.price_override && <span className="text-[9px] text-amber-500">(override)</span>}
+                                </div>
+                              </td>
+                              <td className="p-2">
+                                {currBooking ? (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                                    <BookOpen className="h-3 w-3" />
+                                    {currBooking}
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-400">—</span>
+                                )}
+                              </td>
+                              <td className="p-2 text-right">
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    onClick={() => openEditAllocModal(alloc)}
+                                    className="h-6 w-6 rounded border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+                                    title="Edit"
+                                  >
+                                    <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                  </button>
+                                  <button
+                                    onClick={() => handleDuplicateAlloc(alloc)}
+                                    className="h-6 w-6 rounded border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+                                    title="Duplicate"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => setViewHistoryAlloc(alloc)}
+                                    className="h-6 w-6 rounded border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors"
+                                    title="View History"
+                                  >
+                                    <Clock className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteAlloc(alloc.id)}
+                                    className="h-6 w-6 rounded border border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
               {/* Gallery Panel */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
@@ -914,6 +1445,313 @@ export default function RoomGalleryPage() {
         </div>
 
       </div>
+
+      {/* View History Modal */}
+      <AnimatePresence>
+        {viewHistoryAlloc && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setViewHistoryAlloc(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-4 text-zinc-100"
+            >
+              <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <Clock className="h-5 w-5 text-indigo-400" />
+                    Room History: {viewHistoryAlloc.room_number}
+                  </h2>
+                </div>
+                <button onClick={() => setViewHistoryAlloc(null)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Room Number</span>
+                    <span className="font-semibold">{viewHistoryAlloc.room_number}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Floor / Wing</span>
+                    <span className="font-semibold">Floor {viewHistoryAlloc.floor}{viewHistoryAlloc.wing ? ` - ${viewHistoryAlloc.wing}` : ''}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Bed Type</span>
+                    <span>{viewHistoryAlloc.bed_type}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Capacity</span>
+                    <span>{viewHistoryAlloc.capacity} guests</span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-semibold uppercase text-zinc-500 block">Status</span>
+                  {(() => {
+                    const badge = STATUS_BADGES[viewHistoryAlloc.status];
+                    return (
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold mt-1 ${badge.bg} ${badge.text}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                        {badge.label}
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                <div className="border-t border-zinc-800 pt-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-500">Created</span>
+                    <span className="font-mono">{new Date(viewHistoryAlloc.created_at).toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-500">Last Updated</span>
+                    <span className="font-mono">{new Date(viewHistoryAlloc.updated_at).toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-500">Display Order</span>
+                    <span className="font-mono">#{viewHistoryAlloc.display_order}</span>
+                  </div>
+                </div>
+
+                {viewHistoryAlloc.notes && (
+                  <div className="border-t border-zinc-800 pt-3">
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block mb-1">Notes</span>
+                    <p className="text-xs text-zinc-300 bg-zinc-900 rounded-lg p-2.5">{viewHistoryAlloc.notes}</p>
+                  </div>
+                )}
+
+                {viewHistoryAlloc.staff_notes && (
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-zinc-500 block mb-1">Staff Notes</span>
+                    <p className="text-xs text-amber-300 bg-zinc-900 rounded-lg p-2.5">{viewHistoryAlloc.staff_notes}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-zinc-800 pt-3 flex justify-end">
+                <button
+                  onClick={() => setViewHistoryAlloc(null)}
+                  className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Room Allocation Modal */}
+      <AnimatePresence>
+        {showAllocModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowAllocModal(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-5 text-zinc-100"
+            >
+              <div className="flex items-start justify-between border-b border-zinc-800 pb-4">
+                <div>
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <DoorOpen className="h-5 w-5 text-indigo-400" />
+                    {editingAlloc ? `Edit Room ${editingAlloc.room_number}` : 'Add New Room'}
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                    {editingAlloc ? 'Modify room details and configuration.' : `Create a new physical room for ${selectedRoomType?.name || 'this room type'}.`}
+                  </p>
+                </div>
+                <button onClick={() => setShowAllocModal(false)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 transition-colors">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAllocSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Number *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. 101, 202A"
+                      value={allocForm.room_number}
+                      onChange={e => setAllocForm({...allocForm, room_number: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Floor *</label>
+                    <input
+                      type="number"
+                      required
+                      min="0"
+                      value={allocForm.floor}
+                      onChange={e => setAllocForm({...allocForm, floor: parseInt(e.target.value) || 0})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Wing / Block</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. East Wing, Tower A"
+                      value={allocForm.wing}
+                      onChange={e => setAllocForm({...allocForm, wing: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Type</label>
+                    <div className="w-full bg-zinc-900/60 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-zinc-300 font-medium">
+                      {selectedRoomType?.name || 'N/A'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Bed Type *</label>
+                    <select
+                      value={allocForm.bed_type}
+                      onChange={e => setAllocForm({...allocForm, bed_type: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    >
+                      <option value="King Bed">King Bed</option>
+                      <option value="Queen Bed">Queen Bed</option>
+                      <option value="Double Bed">Double Bed</option>
+                      <option value="Twin Beds">Twin Beds</option>
+                      <option value="Single Bed">Single Bed</option>
+                      <option value="Sofa Bed">Sofa Bed</option>
+                      <option value="Bunk Beds">Bunk Beds</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Max Guests *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={allocForm.capacity}
+                      onChange={e => setAllocForm({...allocForm, capacity: parseInt(e.target.value) || 1})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Status *</label>
+                    <select
+                      value={allocForm.status}
+                      onChange={e => setAllocForm({...allocForm, status: e.target.value as any})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    >
+                      {Object.entries(STATUS_BADGES).map(([key, val]) => (
+                        <option key={key} value={key}>{val.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Base Price (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="0"
+                      value={allocForm.base_price}
+                      onChange={e => setAllocForm({...allocForm, base_price: parseFloat(e.target.value) || 0})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Price Override (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Optional custom price"
+                      value={allocForm.price_override}
+                      onChange={e => setAllocForm({...allocForm, price_override: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Amenities Override</label>
+                  <input
+                    type="text"
+                    placeholder="Wi-Fi, AC, Smart TV (comma separated, overrides room type amenities)"
+                    value={allocForm.amenities_override}
+                    onChange={e => setAllocForm({...allocForm, amenities_override: e.target.value})}
+                    className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Special Notes (Guest-facing)</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Any special notes for guests about this room"
+                      value={allocForm.notes}
+                      onChange={e => setAllocForm({...allocForm, notes: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700 resize-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Internal Staff Notes</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Internal notes for housekeeping/maintenance"
+                      value={allocForm.staff_notes}
+                      onChange={e => setAllocForm({...allocForm, staff_notes: e.target.value})}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-800 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700 resize-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-zinc-800 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllocModal(false)}
+                    className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-white hover:bg-zinc-200 text-black px-4 py-2 text-xs font-bold transition-colors"
+                  >
+                    {editingAlloc ? 'Save Changes' : 'Add Room'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Image Preview Modal (Features 7 & 10) */}
       {previewImage && (

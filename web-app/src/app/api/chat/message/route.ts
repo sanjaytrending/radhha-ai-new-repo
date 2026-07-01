@@ -28,16 +28,17 @@ const messageSchema = z.object({
   idempotency_key: z.string().optional().nullable(),
   sender_type: z.enum(['guest', 'staff', 'ai']).optional(),
   sender_name: z.string().optional(),
+  is_ai_console: z.boolean().optional(),
 });
 
 
 // RAG Vector search context lookup helper
-async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq'): Promise<string> {
+async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok'): Promise<string> {
   try {
     let embedProvider: 'openai' | 'gemini' = 'gemini';
     if (provider === 'openai') {
       embedProvider = 'openai';
-    } else if (provider === 'xai' || provider === 'groq') {
+    } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
       embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
     }
     const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
@@ -80,9 +81,24 @@ async function processAIResponseInBackground(
       is_typing: true
     });
 
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'understanding'
+    });
+
     const provider = hotel.model_config.provider;
+
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'knowledge_search'
+    });
+    console.log('[AI-TRACE] [STEP 10] Knowledge retrieval executed');
     const ragContext = await retrieveRAGContext(hotelId, guestMessage, provider);
 
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'generating_response'
+    });
     const agentResult = await runRadhaAgent(
       { hotel, conversation, guestName },
       guestMessage,
@@ -96,13 +112,18 @@ async function processAIResponseInBackground(
     });
 
     if (agentResult.text.trim() && agentResult.savedMessage) {
+      console.log('[AI-TRACE] [STEP 17] WebSocket event emitted: new_message');
       await relaySocketEvent(hotelId, 'new_message', {
         conversation_id: conversation.id,
         message: agentResult.savedMessage
       });
     }
 
-    if (agentResult.toolCalls) {
+    if (agentResult.toolCalls && agentResult.toolCalls.length > 0) {
+      await relaySocketEvent(hotelId, 'pipeline', {
+        conversation_id: conversation.id,
+        step: 'calling_tools'
+      });
       const { executeAITool } = await import('@/lib/ai/tool-executor');
       for (const tc of agentResult.toolCalls) {
         const toolResult = await executeAITool(hotelId, conversation.id, tc.name, tc.arguments);
@@ -125,6 +146,11 @@ async function processAIResponseInBackground(
         }
       }
     }
+
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'complete'
+    });
   } catch (err) {
     console.error('[Background AI processing failure]:', err);
     await relaySocketEvent(hotelId, 'typing_indicator', {
@@ -132,11 +158,16 @@ async function processAIResponseInBackground(
       sender_type: 'ai',
       is_typing: false
     });
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'error'
+    });
   }
 }
 
 export async function POST(req: Request) {
   try {
+    console.log('[AI-TRACE] [STEP 5] API Route reached: POST /api/chat/message');
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     const body = await req.json().catch(() => ({}));
 
@@ -154,12 +185,18 @@ export async function POST(req: Request) {
       message,
       message_uuid,
       idempotency_key,
-      sender_name
+      sender_name,
+      is_ai_console
     } = validation.data;
 
     // 1. Check for authenticated NextAuth staff session
     const session = await getServerSession(authOptions);
     const isStaff = !!(session && session.user);
+    if (isStaff) {
+      console.log('[AI-TRACE] [STEP 6] Authentication verified: Staff Session Found');
+    } else {
+      console.log('[AI-TRACE] [STEP 6] Authentication check: Guest Context');
+    }
     const staffHotelId = isStaff ? (session?.user as any)?.hotel_id : null;
 
     if (isStaff && staffHotelId !== hotel_id) {
@@ -298,12 +335,17 @@ export async function POST(req: Request) {
         guest = createRes.rows[0];
       }
 
+      console.log('[AI-TRACE] [STEP 7] Conversation loading/creating: New Conversation');
       const createRes = await db.tenantQuery(
         hotel_id,
         "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) VALUES ($1, $2, 'webchat', 'new', 'ai') RETURNING *",
         [hotel_id, guest.id]
       );
       conversation = createRes.rows[0];
+    }
+
+    if (!isNewConversation) {
+      console.log('[AI-TRACE] [STEP 7] Conversation loaded:', conversation_id);
     }
 
     // 5. Save Message
@@ -348,7 +390,7 @@ export async function POST(req: Request) {
       status: conversation.responder_mode === 'ai' ? 'ai_handling' : 'waiting_for_staff'
     } as Conversation;
 
-    if (finalSenderType === 'guest' && conversation.responder_mode === 'ai') {
+    if ((finalSenderType === 'guest' || is_ai_console) && conversation.responder_mode === 'ai') {
       processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
     }
 

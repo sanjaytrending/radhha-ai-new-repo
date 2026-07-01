@@ -109,15 +109,23 @@ export async function logAITokenUsage(
   hotelId: string,
   conversationId: string,
   messageId: string | null,
-  provider: 'openai' | 'gemini' | 'xai' | 'groq',
+  provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok',
   modelName: string,
   promptTokens: number,
   completionTokens: number,
-  cost: number
+  cost: number,
+  responseTimeMs?: number | null,
+  status: 'success' | 'failed' = 'success',
+  errorMessage?: string | null,
+  fallbackCount: number = 0
 ): Promise<void> {
   const query = `
-    INSERT INTO ai_token_logs (hotel_id, conversation_id, message_id, provider, model_name, prompt_tokens, completion_tokens, cost)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    INSERT INTO ai_token_logs (
+      hotel_id, conversation_id, message_id, provider, model_name, 
+      prompt_tokens, completion_tokens, cost, response_time_ms, 
+      status, error_message, fallback_count
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
   `;
   await db.tenantQuery(hotelId, query, [
     hotelId,
@@ -128,6 +136,10 @@ export async function logAITokenUsage(
     promptTokens,
     completionTokens,
     cost,
+    responseTimeMs ?? null,
+    status,
+    errorMessage ?? null,
+    fallbackCount,
   ]);
 }
 

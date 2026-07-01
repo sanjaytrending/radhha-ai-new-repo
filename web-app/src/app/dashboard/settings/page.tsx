@@ -3,9 +3,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, Building, Shield, Activity, Save, Loader2, 
-  Smartphone, LogOut, CheckCircle2, AlertTriangle, Key
+  Smartphone, LogOut, CheckCircle2, AlertTriangle, Key,
+  Cpu, Clock, RefreshCw, DollarSign, Hash, Layers, ListOrdered
 } from 'lucide-react';
 import { csrfFetch } from '@/lib/security/csrf-client';
 
@@ -19,12 +21,68 @@ interface UserSessionData {
   is_current: boolean;
 }
 
+interface AIHealthData {
+  activeProvider: string;
+  providerPriority: string[];
+  responseTime: number;
+  lastSuccess: string | null;
+  lastFailure: string | null;
+  dailyRequests: number;
+  dailyTokens: number;
+  dailyCost: number;
+  errorRate: number;
+  fallbackCount: number;
+}
+
 export default function SettingsPage() {
   const { data: session } = useSession();
-  const [activeTab, setActiveTab] = useState<'profile' | 'hotel' | 'security' | 'sessions'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'hotel' | 'security' | 'sessions' | 'ai-health'>('profile');
   
   const hotelId = (session?.user as any)?.hotel_id;
   const userRole = (session?.user as any)?.role || 'Staff';
+
+  // AI Health state
+  const [aiHealthData, setAiHealthData] = useState<AIHealthData | null>(null);
+  const [aiHealthLoading, setAiHealthLoading] = useState(false);
+  const [aiHealthRefreshing, setAiHealthRefreshing] = useState(false);
+
+  async function fetchAIHealth() {
+    try {
+      setAiHealthRefreshing(true);
+      const res = await fetch('/api/dashboard/ai-health');
+      const json = await res.json();
+      if (json.success) {
+        setAiHealthData(json.data);
+      }
+    } catch (err) {
+      console.error('Failed to load AI health data:', err);
+    } finally {
+      setAiHealthLoading(false);
+      setAiHealthRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'ai-health') {
+      fetchAIHealth();
+    }
+  }, [activeTab]);
+
+  const formatCost = (usd: number) => {
+    const inr = usd * 83;
+    if (inr < 0.01) return `₹${inr.toFixed(4)}`;
+    return `₹${inr.toFixed(2)}`;
+  };
+
+  const getProviderLogoColor = (provider: string) => {
+    switch (provider.toLowerCase()) {
+      case 'groq': return 'text-orange-400 bg-orange-950/30 border-orange-900/50';
+      case 'gemini': return 'text-blue-400 bg-blue-950/30 border-blue-900/50';
+      case 'openai': return 'text-emerald-400 bg-emerald-950/30 border-emerald-900/50';
+      case 'grok': case 'xai': return 'text-purple-400 bg-purple-950/30 border-purple-900/50';
+      default: return 'text-zinc-400 bg-zinc-950/30 border-zinc-900/50';
+    }
+  };
 
   // Profile settings
   const [name, setName] = useState('');
@@ -41,6 +99,7 @@ export default function SettingsPage() {
   const [primaryColor, setPrimaryColor] = useState('#6366f1');
   const [aiProvider, setAiProvider] = useState('xai');
   const [aiModel, setAiModel] = useState('grok-2-1212');
+  const [providerPriority, setProviderPriority] = useState<string[]>(['groq', 'gemini', 'openai', 'grok']);
   
   const [hotelLoading, setHotelLoading] = useState(false);
   const [hotelSaveLoading, setHotelSaveLoading] = useState(false);
@@ -99,6 +158,7 @@ export default function SettingsPage() {
         setAiPersonaName(settings.ai_persona_name || 'Radha');
         setWelcomeMessage(settings.welcome_message || '');
         setPrimaryColor(settings.primary_color || '#6366f1');
+        setProviderPriority(settings.provider_priority || ['groq', 'gemini', 'openai', 'grok']);
         
         const modelConfig = data.hotel.model_config || {};
         setAiProvider(modelConfig.provider || 'xai');
@@ -170,6 +230,7 @@ export default function SettingsPage() {
             ai_persona_name: aiPersonaName,
             welcome_message: welcomeMessage,
             primary_color: primaryColor,
+            provider_priority: providerPriority,
           },
           model_config: {
             provider: aiProvider,
@@ -346,6 +407,7 @@ export default function SettingsPage() {
     openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
     xai: ['grok-2-1212', 'grok-beta'],
     groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    grok: ['grok-2-1212', 'grok-beta'],
   };
 
   return (
@@ -403,6 +465,19 @@ export default function SettingsPage() {
           <Activity className="h-4 w-4" />
           Active Sessions
         </button>
+        {['Super Admin', 'Hotel Admin', 'Manager'].includes(userRole) && (
+          <button
+            onClick={() => setActiveTab('ai-health')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+              activeTab === 'ai-health'
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+            }`}
+          >
+            <Cpu className="h-4 w-4" />
+            AI Health
+          </button>
+        )}
       </div>
 
       {/* PROFILE TAB */}
@@ -559,10 +634,11 @@ export default function SettingsPage() {
                       }}
                       className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
-                      <option value="xai">xAI Grok (Default)</option>
                       <option value="groq">Groq LPU</option>
                       <option value="gemini">Google Gemini</option>
                       <option value="openai">OpenAI GPT</option>
+                      <option value="xai">xAI Grok</option>
+                      <option value="grok">Grok (xAI)</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">
@@ -576,6 +652,33 @@ export default function SettingsPage() {
                         <option key={model} value={model}>{model}</option>
                       ))}
                     </select>
+                  </div>
+                </div>
+
+                {/* AI Priority Order Selection */}
+                <div className="space-y-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                  <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">AI Provider Priority Fallback Chain</label>
+                  <p className="text-[11px] text-neutral-500">Configure the order in which AI providers will be queried. If the primary provider fails, Radha AI will automatically fall back to the next active provider in the sequence without interruption.</p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+                    {[0, 1, 2, 3].map((index) => (
+                      <div key={index} className="space-y-1">
+                        <span className="text-[10px] text-neutral-400 font-mono">Priority {index + 1}</span>
+                        <select
+                          value={providerPriority[index] || ''}
+                          onChange={(e) => {
+                            const newPriority = [...providerPriority];
+                            newPriority[index] = e.target.value;
+                            setProviderPriority(newPriority);
+                          }}
+                          className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                        >
+                          <option value="groq">Groq LPU</option>
+                          <option value="gemini">Google Gemini</option>
+                          <option value="openai">OpenAI GPT</option>
+                          <option value="grok">Grok (xAI)</option>
+                        </select>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -799,6 +902,145 @@ export default function SettingsPage() {
                   </div>
                 )}
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* AI HEALTH TAB */}
+      {activeTab === 'ai-health' && (
+        <div className="space-y-8">
+          <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-neutral-200 dark:border-neutral-800 pb-5">
+              <div>
+                <h2 className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Activity className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                  AI Operations & Health
+                </h2>
+                <p className="text-xs text-neutral-500 mt-0.5">Real-time status monitoring, response durations, LLM token logging, and fallback analytics.</p>
+              </div>
+              <button
+                onClick={fetchAIHealth}
+                disabled={aiHealthRefreshing}
+                className="self-start sm:self-center flex items-center gap-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:bg-neutral-50 dark:hover:bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-300 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${aiHealthRefreshing ? 'animate-spin' : ''}`} />
+                {aiHealthRefreshing ? 'Refreshing...' : 'Live Refresh'}
+              </button>
+            </div>
+
+            {aiHealthLoading ? (
+              <div className="flex h-[30vh] items-center justify-center">
+                <RefreshCw className="h-8 w-8 animate-spin text-neutral-300" />
+              </div>
+            ) : aiHealthData ? (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <motion.div whileHover={{ y: -2 }} className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Active LLM Provider</span>
+                      <Cpu className="h-4.5 w-4.5 text-neutral-400" />
+                    </div>
+                    <div className="flex items-baseline gap-3">
+                      <span className="text-2xl font-black tracking-tight text-neutral-900 dark:text-white capitalize">{aiHealthData.activeProvider}</span>
+                      <span className="text-[10px] bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 px-2 py-0.5 rounded font-mono border border-neutral-200 dark:border-neutral-700">Primary</span>
+                    </div>
+                    <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center gap-2 text-xs text-neutral-400">
+                      <span className="text-[10px] text-neutral-500 font-semibold uppercase">Fallback order:</span>
+                      <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+                        {aiHealthData.providerPriority.map((prov, i) => (
+                          <span key={prov} className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase border ${getProviderLogoColor(prov)}`}>{prov}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </motion.div>
+
+                  <motion.div whileHover={{ y: -2 }} className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Avg Response Time</span>
+                      <Clock className="h-4.5 w-4.5 text-neutral-400" />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl font-black tracking-tight text-neutral-900 dark:text-white font-mono">
+                        {aiHealthData.responseTime > 0 ? `${(aiHealthData.responseTime / 1000).toFixed(2)}s` : 'N/A'}
+                      </span>
+                      <span className="text-xs text-neutral-500 font-mono">({aiHealthData.responseTime}ms)</span>
+                    </div>
+                  </motion.div>
+
+                  <motion.div whileHover={{ y: -2 }} className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Error Rate (24h)</span>
+                      <AlertTriangle className={`h-4.5 w-4.5 ${aiHealthData.errorRate > 5 ? 'text-rose-500' : 'text-neutral-400'}`} />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className={`text-2xl font-black tracking-tight font-mono ${aiHealthData.errorRate > 5 ? 'text-rose-600 dark:text-rose-400' : 'text-neutral-900 dark:text-white'}`}>
+                        {aiHealthData.errorRate}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-neutral-200 dark:bg-neutral-800 rounded-full h-1.5">
+                      <div className={`h-1.5 rounded-full ${aiHealthData.errorRate > 10 ? 'bg-rose-500' : aiHealthData.errorRate > 2 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${Math.max(2, Math.min(100, aiHealthData.errorRate))}%` }} />
+                    </div>
+                  </motion.div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-4">
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                      <Layers className="h-4 w-4 text-indigo-500" />
+                      Usage & Token Telemetry (24h)
+                    </h3>
+                    <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                      <div className="flex items-center justify-between py-3">
+                        <span className="text-xs text-neutral-500 flex items-center gap-1.5"><Hash className="h-3.5 w-3.5" /> Total API Requests</span>
+                        <span className="text-sm font-bold font-mono text-neutral-900 dark:text-white">{aiHealthData.dailyRequests}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-3">
+                        <span className="text-xs text-neutral-500 flex items-center gap-1.5"><ListOrdered className="h-3.5 w-3.5" /> Total Tokens Consumed</span>
+                        <span className="text-sm font-bold font-mono text-neutral-900 dark:text-white">{aiHealthData.dailyTokens.toLocaleString()}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-3">
+                        <span className="text-xs text-neutral-500 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5" /> Total Cost (Estimated)</span>
+                        <span className="text-sm font-bold font-mono text-emerald-600 dark:text-emerald-400">{formatCost(aiHealthData.dailyCost)}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-3">
+                        <span className="text-xs text-neutral-500 flex items-center gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Fallback Triggers</span>
+                        <span className={`text-sm font-bold font-mono ${aiHealthData.fallbackCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-900 dark:text-white'}`}>{aiHealthData.fallbackCount}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-4">
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                      Service Health & Timeline
+                    </h3>
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-3 bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-lg p-3">
+                        <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase block">Last Successful API Call</span>
+                          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 block mt-0.5">
+                            {aiHealthData.lastSuccess ? new Date(aiHealthData.lastSuccess).toLocaleString() : 'No successful API calls logged in the last 24h'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-3 bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-lg p-3">
+                        <AlertTriangle className={`h-5 w-5 shrink-0 mt-0.5 ${aiHealthData.lastFailure ? 'text-rose-500 animate-pulse' : 'text-neutral-400'}`} />
+                        <div>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase block">Last System Failure</span>
+                          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 block mt-0.5">
+                            {aiHealthData.lastFailure ? new Date(aiHealthData.lastFailure).toLocaleString() : 'No system failures logged in the last 24h'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="py-12 text-center text-xs text-neutral-500">Unable to load AI health data.</div>
             )}
           </div>
         </div>

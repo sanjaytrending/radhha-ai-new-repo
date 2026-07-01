@@ -41,6 +41,7 @@ interface Booking {
   source: string;
   guest_name: string;
   guest_phone: string;
+  guest_email?: string;
   room_number: string;
 }
 
@@ -131,6 +132,223 @@ export default function BookingCalendar() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Booking edit states
+  const [isEditing, setIsEditing] = useState(false);
+  const [editGuestName, setEditGuestName] = useState('');
+  const [editGuestPhone, setEditGuestPhone] = useState('');
+  const [editGuestEmail, setEditGuestEmail] = useState('');
+  const [editCheckIn, setEditCheckIn] = useState('');
+  const [editCheckOut, setEditCheckOut] = useState('');
+  const [editRoomId, setEditRoomId] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  // New Booking Modal states
+  const [isNewBookingModalOpen, setIsNewBookingModalOpen] = useState(false);
+  const [newGuestName, setNewGuestName] = useState('');
+  const [newGuestPhone, setNewGuestPhone] = useState('');
+  const [newGuestEmail, setNewGuestEmail] = useState('');
+  const [newRoomTypeId, setNewRoomTypeId] = useState('');
+  const [newRoomId, setNewRoomId] = useState('');
+  const [newCheckIn, setNewCheckIn] = useState('');
+  const [newCheckOut, setNewCheckOut] = useState('');
+  const [newNumGuests, setNewNumGuests] = useState('1');
+  const [newStatus, setNewStatus] = useState<'pending' | 'confirmed' | 'cancelled'>('confirmed');
+  const [newDiscountAmount, setNewDiscountAmount] = useState('0');
+  const [newAmountPaid, setNewAmountPaid] = useState('0');
+  const [newPaymentMethod, setNewPaymentMethod] = useState('Cash');
+
+  function startEditingBooking(booking: Booking) {
+    setEditGuestName(booking.guest_name);
+    setEditGuestPhone(booking.guest_phone || '');
+    setEditGuestEmail(booking.guest_email || '');
+    setEditCheckIn(booking.check_in);
+    setEditCheckOut(booking.check_out);
+    setEditRoomId(booking.room_id);
+    setEditError(null);
+    setIsEditing(true);
+  }
+
+  async function handleEditBookingSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedBooking) return;
+    setIsSubmitting(true);
+    setEditError(null);
+
+    // Overbooking and conflict checks (client-side validation first)
+    const conflicting = bookings.some(b => {
+      if (b.id === selectedBooking.id) return false;
+      if (b.status === 'cancelled') return false;
+      if (b.room_id !== editRoomId) return false;
+
+      // Overlap calculation: (StartA < EndB) and (EndA > StartB)
+      return editCheckIn < b.check_out && editCheckOut > b.check_in;
+    });
+
+    const conflictingBlock = roomBlocks.some(blk => {
+      if (blk.room_id !== editRoomId) return false;
+      const blkStart = formatDateISO(new Date(blk.start_time));
+      const blkEnd = formatDateISO(new Date(blk.end_time));
+      return editCheckIn < blkEnd && editCheckOut > blkStart;
+    });
+
+    if (conflicting || conflictingBlock) {
+      setEditError('Conflict detected: This room is already occupied or blocked during selected dates.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/bookings/${selectedBooking.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: hotelId,
+          check_in: editCheckIn,
+          check_out: editCheckOut,
+          room_id: editRoomId,
+          guest_name: editGuestName,
+          guest_phone: editGuestPhone,
+          guest_email: editGuestEmail,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setIsEditing(false);
+        setSelectedBooking(null);
+        fetchCalendarData();
+      } else {
+        setEditError(data.error || 'Failed to update booking.');
+      }
+    } catch (err: any) {
+      setEditError(err.message || 'Error occurred while saving booking.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  // Derived room types configuration with pricing mapping
+  const uniqueRoomTypesMap = rooms.reduce((acc, r) => {
+    if (r.room_type_id && !acc[r.room_type_id]) {
+      acc[r.room_type_id] = {
+        id: r.room_type_id,
+        name: r.room_type_name,
+        price: r.base_price,
+      };
+    }
+    return acc;
+  }, {} as Record<string, { id: string; name: string; price: string }>);
+  const derivedRoomTypes = Object.values(uniqueRoomTypesMap);
+
+  const handleNewBookingClick = () => {
+    const todayStr = formatDateISO(new Date());
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = formatDateISO(tomorrow);
+
+    setNewCheckIn(todayStr);
+    setNewCheckOut(tomorrowStr);
+    setNewGuestName('');
+    setNewGuestPhone('');
+    setNewGuestEmail('');
+    setNewNumGuests('1');
+    setNewStatus('confirmed');
+    setNewDiscountAmount('0');
+    setNewAmountPaid('0');
+    setNewPaymentMethod('Cash');
+    setFormError(null);
+
+    const roomTypesList = Object.values(uniqueRoomTypesMap);
+    if (roomTypesList.length > 0) {
+      const firstType = roomTypesList[0];
+      setNewRoomTypeId(firstType.id);
+      const matchingRooms = rooms.filter(r => r.room_type_id === firstType.id);
+      if (matchingRooms.length > 0) {
+        setNewRoomId(matchingRooms[0].id);
+      } else {
+        setNewRoomId('');
+      }
+    } else {
+      setNewRoomTypeId('');
+      setNewRoomId('');
+    }
+
+    setIsNewBookingModalOpen(true);
+  };
+
+  const handleRoomTypeChange = (typeId: string) => {
+    setNewRoomTypeId(typeId);
+    const matchingRooms = rooms.filter(r => r.room_type_id === typeId);
+    if (matchingRooms.length > 0) {
+      setNewRoomId(matchingRooms[0].id);
+    } else {
+      setNewRoomId('');
+    }
+  };
+
+  const handleNewBookingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoomId) {
+      setFormError('Please select a valid room.');
+      return;
+    }
+    setIsSubmitting(true);
+    setFormError(null);
+
+    // Overbooking and conflict checks
+    const conflicting = bookings.some(b => {
+      if (b.status === 'cancelled') return false;
+      if (b.room_id !== newRoomId) return false;
+      return newCheckIn < b.check_out && newCheckOut > b.check_in;
+    });
+
+    const conflictingBlock = roomBlocks.some(blk => {
+      if (blk.room_id !== newRoomId) return false;
+      const blkStart = formatDateISO(new Date(blk.start_time));
+      const blkEnd = formatDateISO(new Date(blk.end_time));
+      return newCheckIn < blkEnd && newCheckOut > blkStart;
+    });
+
+    if (conflicting || conflictingBlock) {
+      setFormError('Conflict detected: This room is already occupied or blocked during selected dates.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: hotelId,
+          guest_name: newGuestName,
+          guest_phone: newGuestPhone || undefined,
+          guest_email: newGuestEmail || undefined,
+          room_id: newRoomId,
+          check_in: newCheckIn,
+          check_out: newCheckOut,
+          discount_amount: newDiscountAmount,
+          payment_method: newPaymentMethod,
+          amount_paid: newAmountPaid,
+          status: newStatus,
+          source: 'staff',
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setIsNewBookingModalOpen(false);
+        fetchCalendarData();
+      } else {
+        setFormError(data.error || 'Failed to create booking.');
+      }
+    } catch (err: any) {
+      setFormError(err.message || 'Error occurred while saving booking.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const dates = getDaysArray(anchorDate, viewDays);
 
@@ -441,6 +659,15 @@ export default function BookingCalendar() {
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
+
+          {/* New Booking Action */}
+          <button
+            onClick={handleNewBookingClick}
+            className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-3.5 py-2 text-xs font-bold transition-colors flex items-center gap-1.5"
+          >
+            <Plus className="h-4 w-4" />
+            New Booking
+          </button>
         </div>
       </div>
 
@@ -694,113 +921,238 @@ export default function BookingCalendar() {
               exit={{ scale: 0.95, opacity: 0 }}
               className="relative w-full max-w-md bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 shadow-xl space-y-6"
             >
-              <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
-                <div>
-                  <span className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${getStatusColor(selectedBooking.status)}`}>
-                    {selectedBooking.status.replace('_', ' ')}
-                  </span>
-                  <h2 className="text-base font-bold mt-2">Reservation {selectedBooking.booking_reference}</h2>
-                </div>
-                <button 
-                  onClick={() => setSelectedBooking(null)} 
-                  className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+              {isEditing ? (
+                /* EDIT FORM */
+                <form onSubmit={handleEditBookingSubmit} className="space-y-4">
+                  <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+                    <div>
+                      <h2 className="text-base font-bold">Edit Booking: {selectedBooking.booking_reference}</h2>
+                    </div>
+                    <button 
+                      type="button"
+                      onClick={() => setIsEditing(false)} 
+                      className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
 
-              <div className="space-y-4 text-sm">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Guest Name</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5 mt-1">
-                      <User className="h-4 w-4 text-neutral-400" />
-                      {selectedBooking.guest_name}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Contact Phone</span>
-                    <span className="font-mono text-neutral-800 dark:text-neutral-200 mt-1 block">
-                      {selectedBooking.guest_phone || 'None'}
-                    </span>
-                  </div>
-                </div>
+                  {editError && (
+                    <div className="rounded-lg bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300 p-3 text-xs flex items-center gap-2 border border-rose-100 dark:border-rose-900/50">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>{editError}</span>
+                    </div>
+                  )}
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-in Date</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_in}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-out Date</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_out}</span>
-                  </div>
-                </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Guest Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={editGuestName}
+                        onChange={(e) => setEditGuestName(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      />
+                    </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Assigned Room</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">Room {selectedBooking.room_number}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Booking Source</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block capitalize">{selectedBooking.source}</span>
-                  </div>
-                </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">WhatsApp / Phone</label>
+                        <input
+                          type="tel"
+                          value={editGuestPhone}
+                          onChange={(e) => setEditGuestPhone(e.target.value)}
+                          className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Email Address</label>
+                        <input
+                          type="email"
+                          value={editGuestEmail}
+                          onChange={(e) => setEditGuestEmail(e.target.value)}
+                          className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-                <div className="border-t border-neutral-100 dark:border-neutral-900 pt-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Pricing Total</span>
-                    <span className="text-base font-bold text-neutral-800 dark:text-neutral-200 mt-0.5 block">${selectedBooking.total_amount}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-neutral-400 block text-right">Payment Status</span>
-                    <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 block capitalize text-right mt-0.5">{selectedBooking.payment_status}</span>
-                  </div>
-                </div>
-              </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Check-in Date *</label>
+                        <input
+                          type="date"
+                          required
+                          value={editCheckIn}
+                          onChange={(e) => setEditCheckIn(e.target.value)}
+                          className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Check-out Date *</label>
+                        <input
+                          type="date"
+                          required
+                          value={editCheckOut}
+                          onChange={(e) => setEditCheckOut(e.target.value)}
+                          className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-              {/* Status Actions */}
-              <div className="flex flex-wrap gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
-                {selectedBooking.status === 'pending' && (
-                  <button 
-                    onClick={() => handleStatusTransition(selectedBooking.id, 'confirmed')}
-                    className="flex-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 py-2 text-xs font-bold transition-colors"
-                  >
-                    Confirm Booking
-                  </button>
-                )}
-                {selectedBooking.status === 'confirmed' && (
-                  <button 
-                    onClick={() => handleStatusTransition(selectedBooking.id, 'checked_in')}
-                    className="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white py-2 text-xs font-bold transition-colors"
-                  >
-                    Check In Guest
-                  </button>
-                )}
-                {selectedBooking.status === 'checked_in' && (
-                  <button 
-                    onClick={() => handleStatusTransition(selectedBooking.id, 'checked_out')}
-                    className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-2 text-xs font-bold transition-colors"
-                  >
-                    Check Out Guest
-                  </button>
-                )}
-                {selectedBooking.status !== 'cancelled' && selectedBooking.status !== 'checked_out' && (
-                  <button 
-                    onClick={() => handleStatusTransition(selectedBooking.id, 'cancelled')}
-                    className="rounded-lg border border-red-200 hover:bg-red-50 text-red-600 dark:border-red-900/50 dark:hover:bg-red-950/20 px-3 py-2 text-xs font-bold transition-colors"
-                  >
-                    Cancel
-                  </button>
-                )}
-                <a
-                  href={`/dashboard/guests/${selectedBooking.guest_id}`}
-                  className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-3 py-2 text-xs font-bold text-center block"
-                >
-                  Guest CRM Profile
-                </a>
-              </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-neutral-400 block mb-1">Assigned Room *</label>
+                      <select
+                        value={editRoomId}
+                        onChange={(e) => setEditRoomId(e.target.value)}
+                        className="w-full bg-transparent text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 focus:outline-none"
+                      >
+                        {rooms.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Room {r.room_number} - {r.room_type_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(false)}
+                      className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-4 py-2 text-xs font-semibold"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      {isSubmitting ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* DETAIL VIEW */
+                <>
+                  <div className="flex items-start justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+                    <div>
+                      <span className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${getStatusColor(selectedBooking.status)}`}>
+                        {selectedBooking.status.replace('_', ' ')}
+                      </span>
+                      <h2 className="text-base font-bold mt-2">Reservation {selectedBooking.booking_reference}</h2>
+                    </div>
+                    <button 
+                      onClick={() => setSelectedBooking(null)} 
+                      className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-4 text-sm">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Guest Name</span>
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5 mt-1">
+                          <User className="h-4 w-4 text-neutral-400" />
+                          {selectedBooking.guest_name}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Contact Phone</span>
+                        <span className="font-mono text-neutral-800 dark:text-neutral-200 mt-1 block">
+                          {selectedBooking.guest_phone || 'None'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-in Date</span>
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_in}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Check-out Date</span>
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">{selectedBooking.check_out}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Assigned Room</span>
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block">Room {selectedBooking.room_number}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Booking Source</span>
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 mt-1 block capitalize">{selectedBooking.source}</span>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-neutral-100 dark:border-neutral-900 pt-4 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block">Pricing Total</span>
+                        <span className="text-base font-bold text-neutral-800 dark:text-neutral-200 mt-0.5 block">${selectedBooking.total_amount}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase text-neutral-400 block text-right">Payment Status</span>
+                        <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 block capitalize text-right mt-0.5">{selectedBooking.payment_status}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Status Actions */}
+                  <div className="flex flex-wrap gap-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
+                    {selectedBooking.status !== 'cancelled' && selectedBooking.status !== 'checked_out' && (
+                      <button 
+                        onClick={() => startEditingBooking(selectedBooking)}
+                        className="flex-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-neutral-950 py-2 text-xs font-bold transition-colors"
+                      >
+                        Edit Details
+                      </button>
+                    )}
+                    {selectedBooking.status === 'pending' && (
+                      <button 
+                        onClick={() => handleStatusTransition(selectedBooking.id, 'confirmed')}
+                        className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-2 text-xs font-bold transition-colors"
+                      >
+                        Confirm
+                      </button>
+                    )}
+                    {selectedBooking.status === 'confirmed' && (
+                      <button 
+                        onClick={() => handleStatusTransition(selectedBooking.id, 'checked_in')}
+                        className="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white py-2 text-xs font-bold transition-colors"
+                      >
+                        Check In
+                      </button>
+                    )}
+                    {selectedBooking.status === 'checked_in' && (
+                      <button 
+                        onClick={() => handleStatusTransition(selectedBooking.id, 'checked_out')}
+                        className="flex-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white py-2 text-xs font-bold transition-colors"
+                      >
+                        Check Out
+                      </button>
+                    )}
+                    {selectedBooking.status !== 'cancelled' && selectedBooking.status !== 'checked_out' && (
+                      <button 
+                        onClick={() => handleStatusTransition(selectedBooking.id, 'cancelled')}
+                        className="rounded-lg border border-red-200 hover:bg-red-50 text-red-600 dark:border-red-900/50 dark:hover:bg-red-950/20 px-3 py-2 text-xs font-bold transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <a
+                      href={`/dashboard/guests/${selectedBooking.guest_id}`}
+                      className="rounded-lg border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900 px-3 py-2 text-xs font-bold text-center block"
+                    >
+                      Guest CRM Profile
+                    </a>
+                  </div>
+                </>
+              )}
             </motion.div>
           </div>
         )}
@@ -1116,6 +1468,208 @@ export default function BookingCalendar() {
                   </div>
                 </form>
               )}
+            </motion.div>
+          </div>
+        )}
+
+        {/* Centered New Booking Modal (Zinc / Black Dark Theme) */}
+        {isNewBookingModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsNewBookingModalOpen(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            {/* Box */}
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="relative w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-6 text-zinc-100"
+            >
+              <div className="flex items-start justify-between border-b border-zinc-800 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <Plus className="h-5 w-5 text-indigo-400" />
+                    New Booking Reservation
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">Pre-filled with database room types and dynamic price lookups.</p>
+                </div>
+                <button 
+                  onClick={() => setIsNewBookingModalOpen(false)} 
+                  className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {formError && (
+                <div className="rounded-lg bg-rose-950/40 text-rose-300 p-3 text-xs flex items-center gap-2 border border-rose-900/50">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleNewBookingSubmit} className="space-y-4">
+                {/* Guest Details */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Guest Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Sanjay Kumar"
+                      value={newGuestName}
+                      onChange={(e) => setNewGuestName(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">WhatsApp / Phone</label>
+                    <input
+                      type="tel"
+                      placeholder="e.g. +91 9876543210"
+                      value={newGuestPhone}
+                      onChange={(e) => setNewGuestPhone(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Email Address</label>
+                    <input
+                      type="email"
+                      placeholder="e.g. sanjay@example.com"
+                      value={newGuestEmail}
+                      onChange={(e) => setNewGuestEmail(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Number of Guests *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={newNumGuests}
+                      onChange={(e) => setNewNumGuests(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                {/* Room Configurations */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Type *</label>
+                    <select
+                      value={newRoomTypeId}
+                      onChange={(e) => handleRoomTypeChange(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    >
+                      {derivedRoomTypes.map((type) => (
+                        <option key={type.id} value={type.id}>{type.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Room Number *</label>
+                    <select
+                      value={newRoomId}
+                      onChange={(e) => setNewRoomId(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    >
+                      <option value="">Select Room</option>
+                      {rooms
+                        .filter((r) => r.room_type_id === newRoomTypeId)
+                        .map((room) => (
+                          <option key={room.id} value={room.id}>
+                            Room {room.room_number}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Price per Night</label>
+                    <div className="w-full bg-zinc-900/60 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-zinc-300 font-semibold font-mono">
+                      ₹{uniqueRoomTypesMap[newRoomTypeId]?.price || '0'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dates */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Check-in Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={newCheckIn}
+                      onChange={(e) => setNewCheckIn(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Check-out Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={newCheckOut}
+                      onChange={(e) => setNewCheckOut(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                {/* Status and payment details */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Booking Status *</label>
+                    <select
+                      value={newStatus}
+                      onChange={(e) => setNewStatus(e.target.value as any)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    >
+                      <option value="confirmed">Confirmed</option>
+                      <option value="pending">Pending</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">Discount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newDiscountAmount}
+                      onChange={(e) => setNewDiscountAmount(e.target.value)}
+                      className="w-full bg-zinc-900 text-sm border border-zinc-850 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
+                    />
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex justify-end gap-3 border-t border-zinc-850 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setIsNewBookingModalOpen(false)}
+                    className="rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="rounded-lg bg-white hover:bg-zinc-200 text-black px-4 py-2 text-xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    {isSubmitting ? 'Creating...' : 'Create Booking'}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

@@ -64,7 +64,7 @@ export async function GET(req: Request) {
               .list(`${hotelId}/${folder.name}`);
 
             if (!filesError && files) {
-              files.forEach(f => {
+              files.forEach((f: any) => {
                 totalBytes += f.metadata?.size || 0;
                 fileCount++;
               });

@@ -4,7 +4,12 @@ import { RADHA_AGENT_TOOLS } from './agent';
 describe('AI Agent', () => {
   describe('RADHA_AGENT_TOOLS', () => {
     it('should define the correct number of tools', () => {
-      expect(RADHA_AGENT_TOOLS.length).toBe(5);
+      expect(RADHA_AGENT_TOOLS.length).toBe(6);
+    });
+
+    it('should include query_room_allocations tool', () => {
+      const tool = RADHA_AGENT_TOOLS.find(t => t.function.name === 'query_room_allocations');
+      expect(tool).toBeDefined();
     });
 
     it('should include check_room_availability tool', () => {

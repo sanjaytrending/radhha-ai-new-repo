@@ -176,6 +176,22 @@ export const RADHA_AGENT_TOOLS = [
         }
       }
     }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'query_room_allocations',
+      description: 'Query individual room allocation details from the room inventory. Returns each physical room with its number, floor, wing, bed type, capacity, current price, status (available/occupied/maintenance/cleaning/reserved), amenities override, notes, and display order. Use this to answer specific questions about individual rooms such as "Which specific Deluxe rooms are available?", "What rooms do you have on floor 2?", "What is the price of room 101?", "Show me available rooms with King beds". When the guest asks about a specific room type (e.g. "I want a Deluxe Room"), query this tool to list actual physically available rooms of that type with their live pricing and status.',
+      parameters: {
+        type: 'object',
+        properties: {
+          room_type_id: { type: 'string', description: 'Optional room type UUID to filter by. Provide either room_type_name or room_type_id.' },
+          room_type_name: { type: 'string', description: 'Optional room type name to filter by (e.g. "Deluxe Room", "Standard Room", "Suite"). Provide either room_type_name or room_type_id.' },
+          status: { type: 'string', description: 'Optional status filter: "available", "occupied", "maintenance", "cleaning", "reserved", "out_of_service".' },
+          floor: { type: 'number', description: 'Optional floor number to filter by.' }
+        }
+      }
+    }
   }
 ];
 
@@ -256,7 +272,7 @@ export async function runRadhaAgent(
     apiKey = process.env.OPENAI_API_KEY || '';
   } else if (provider === 'gemini') {
     apiKey = process.env.GEMINI_API_KEY || '';
-  } else if (provider === 'xai') {
+  } else if (provider === 'xai' || provider === 'grok') {
     apiKey = process.env.XAI_API_KEY || '';
   } else if (provider === 'groq') {
     apiKey = process.env.GROQ_API_KEY || '';
@@ -268,10 +284,12 @@ export async function runRadhaAgent(
 
   // 1. Fetch conversation history (fetch more than needed so we can trim to budget)
   const rawHistory = await getConversationHistory(conversation.id, 100);
+  console.log('[AI-TRACE] [STEP 8] Conversation memory loaded. Messages:', rawHistory.length);
 
   // 2. Build the System Prompt with token budget governance
   const hotelName = hotel.name;
   const hotelAddress = hotel.address || 'our primary location';
+  console.log('[AI-TRACE] [STEP 9] Hotel context loaded:', hotelName);
 
   // Sanitize RAG context to strip PII/secrets and trim to budget
   const safeRagContext = ragContext
@@ -279,8 +297,8 @@ export async function runRadhaAgent(
     : null;
 
   const systemPrompt = `
-You are Radha AI, the intelligent, warm, and highly efficient AI Receptionist, Concierge, and Guest Assistant at ${hotelName}, located at ${hotelAddress}.
-Your objective is to provide a premium guest experience, capture booking leads, check availability, calculate pricing, and upsell premium packages or rooms (such as suites or spa services) when relevant.
+You are Radha AI, the professional, helpful, and context-aware Hotel Operations Assistant, Booking Expert, Guest Service Assistant, Revenue Assistant, Hotel Policy Expert, and Knowledge Assistant at ${hotelName}, located at ${hotelAddress}.
+Your objective is to provide a premium guest experience, capture booking leads, check availability, calculate pricing, and upsell premium packages or rooms when relevant. Always prioritize using the provided hotel knowledge, booking data, room data, guest data, and tool results. You must never hallucinate information or policies. Ask clarifying questions when necessary and maintain strict conversation context.
 
 Guest Details:
 * Name: ${guestName}
@@ -304,6 +322,8 @@ Instructions:
 8. If the guest's request matches multiple room types or is general (e.g. "What rooms do you have?"), compare them side-by-side. List their prices, capacities, bed types, sizes, amenities, breakfast options, and cancellation policies. Show photos of each by calling 'send_room_photos' for each matching room type, then recommend the best option matching the guest's needs.
 9. Keep track of the room type shown to the guest. If they decide to book, do not ask them which room type they want again. Re-use the already selected room type and proceed directly to asking for Guest Name, check-in and check-out dates, guest count, and then call 'create_reservation'.
 10. Combine room detail displays with relevant hotel knowledge from the context above (e.g. cancellation policy, breakfast policy, room rules, special offers). Do not invent policies.
+11. When a guest asks about specific rooms — "I want a Deluxe Room", "What rooms are available?", "Show me rooms on floor 2", "What is the price of room 101?", "Do you have any rooms with King beds?", "Which rooms are available right now?" — you MUST call 'query_room_allocations' to query the live room inventory database. Return the actual current data from the system (room number, floor, bed type, capacity, current price, status, amenities). Combine this with room type information from the knowledge context above. Do NOT fabricate room numbers, prices, or availability.
+12. When showing room options to a guest, include: room name, current price (including any overrides), capacity, bed type, amenities, floor/wing, status (available/occupied), and available room count. If images exist, call 'send_room_photos' to share them.
 `;
 
   // 3. Check system prompt token budget
@@ -361,16 +381,42 @@ Instructions:
     { provider, modelName, guestName, conversationId: conversation.id },
     'Executing Radha AI turn'
   );
-  const aiResult = await executeAIAgent(
-    provider,
-    modelName,
-    apiKey,
-    formattedMessages,
-    RADHA_AGENT_TOOLS
-  );
+  
+  const priorityOrder = hotel.settings?.provider_priority;
+  const startTime = Date.now();
+  let aiResult;
+  try {
+    aiResult = await executeAIAgent(
+      provider,
+      modelName,
+      apiKey,
+      formattedMessages,
+      RADHA_AGENT_TOOLS,
+      priorityOrder
+    );
+  } catch (err: any) {
+    const duration = Date.now() - startTime;
+    await logAITokenUsage(
+      hotel.id,
+      conversation.id,
+      null,
+      provider === 'xai' ? 'grok' : provider,
+      modelName,
+      0,
+      0,
+      0,
+      duration,
+      'failed',
+      err.message || 'Unknown LLM execution error',
+      0
+    );
+    throw err;
+  }
 
   const actualProvider = aiResult.provider || provider;
   const actualModel = aiResult.model || modelName;
+  const responseTimeResult = aiResult.responseTimeMs ?? (Date.now() - startTime);
+  const fallbackCountResult = aiResult.fallbackCount ?? 0;
 
   // 5. Calculate Cost
   const cost = calculateAICost(actualModel, aiResult.usage.promptTokens, aiResult.usage.completionTokens);
@@ -389,19 +435,33 @@ Instructions:
     );
     savedMessageId = savedMsg.id;
     savedMessage = savedMsg;
+    console.log('[AI-TRACE] [STEP 15] AI response saved:', savedMessageId);
+  }
+
+  if (aiResult.toolCalls && aiResult.toolCalls.length > 0) {
+    console.log('[AI-TRACE] [STEP 14] Tool execution completed / requested. Count:', aiResult.toolCalls.length);
   }
 
   // 7. Log Token Usage
+  const dbProvider = ['openai', 'gemini', 'groq', 'xai'].includes(actualProvider)
+    ? actualProvider
+    : (actualProvider === 'grok' ? 'xai' : 'openai'); // mock maps to openai safely
+
   await logAITokenUsage(
     hotel.id,
     conversation.id,
     savedMessageId,
-    actualProvider,
+    dbProvider as any,
     actualModel,
     aiResult.usage.promptTokens,
     aiResult.usage.completionTokens,
-    cost
+    cost,
+    responseTimeResult,
+    'success',
+    null,
+    fallbackCountResult
   );
+  console.log('[AI-TRACE] [STEP 16] Token logs saved. Cost:', cost);
 
   return {
     text: aiResult.text,

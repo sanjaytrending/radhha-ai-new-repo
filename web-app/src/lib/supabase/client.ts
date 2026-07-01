@@ -1,36 +1,103 @@
 import { createClient } from '@supabase/supabase-js';
+import fs from 'fs';
+import path from 'path';
 
+const storageProvider = process.env.STORAGE_PROVIDER || 'supabase';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-// Enforce valid configuration check at module load
-const isProduction = process.env.NODE_ENV === 'production';
-const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('mock.supabase.co');
-const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key';
+// Check if credentials are placeholders or invalid
+const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('real-supabase-project-id') || supabaseUrl.includes('mock.supabase.co');
+const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key' || supabaseKey.includes('configured-for-production-real');
+const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 
-if (isPlaceholderUrl || isPlaceholderKey) {
-  if (isProduction) {
-    console.error('FATAL: Supabase credentials are missing or default placeholders in production.');
-    process.exit(1);
-  } else {
-    console.warn('WARNING: Running with placeholder Supabase credentials. Storage operations will fail.');
+// Local storage helper functions
+const localStorageHelper = {
+  upload: async (bucketName: string, filePath: string, fileBuffer: Buffer) => {
+    try {
+      const localPath = path.join(process.cwd(), 'public/uploads', bucketName, filePath);
+      fs.mkdirSync(path.dirname(localPath), { recursive: true });
+      fs.writeFileSync(localPath, fileBuffer);
+      return { data: { path: filePath }, error: null };
+    } catch (err: any) {
+      return { data: null, error: err };
+    }
+  },
+  remove: async (bucketName: string, paths: string[]) => {
+    try {
+      for (const p of paths) {
+        const localPath = path.join(process.cwd(), 'public/uploads', bucketName, p);
+        if (fs.existsSync(localPath)) {
+          fs.unlinkSync(localPath);
+        }
+      }
+      return { data: paths, error: null };
+    } catch (err: any) {
+      return { data: null, error: err };
+    }
+  },
+  getPublicUrl: (bucketName: string, filePath: string) => {
+    return `/uploads/${bucketName}/${filePath}`;
+  },
+  createSignedUrl: async (bucketName: string, filePath: string) => {
+    return `/uploads/${bucketName}/${filePath}`;
   }
-}
+};
 
 // Initialize Supabase admin client for server-side storage & DB tasks
-export const supabase = createClient(
-  supabaseUrl || 'https://mock.supabase.co',
-  supabaseKey || 'mock-key',
-  {
+let rawSupabaseClient: any = null;
+if (storageProvider === 'supabase' && !isSupabaseConfigInvalid) {
+  rawSupabaseClient = createClient(supabaseUrl!, supabaseKey!, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
+  });
+}
+
+// Intercept client calls to handle Local Storage or Configuration Errors
+export const supabase = {
+  get storage() {
+    if (storageProvider === 'supabase') {
+      if (isSupabaseConfigInvalid) {
+        throw new Error('Configuration Error: Supabase URL or Service Role Key is missing or invalid.');
+      }
+      return rawSupabaseClient.storage;
+    }
+    
+    // Local Storage Mock Client
+    return {
+      from: (bucketName: string) => ({
+        upload: async (filePath: string, fileBuffer: any, options?: any) => {
+          let buffer: Buffer;
+          if (Buffer.isBuffer(fileBuffer)) {
+            buffer = fileBuffer;
+          } else if (fileBuffer instanceof ArrayBuffer) {
+            buffer = Buffer.from(fileBuffer);
+          } else if (fileBuffer && typeof fileBuffer.arrayBuffer === 'function') {
+            buffer = Buffer.from(await fileBuffer.arrayBuffer());
+          } else {
+            buffer = Buffer.from(fileBuffer);
+          }
+          return localStorageHelper.upload(bucketName, filePath, buffer);
+        },
+        remove: async (paths: string[]) => {
+          return localStorageHelper.remove(bucketName, paths);
+        },
+        getPublicUrl: (filePath: string) => {
+          return { data: { publicUrl: localStorageHelper.getPublicUrl(bucketName, filePath) } };
+        },
+        createSignedUrl: async (filePath: string, expiresIn: number) => {
+          const url = await localStorageHelper.createSignedUrl(bucketName, filePath);
+          return { data: { signedUrl: url }, error: null };
+        }
+      })
+    };
   }
-);
+} as any;
 
 /**
- * Uploads media file to Supabase Storage bucket.
+ * Uploads media file to storage.
  */
 export async function uploadMediaToSupabase(
   bucketName: string,
@@ -38,44 +105,70 @@ export async function uploadMediaToSupabase(
   fileBuffer: Buffer,
   contentType: string
 ): Promise<{ publicUrl: string; path: string }> {
-  const { data, error } = await supabase.storage
-    .from(bucketName)
-    .upload(filePath, fileBuffer, {
-      contentType,
-      upsert: true,
-    });
+  if (storageProvider === 'supabase') {
+    if (isSupabaseConfigInvalid) {
+      throw new Error('Configuration Error: Supabase URL or Service Role Key is missing or invalid.');
+    }
+    const { data, error } = await rawSupabaseClient.storage
+      .from(bucketName)
+      .upload(filePath, fileBuffer, {
+        contentType,
+        upsert: true,
+      });
 
-  if (error) {
-    console.error('[Supabase Storage Upload Failure]:', error);
-    throw new Error(`Supabase Storage upload failed: ${error.message}`);
+    if (error) {
+      console.error('[Supabase Storage Upload Failure]:', error);
+      throw new Error(`Supabase Storage upload failed: ${error.message}`);
+    }
+
+    const { data: urlData } = rawSupabaseClient.storage
+      .from(bucketName)
+      .getPublicUrl(filePath);
+
+    return {
+      publicUrl: urlData.publicUrl,
+      path: data.path,
+    };
   }
 
-  const { data: urlData } = supabase.storage
-    .from(bucketName)
-    .getPublicUrl(filePath);
+  // Local Storage
+  const { data, error } = await localStorageHelper.upload(bucketName, filePath, fileBuffer);
+  if (error) {
+    console.error('[Local Storage Upload Failure]:', error);
+    throw new Error(`Local Storage upload failed: ${error.message}`);
+  }
 
+  const publicUrl = localStorageHelper.getPublicUrl(bucketName, filePath);
   return {
-    publicUrl: urlData.publicUrl,
-    path: data.path,
+    publicUrl,
+    path: data?.path || filePath,
   };
 }
 
 /**
- * Generates a temporary signed URL for private bucket objects.
+ * Generates a temporary signed URL.
  */
 export async function getSignedStorageUrl(
   bucketName: string,
   filePath: string,
   expiresInSeconds: number = 3600
 ): Promise<string> {
-  const { data, error } = await supabase.storage
-    .from(bucketName)
-    .createSignedUrl(filePath, expiresInSeconds);
+  if (storageProvider === 'supabase') {
+    if (isSupabaseConfigInvalid) {
+      throw new Error('Configuration Error: Supabase URL or Service Role Key is missing or invalid.');
+    }
+    const { data, error } = await rawSupabaseClient.storage
+      .from(bucketName)
+      .createSignedUrl(filePath, expiresInSeconds);
 
-  if (error) {
-    console.error('[Supabase Storage Signed URL Failure]:', error);
-    throw new Error(`Failed to create signed storage link: ${error.message}`);
+    if (error) {
+      console.error('[Supabase Storage Signed URL Failure]:', error);
+      throw new Error(`Failed to create signed storage link: ${error.message}`);
+    }
+
+    return data.signedUrl;
   }
 
-  return data.signedUrl;
+  // Local Storage
+  return localStorageHelper.getPublicUrl(bucketName, filePath);
 }

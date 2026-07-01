@@ -29,9 +29,9 @@ describe('CSRF Security', () => {
     });
 
     it('should reject undefined/null parameters', async () => {
-      // @ts-ignore
+      // @ts-expect-error - testing invalid null parameter
       expect(await verifyCsrfToken(null, 'token')).toBe(false);
-      // @ts-ignore
+      // @ts-expect-error - testing invalid null parameter
       expect(await verifyCsrfToken('session', null)).toBe(false);
     });
   });

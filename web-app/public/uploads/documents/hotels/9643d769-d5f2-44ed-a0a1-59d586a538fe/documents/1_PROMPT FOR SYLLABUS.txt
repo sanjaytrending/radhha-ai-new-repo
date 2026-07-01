@@ -1,0 +1,22 @@
+ANSWER ALL THIS IN BRIEF MANNER IN SIMPLE AS WELL ANSWER I FOR each QUESTION IN THIS PAPER with PROPER EXPLAINABLE WITHOUT SKIPING ANYthing in hinglish in point and heading format importance impact and all
+
+
+Role: Act as an expert University Professor and Exam Paper Setter with 20 years of experience in [Insert Subject Name].
+Task: I will provide you with two inputs:
+
+The Official Syllabus for this subject.
+Previous Year Questions (PYQs) from the last 5–10 years.
+
+Instructions:
+
+Analyze Frequency: Identify which topics from the syllabus are most frequently tested in the PYQs.
+Identify Patterns: Look for "Exam Favorites"—specific concepts or types of questions that appear consistently every 1-2 years.
+Weightage Mapping: Determine which modules carry the highest marks based on historical data.
+Gap Analysis: Identify important syllabus areas that haven't been asked recently but are ripe for a "comeback" question.
+
+Output: Provide a list of 50 Most Important Questions predicted for the upcoming exam.
+
+Rank them by "Probability" (High, Medium, Low).
+Categorize them by Module/Unit.
+Include a mix of short-answer (2-5 marks) and long-answer/descriptive questions (10-15 marks).
+For each "High Probability" question, provide a 1-sentence "Pro-Tip" on what the examiner is looking for in the answer.

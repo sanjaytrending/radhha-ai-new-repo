@@ -45,12 +45,12 @@ export async function GET(req: Request) {
 }
 
 // RAG Vector search context lookup helper (reused for WhatsApp routing)
-async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq'): Promise<string> {
+async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok'): Promise<string> {
   try {
     let embedProvider: 'openai' | 'gemini' = 'gemini';
     if (provider === 'openai') {
       embedProvider = 'openai';
-    } else if (provider === 'xai' || provider === 'groq') {
+    } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
       embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
     }
     const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
@@ -239,7 +239,7 @@ export async function POST(req: Request) {
     const appSecret = process.env.WHATSAPP_APP_SECRET;
     const isDevMode = process.env.WHATSAPP_DEV_MODE === 'true' && process.env.NODE_ENV !== 'production';
 
-    if (!isDevMode) {
+    if (!isDevMode || signature) {
       if (!signature || !appSecret) {
         logSecurityEvent(null, null, 'invalid_webhook_signature', 'high', clientIp, {
           reason: 'Missing signature header or app secret key configuration.'

@@ -426,7 +426,7 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
         INSERT INTO daily_staff_metrics (
           hotel_id, staff_id, date, conversations_handled, takeovers_count, avg_response_seconds
         )
-        SELECT $1, unnest($2::text[]), $3, unnest($4::integer[]), unnest($5::integer[]), unnest($6::integer[])
+        SELECT $1, unnest($2::uuid[]), $3, unnest($4::integer[]), unnest($5::integer[]), unnest($6::integer[])
         ON CONFLICT (hotel_id, staff_id, date) DO UPDATE SET
           conversations_handled = EXCLUDED.conversations_handled,
           takeovers_count = EXCLUDED.takeovers_count,

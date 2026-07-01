@@ -18,8 +18,10 @@ export interface AIResponse {
     completionTokens: number;
   };
   toolCalls?: AIToolCall[];
-  provider?: 'openai' | 'gemini' | 'xai' | 'groq';
+  provider?: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
   model?: string;
+  responseTimeMs?: number;
+  fallbackCount?: number;
 }
 
 export async function callOpenAI(

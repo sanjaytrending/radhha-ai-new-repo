@@ -44,6 +44,13 @@ const sendRoomPhotosSchema = z.object({
   room_type_name: z.string().max(200).optional().nullable(),
 });
 
+const queryRoomAllocationsSchema = z.object({
+  room_type_id: z.string().regex(uuidRegex).optional().nullable(),
+  room_type_name: z.string().max(200).optional().nullable(),
+  status: z.string().max(20).optional().nullable(),
+  floor: z.number().int().optional().nullable(),
+});
+
 /**
  * Validates AI tool call arguments against the corresponding Zod schema.
  * Returns a sanitized/parsed args object or throws an error with a clear message.
@@ -60,6 +67,8 @@ function validateToolArgs(toolName: string, args: unknown): Record<string, unkno
       return escalateToHumanSchema.parse(args);
     case 'send_room_photos':
       return sendRoomPhotosSchema.parse(args);
+    case 'query_room_allocations':
+      return queryRoomAllocationsSchema.parse(args);
     default:
       return args as Record<string, unknown>;
   }
@@ -497,6 +506,77 @@ export async function executeAITool(
           result: {
             message: 'Successfully escalated to human staff.',
             status: 'human'
+          }
+        };
+      }
+
+      case 'query_room_allocations': {
+        const { room_type_id, room_type_name, status, floor } = args;
+
+        let query = `
+          SELECT ra.id, ra.room_number, ra.floor, ra.wing, ra.bed_type, ra.capacity,
+                 COALESCE(ra.price_override, ra.base_price) as current_price,
+                 ra.base_price, ra.price_override, ra.status, ra.notes, ra.amenities_override,
+                 ra.display_order, rt.name as room_type_name, rt.description as room_type_description,
+                 rt.amenities as room_type_amenities, rt.room_size, rt.breakfast_included
+          FROM room_allocations ra
+          JOIN room_types rt ON ra.room_type_id = rt.id
+          WHERE ra.hotel_id = $1 AND ra.is_deleted = FALSE AND ra.is_active = TRUE
+        `;
+        const params: any[] = [hotelId];
+        let paramIdx = 2;
+
+        if (room_type_id) {
+          query += ` AND ra.room_type_id = $${paramIdx++}`;
+          params.push(room_type_id);
+        } else if (room_type_name) {
+          query += ` AND LOWER(rt.name) LIKE LOWER($${paramIdx++})`;
+          params.push(`%${room_type_name.trim()}%`);
+        }
+
+        if (status) {
+          query += ` AND ra.status = $${paramIdx++}`;
+          params.push(status);
+        }
+
+        if (floor !== null && floor !== undefined) {
+          query += ` AND ra.floor = $${paramIdx++}`;
+          params.push(floor);
+        }
+
+        query += ` ORDER BY ra.display_order ASC, ra.room_number ASC LIMIT 20`;
+
+        const res = await db.tenantQuery(hotelId, query, params);
+
+        const rooms = res.rows.map((r: any) => ({
+          room_number: r.room_number,
+          floor: r.floor,
+          wing: r.wing,
+          bed_type: r.bed_type,
+          capacity: r.capacity,
+          current_price: parseFloat(r.current_price),
+          status: r.status,
+          amenities: (r.amenities_override && r.amenities_override.length > 0) ? r.amenities_override : (r.room_type_amenities || []),
+          notes: r.notes,
+          room_type_name: r.room_type_name,
+          room_type_description: r.room_type_description,
+          room_size: r.room_size,
+          breakfast_included: r.breakfast_included,
+        }));
+
+        writeAuditLog(null, hotelId, 'AI_TOOL_QUERY_ROOM_ALLOCATIONS', 'conversations', conversationId, null, clientIp, null, {
+          room_type_id,
+          room_type_name,
+          status,
+          floor,
+          rooms_found: rooms.length
+        });
+
+        return {
+          success: true,
+          result: {
+            room_count: rooms.length,
+            rooms
           }
         };
       }

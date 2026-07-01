@@ -22,7 +22,9 @@ import {
   Menu,
   X,
   Bot,
-  BedDouble
+  BedDouble,
+  Activity,
+  BookOpen
 } from 'lucide-react';
 
 import { disconnectSocketClient } from '@/lib/socket/client';
@@ -43,6 +45,7 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'AI Console', path: '/dashboard/ai-test', icon: Bot, roles: ['Super Admin', 'Hotel Admin'] },
+    { name: 'Knowledge', path: '/dashboard/knowledge', icon: BookOpen, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'Settings', path: '/dashboard/settings', icon: Settings, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
   ];
 

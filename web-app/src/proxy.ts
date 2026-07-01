@@ -105,6 +105,8 @@ export async function proxy(req: NextRequest) {
     pathname === '/api/health' ||
     pathname === '/api/chat/message' ||
     pathname === '/api/chat/messages' ||
+    pathname === '/api/csrf' ||
+    pathname === '/api/session-verify' ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/whatsapp/webhook') ||
     pathname.startsWith('/api/onboarding') ||
@@ -136,7 +138,7 @@ export async function proxy(req: NextRequest) {
       isValid = cachedValidity;
     } else {
       try {
-        const verifyRes = await fetch(`${url.origin}/api/auth/session/verify`, {
+        const verifyRes = await fetch(`${url.origin}/api/session-verify`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -254,7 +256,9 @@ export async function proxy(req: NextRequest) {
     scriptSrc,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     `img-src 'self' data: https:`,
-    `connect-src 'self' https: wss: https://api.razorpay.com`,
+    isDev
+      ? `connect-src 'self' http: ws: https: wss: https://api.razorpay.com`
+      : `connect-src 'self' https: wss: https://api.razorpay.com`,
     `font-src 'self' https://fonts.gstatic.com data:`,
     `frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com`,
     `frame-ancestors 'none'`,

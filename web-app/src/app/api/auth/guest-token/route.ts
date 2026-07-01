@@ -75,7 +75,8 @@ export async function POST(req: Request) {
         sub: `guest_${conversation_id}`,
         conversation_id,
         hotel_id,
-        role: 'guest'
+        role: 'guest',
+        aud: 'websocket'
       },
       jwtSecret,
       { expiresIn: '15m' }
