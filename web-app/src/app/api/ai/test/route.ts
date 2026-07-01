@@ -122,11 +122,28 @@ export async function POST(req: NextRequest) {
       try {
         const ragStart = Date.now();
         const provider = hotel.model_config.provider || 'gemini';
-        const embedModel = provider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
-        const apiKey: string = provider === 'openai' ? openaiKey! : geminiKey!;
+        let embedProvider = provider;
+        let embedModel = 'text-embedding-004';
+        let apiKey = geminiKey;
+
+        if (provider === 'xai' || provider === 'groq') {
+          if (geminiKey) {
+            embedProvider = 'gemini';
+            embedModel = 'text-embedding-004';
+            apiKey = geminiKey;
+          } else {
+            embedProvider = 'openai';
+            embedModel = 'text-embedding-3-small';
+            apiKey = openaiKey;
+          }
+        } else if (provider === 'openai') {
+          embedProvider = 'openai';
+          embedModel = 'text-embedding-3-small';
+          apiKey = openaiKey;
+        }
 
         if (apiKey) {
-          const embedRes = await generateEmbedding(provider, embedModel, apiKey, guest_message);
+          const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, guest_message);
           const searchQuery = `
             SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score, e.document_name, e.chunk_index
             FROM embeddings e

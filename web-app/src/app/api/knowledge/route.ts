@@ -69,10 +69,33 @@ export async function POST(req: NextRequest) {
       `SELECT model_config FROM hotels WHERE id = $1`,
       [hotelId]
     );
-    const modelConfig = hotelConfig.rows[0]?.model_config || { provider: 'gemini', model: 'gemini-2.0-flash' };
-    const provider = modelConfig.provider || 'gemini';
-    const embedModel = provider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
-    const apiKey: string = provider === 'openai' ? openaiKey! : geminiKey!;
+    const modelConfig = hotelConfig.rows[0]?.model_config || { provider: 'xai', model: 'grok-2-1212' };
+    const provider = modelConfig.provider || 'xai';
+    let embedProvider = provider;
+    let embedModel = 'text-embedding-004';
+    let apiKey = geminiKey;
+
+    if (provider === 'xai' || provider === 'groq') {
+      if (geminiKey) {
+        embedProvider = 'gemini';
+        embedModel = 'text-embedding-004';
+        apiKey = geminiKey;
+      } else {
+        embedProvider = 'openai';
+        embedModel = 'text-embedding-3-small';
+        apiKey = openaiKey;
+      }
+    } else if (provider === 'openai') {
+      embedProvider = 'openai';
+      embedModel = 'text-embedding-3-small';
+      apiKey = openaiKey;
+    }
+
+    if (!apiKey) {
+      return NextResponse.json({
+        error: 'AI provider API key not configured for embedding.',
+      }, { status: 500 });
+    }
 
     const results: Array<{ fileName: string; success: boolean; documentId?: string; error?: string; chunks?: number }> = [];
 
@@ -149,7 +172,7 @@ export async function POST(req: NextRequest) {
           let embeddedChunks = 0;
           for (let i = 0; i < chunks.length; i++) {
             try {
-              const embedRes = await generateEmbedding(provider, embedModel, apiKey, chunks[i]);
+              const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, chunks[i]);
               await client.query(
                 `INSERT INTO embeddings (
                   hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version

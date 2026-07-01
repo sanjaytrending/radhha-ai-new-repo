@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
         hotel_name.trim(),
         data.hotel_address?.trim() || null,
         JSON.stringify(hotelSettings),
-        JSON.stringify({ provider: 'gemini', model: 'gemini-2.0-flash' }),
+        JSON.stringify({ provider: 'xai', model: 'grok-2-1212' }),
       ]
     );
     const hotelId = hotelRes.rows[0].id;

@@ -18,6 +18,8 @@ export interface AIResponse {
     completionTokens: number;
   };
   toolCalls?: AIToolCall[];
+  provider?: 'openai' | 'gemini' | 'xai' | 'groq';
+  model?: string;
 }
 
 export async function callOpenAI(

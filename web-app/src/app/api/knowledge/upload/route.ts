@@ -46,13 +46,29 @@ export async function POST(req: Request) {
     }
 
     const provider = hotel.model_config.provider;
-    // For embeddings, use default standard models
-    const embedModel = provider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
-    const apiKey = provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
+    let embedProvider = provider;
+    let embedModel = 'text-embedding-004';
+    let apiKey = process.env.GEMINI_API_KEY;
+
+    if (provider === 'xai' || provider === 'groq') {
+      if (process.env.GEMINI_API_KEY) {
+        embedProvider = 'gemini';
+        embedModel = 'text-embedding-004';
+        apiKey = process.env.GEMINI_API_KEY;
+      } else {
+        embedProvider = 'openai';
+        embedModel = 'text-embedding-3-small';
+        apiKey = process.env.OPENAI_API_KEY;
+      }
+    } else if (provider === 'openai') {
+      embedProvider = 'openai';
+      embedModel = 'text-embedding-3-small';
+      apiKey = process.env.OPENAI_API_KEY;
+    }
 
     if (!apiKey) {
       return NextResponse.json(
-        { error: `API key for provider ${provider} is not configured on server.` },
+        { error: `API key for embedding fallback is not configured on server.` },
         { status: 500 }
       );
     }
@@ -144,7 +160,7 @@ export async function POST(req: Request) {
         const chunkText = chunks[i];
         
         // Generate Vector Embedding
-        const embedRes = await generateEmbedding(provider, embedModel, apiKey, chunkText);
+        const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, chunkText);
         totalTokens += embedRes.tokens;
         totalEmbeddingCost += embedRes.cost;
 

@@ -1,7 +1,40 @@
 import { describe, it, expect } from 'vitest';
-import { verifyOrigin } from './csrf';
+import { verifyOrigin, generateCsrfToken, verifyCsrfToken } from './csrf';
 
 describe('CSRF Security', () => {
+  describe('token generation & verification', () => {
+    const sessionToken = 'test-session-token-123456';
+
+    it('should generate a 64-char hex token', async () => {
+      const token = await generateCsrfToken(sessionToken);
+      expect(token).toHaveLength(64);
+      expect(/^[0-9a-f]{64}$/.test(token)).toBe(true);
+    });
+
+    it('should verify a valid token', async () => {
+      const token = await generateCsrfToken(sessionToken);
+      const isValid = await verifyCsrfToken(sessionToken, token);
+      expect(isValid).toBe(true);
+    });
+
+    it('should reject invalid token lengths', async () => {
+      const isValid = await verifyCsrfToken(sessionToken, 'invalid-token');
+      expect(isValid).toBe(false);
+    });
+
+    it('should reject a token generated for a different sessionToken', async () => {
+      const token = await generateCsrfToken(sessionToken);
+      const isValid = await verifyCsrfToken('different-session-token', token);
+      expect(isValid).toBe(false);
+    });
+
+    it('should reject undefined/null parameters', async () => {
+      // @ts-ignore
+      expect(await verifyCsrfToken(null, 'token')).toBe(false);
+      // @ts-ignore
+      expect(await verifyCsrfToken('session', null)).toBe(false);
+    });
+  });
   describe('verifyOrigin', () => {
     it('should return true when origin matches host', () => {
       expect(verifyOrigin('https://example.com', 'example.com')).toBe(true);

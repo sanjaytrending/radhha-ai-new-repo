@@ -14,7 +14,7 @@ export interface Hotel {
   address: string | null;
   settings: Record<string, any>;
   model_config: {
-    provider: 'openai' | 'gemini' | 'xai';
+    provider: 'openai' | 'gemini' | 'xai' | 'groq';
     model: string;
   };
   created_at: string;

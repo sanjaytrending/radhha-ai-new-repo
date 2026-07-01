@@ -74,7 +74,7 @@ const EMBEDDING_PRICING = {
  * Estimates or retrieves prompt tokens and calculates estimated cost in USD.
  */
 export async function generateEmbedding(
-  provider: 'openai' | 'gemini' | 'xai',
+  provider: 'openai' | 'gemini' | 'xai' | 'groq',
   model: string,
   apiKey: string,
   text: string
@@ -83,7 +83,7 @@ export async function generateEmbedding(
   let cleanModel = model.toLowerCase().trim();
   let cleanApiKey = apiKey;
 
-  if (cleanProvider === 'xai') {
+  if (cleanProvider === 'xai' || cleanProvider === 'groq') {
     if (process.env.GEMINI_API_KEY) {
       cleanProvider = 'gemini';
       cleanModel = 'text-embedding-004';
