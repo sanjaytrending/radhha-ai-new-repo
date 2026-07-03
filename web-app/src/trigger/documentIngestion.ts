@@ -46,7 +46,7 @@ export const ingestDocumentTask = task({
         "UPDATE knowledge_documents SET status = 'chunking' WHERE id = $1 AND hotel_id = $2",
         [payload.documentId, payload.hotelId]
       );
-      const chunks = chunkText(rawText, 1000, 200);
+      const chunks = chunkText(rawText, 2400, 360);
 
       if (chunks.length === 0) {
         throw new Error("No readable text content extracted from document");

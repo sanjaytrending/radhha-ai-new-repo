@@ -51,8 +51,8 @@ async function setupTestData() {
   try {
     await client.query('BEGIN');
     
-    // Bypass RLS for test setup
-    await client.query("SET LOCAL app.current_hotel_id = ''");
+    // Set RLS scope for test setup
+    await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [TEST_HOTEL_ID]);
 
     // Insert test Hotel
     await client.query(`
@@ -122,7 +122,8 @@ async function cleanupTestData() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query("SET LOCAL app.current_hotel_id = ''");
+    // Set RLS scope for test cleanup
+    await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [TEST_HOTEL_ID]);
     await client.query('DELETE FROM user_sessions WHERE hotel_id = $1', [TEST_HOTEL_ID]);
     await client.query('DELETE FROM users WHERE hotel_id = $1', [TEST_HOTEL_ID]);
     await client.query('DELETE FROM room_blocks WHERE hotel_id = $1', [TEST_HOTEL_ID]);
@@ -275,25 +276,25 @@ async function startLoadTest() {
   await setupTestData();
 
   // Spawning next.js server
-  console.log('[Spawn] Booting Next.js server on port 3000...');
-  const nextProcess = spawn('npx', ['next', 'start', '-p', '3000'], {
+  console.log('[Spawn] Booting Next.js server on port 3009...');
+  const nextProcess = spawn('npx', ['next', 'dev', '-p', '3009'], {
     shell: true,
     cwd: process.cwd(),
     env: { ...process.env, SKIP_ENV_VALIDATION: 'true' }
   });
 
   // Spawning WebSockets server
-  console.log('[Spawn] Booting WebSockets broker on port 4000...');
+  console.log('[Spawn] Booting WebSockets broker on port 4009...');
   const wsProcess = spawn('npx', ['tsx', 'src/index.ts'], {
     shell: true,
     cwd: path.join(process.cwd(), '../websocket-server'),
-    env: { ...process.env }
+    env: { ...process.env, PORT: '4009' } // Pass port 4009 to websocket server
   });
 
   try {
     // Wait for boot
-    await pollUrl('http://localhost:3000', 30000);
-    await pollUrl('http://localhost:4000', 30000);
+    await pollUrl('http://localhost:3009', 30000);
+    await pollUrl('http://localhost:4009', 30000);
     console.log('[Spawn] Servers are online and ready for load simulation.');
 
     // 1. Forge NextAuth dynamic session cookie JWT
@@ -329,7 +330,7 @@ async function startLoadTest() {
     const socketTokens: string[] = [];
     const socketTokenOptions = {
       hostname: 'localhost',
-      port: 3000,
+      port: 3009,
       path: '/api/auth/socket-token',
       method: 'GET',
       headers: { Cookie: cookieHeader },
@@ -353,14 +354,14 @@ async function startLoadTest() {
     // Simulate 50 concurrent dashboard users making parallel stats & bookings reads
     const statsOptions = {
       hostname: 'localhost',
-      port: 3000,
+      port: 3009,
       path: '/api/dashboard/stats',
       method: 'GET',
       headers: { Cookie: cookieHeader },
     };
     const bookingsGetOptions = {
       hostname: 'localhost',
-      port: 3000,
+      port: 3009,
       path: '/api/bookings',
       method: 'GET',
       headers: { Cookie: cookieHeader },
@@ -392,7 +393,7 @@ async function startLoadTest() {
       });
       const postOptions = {
         hostname: 'localhost',
-        port: 3000,
+        port: 3009,
         path: '/api/bookings',
         method: 'POST',
         headers: {
@@ -419,7 +420,7 @@ async function startLoadTest() {
       });
       const postOptions = {
         hostname: 'localhost',
-        port: 3000,
+        port: 3009,
         path: '/api/chat/messages',
         method: 'POST',
         headers: {
@@ -454,7 +455,7 @@ async function startLoadTest() {
     const clients: any[] = [];
     const wsLoad = socketTokens.map(async (token, idx) => {
       const connStart = Date.now();
-      const socket = socketClient('http://localhost:4000', {
+      const socket = socketClient('http://localhost:4009', {
         auth: { token },
         transports: ['websocket'],
       });

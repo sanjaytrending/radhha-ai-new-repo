@@ -11,10 +11,21 @@ import {
   Server,
   Terminal,
   Cpu,
-  ArrowUpRight
+  ArrowUpRight,
+  Users,
+  Activity,
+  Shield,
+  Layers,
+  ArrowRightLeft,
+  Smartphone
 } from 'lucide-react';
 import SecurityAlertsWidget from '@/components/dashboard/SecurityAlertsWidget';
 
+// Import newly created premium reusable design components
+import MetricCard from '@/components/ui/MetricCard';
+import CircularProgress from '@/components/ui/CircularProgress';
+import DataTable from '@/components/ui/DataTable';
+import StatusBadge from '@/components/ui/StatusBadge';
 
 interface DashboardStats {
   occupancy: {
@@ -49,6 +60,11 @@ interface DashboardStats {
     messages_30_days: number;
     cost_usd: number;
   };
+  operations: {
+    today_check_ins: number;
+    today_check_outs: number;
+    vip_guests: number;
+  };
 }
 
 interface HealthStatus {
@@ -81,7 +97,6 @@ interface AuditLog {
   timestamp: string;
 }
 
-
 export default function DashboardOverview() {
   const router = useRouter();
   const { data: session } = useSession();
@@ -89,6 +104,7 @@ export default function DashboardOverview() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'operations' | 'infra' | 'automation' | 'logs'>('operations');
 
   const hotelId = (session?.user as any)?.hotel_id;
 
@@ -121,10 +137,6 @@ export default function DashboardOverview() {
     return () => clearInterval(interval);
   }, [hotelId]);
 
-
-
-
-
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center text-xs text-neutral-500 font-mono">
@@ -137,6 +149,43 @@ export default function DashboardOverview() {
   const walkInCount = (stats?.bookings.sources.walk_in || 0) + (stats?.bookings.sources.phone_call || 0) + (stats?.bookings.sources.staff || 0);
   const onlineCount = (stats?.bookings.sources.website || 0) + (stats?.bookings.sources.whatsapp || 0) + (stats?.bookings.sources.ota || 0);
 
+  // DataTable audit columns configuration
+  const auditColumns = [
+    {
+      header: 'Timestamp',
+      accessorKey: (log: AuditLog) => new Date(log.timestamp).toLocaleString(),
+      sortable: true
+    },
+    {
+      header: 'Operator',
+      accessorKey: (log: AuditLog) => log.user_email || 'System / Hook'
+    },
+    {
+      header: 'Action',
+      accessorKey: (log: AuditLog) => (
+        <span className="font-semibold text-neutral-900 dark:text-white">
+          {log.action}
+        </span>
+      )
+    },
+    {
+      header: 'Target Module',
+      accessorKey: (log: AuditLog) => (
+        <span className="uppercase text-[10px] font-bold">
+          {log.entity_type}
+        </span>
+      )
+    },
+    {
+      header: 'Details (Diff)',
+      accessorKey: (log: AuditLog) => (
+        <span className="truncate max-w-[250px] text-[10px] text-neutral-500 block" title={JSON.stringify(log.metadata)}>
+          {JSON.stringify(log.metadata)}
+        </span>
+      )
+    }
+  ];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Header Panel */}
@@ -147,237 +196,278 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      {/* Operations Overview: High-Density 5-Column Grid */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {/* Occupancy Status Card */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Occupancy Status</span>
-            <Building className="h-4 w-4" />
-          </div>
-          <div className="mt-2">
-            <span className="text-xl font-bold">{stats?.occupancy.percentage ?? 0}%</span>
-            <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              {stats?.occupancy.booked_rooms ?? 0} Booked | {stats?.occupancy.vacant_rooms ?? 0} Vacant
-            </div>
-          </div>
-          <div className="mt-3.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-neutral-900 overflow-hidden">
-            <div 
-              className="h-full bg-neutral-900 dark:bg-white rounded-full transition-all"
-              style={{ width: `${stats?.occupancy.percentage}%` }}
-            />
-          </div>
-        </div>
+      {/* 6 Core KPI Metric Cards Grid */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {/* 1. Today's Occupancy */}
+        <MetricCard
+          title="Occupancy"
+          value={`${stats?.occupancy.percentage ?? 0}%`}
+          icon={Building}
+          description={`${stats?.occupancy.booked_rooms ?? 0} booked / ${stats?.occupancy.vacant_rooms ?? 0} vacant`}
+          progressBar={{ percentage: stats?.occupancy.percentage ?? 0 }}
+        />
 
-        {/* Room Revenue Card */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Revenue (30d)</span>
-            <DollarSign className="h-4 w-4" />
-          </div>
-          <div className="mt-2">
-            <span className="text-xl font-bold">
-              {stats?.revenue.amount_30_days != null
-                ? `₹${Number(stats.revenue.amount_30_days).toLocaleString('en-IN')}`
-                : '₹0'}
-            </span>
-            <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              Inc. taxes, less discounts
-            </div>
-          </div>
-          <div className="mt-3 text-[10px] text-neutral-400 font-mono">
-            Last 30 days
-          </div>
-        </div>
+        {/* 2. Today's Revenue */}
+        <MetricCard
+          title="Today's Revenue"
+          value={stats?.revenue.amount_30_days != null
+            ? `₹${Number(stats.revenue.amount_30_days).toLocaleString('en-IN')}`
+            : '₹0'}
+          icon={DollarSign}
+          description="Rolling 30 days"
+          iconClassName="text-emerald-500"
+        />
 
-        {/* Active Bookings Card */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Total Bookings (30d)</span>
-            <Calendar className="h-4 w-4" />
-          </div>
-          <div className="mt-2">
-            <span className="text-xl font-bold">{stats?.bookings.count_30_days}</span>
-            <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              {walkInCount} Walk-in/Call | {onlineCount} Online
-            </div>
-          </div>
-          <div className="mt-3">
-            <button 
-              onClick={() => router.push('/dashboard/bookings/calendar')}
-              className="inline-flex items-center text-[10px] font-bold text-neutral-900 hover:text-neutral-700 dark:text-white dark:hover:text-neutral-300"
-            >
-              Open Scheduler <ArrowUpRight className="ml-0.5 h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        {/* 3. Check-ins Today */}
+        <MetricCard
+          title="Check-ins"
+          value={stats?.operations.today_check_ins ?? 0}
+          icon={Calendar}
+          description="Arriving today"
+          iconClassName="text-indigo-500"
+        />
 
-        {/* Active Communications Queue */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Active Chat Queues</span>
-            <MessageSquare className="h-4 w-4" />
-          </div>
-          <div className="mt-2">
-            <span className="text-xl font-bold">{stats?.chats.active_count}</span>
-            <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              Guests waiting for response
-            </div>
-          </div>
-          <div className="mt-3">
-            <button 
-              onClick={() => router.push('/dashboard/chats')}
-              className="inline-flex items-center text-[10px] font-bold text-neutral-900 hover:text-neutral-700 dark:text-white dark:hover:text-neutral-300"
-            >
-              View Message Queues <ArrowUpRight className="ml-0.5 h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        {/* 4. Check-outs Today */}
+        <MetricCard
+          title="Check-outs"
+          value={stats?.operations.today_check_outs ?? 0}
+          icon={ArrowRightLeft}
+          description="Departing today"
+          iconClassName="text-blue-500"
+        />
 
-        {/* Room Block / Holds Card */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-neutral-400">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Room Holds</span>
-            <Building className="h-4 w-4" />
-          </div>
-          <div className="mt-2">
-            <span className="text-xl font-bold">{stats?.occupancy.blocked_rooms}</span>
-            <div className="mt-1 text-[10px] text-neutral-500 font-mono">
-              Maintenance or Cleaning
-            </div>
-          </div>
-          <div className="mt-3">
-            <button 
-              onClick={() => router.push('/dashboard/bookings/calendar')}
-              className="inline-flex items-center text-[10px] font-bold text-neutral-900 hover:text-neutral-700 dark:text-white dark:hover:text-neutral-300"
-            >
-              Manage holds <ArrowUpRight className="ml-0.5 h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        {/* 5. VIP Guests */}
+        <MetricCard
+          title="VIP Guests"
+          value={stats?.operations.vip_guests ?? 0}
+          icon={Users}
+          description="Agg. Spend ≥ ₹10k"
+          iconClassName="text-amber-500"
+        />
+
+        {/* 6. Pending Tasks (Chats Queue) */}
+        <MetricCard
+          title="Pending Chats"
+          value={stats?.chats.active_count ?? 0}
+          icon={MessageSquare}
+          description="Needs response"
+          iconClassName="text-rose-500"
+        />
       </div>
 
-      {/* Grid: Infrastructure Logs vs Support Analytics */}
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* System Health / Operations Monitor (Database, AV, Worker Queue) */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Hotel Infrastructure Health</h2>
-            <Server className="h-4 w-4 text-neutral-400" />
-          </div>
+      {/* Specialized Category Tabs Navigation */}
+      <div className="border-b border-neutral-200 dark:border-neutral-800">
+        <nav className="flex space-x-6">
+          {[
+            { id: 'operations', label: 'Operations & Channels', icon: Building },
+            { id: 'infra', label: 'Infrastructure Health', icon: Server },
+            { id: 'automation', label: 'Automation Metrics', icon: Cpu },
+            { id: 'logs', label: 'Audit Trails & Alerts', icon: Terminal }
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex items-center gap-2 border-b-2 py-3 px-1 text-sm font-semibold transition-colors ${
+                  activeTab === tab.id
+                    ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+                    : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-          <div className="grid gap-3 grid-cols-3">
-            {/* Database */}
-            <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-center border border-neutral-100 dark:border-neutral-900/50">
-              <span className="text-[9px] font-semibold text-neutral-400 uppercase tracking-wider">PMS Database</span>
-              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1">ONLINE</p>
-              <span className="text-[9px] text-neutral-400 font-mono">{health?.database.latency_ms}ms latency</span>
+      {/* Tab Panels Contents */}
+      <div className="mt-4">
+        {/* Panel 1: Operations Overview & Booking Channels */}
+        {activeTab === 'operations' && (
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Occupancy detailed breakdown */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xs">
+              <div className="space-y-4 flex-1 w-full">
+                <h3 className="text-sm font-bold text-neutral-800 dark:text-white">Occupancy & Room Breakdown</h3>
+                <div className="space-y-3">
+                  <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                    <span className="text-neutral-500">Booked Rooms (Today)</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{stats?.occupancy.booked_rooms}</span>
+                  </div>
+                  <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                    <span className="text-neutral-500">Vacant Rooms (Today)</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{stats?.occupancy.vacant_rooms}</span>
+                  </div>
+                  <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                    <span className="text-neutral-500">Room Holds (Maintenance)</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{stats?.occupancy.blocked_rooms}</span>
+                  </div>
+                  <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                    <span className="text-neutral-500">Aggregated Total Rooms</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{stats?.occupancy.total_rooms}</span>
+                  </div>
+                </div>
+              </div>
+              
+              {/* Premium CircularProgress Indicator */}
+              <div className="flex-shrink-0">
+                <CircularProgress 
+                  value={stats?.occupancy.percentage ?? 0} 
+                  size={140}
+                  strokeWidth={12}
+                  subLabel="Occupancy"
+                  colorClass="text-indigo-600 dark:text-indigo-400"
+                />
+              </div>
             </div>
 
-            {/* ClamAV network node */}
-            <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-center border border-neutral-100 dark:border-neutral-900/50">
-              <span className="text-[9px] font-semibold text-neutral-400 uppercase tracking-wider">Antivirus Scanner</span>
-              <p className={`text-xs font-bold mt-1 ${health?.clamav.status === 'online' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`}>
-                {health?.clamav.status.toUpperCase()}
-              </p>
-              <span className="text-[9px] text-neutral-400 font-mono">Media Scan Engine</span>
+            {/* Channels Split */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-4 shadow-xs">
+              <h3 className="text-sm font-bold text-neutral-800 dark:text-white">Booking Channels & Platforms</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-100 dark:border-neutral-900">
+                  <span className="text-[10px] text-neutral-400 font-semibold uppercase">Walk-in & Staff</span>
+                  <p className="text-base font-bold mt-1 text-neutral-800 dark:text-neutral-200">{walkInCount} Bookings</p>
+                </div>
+                <div className="p-3 rounded-lg bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-100 dark:border-neutral-900">
+                  <span className="text-[10px] text-neutral-400 font-semibold uppercase">Online & WhatsApp</span>
+                  <p className="text-base font-bold mt-1 text-indigo-600 dark:text-indigo-400">{onlineCount} Bookings</p>
+                </div>
+              </div>
+              <div className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400 grid grid-cols-3 gap-2">
+                <div>Website: {stats?.bookings.sources.website || 0}</div>
+                <div>WhatsApp: {stats?.bookings.sources.whatsapp || 0}</div>
+                <div>Walk-in: {stats?.bookings.sources.walk_in || 0}</div>
+                <div>OTA Agents: {stats?.bookings.sources.ota || 0}</div>
+                <div>Phone Call: {stats?.bookings.sources.phone_call || 0}</div>
+                <div>Staff input: {stats?.bookings.sources.staff || 0}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Panel 2: Infrastructure Health */}
+        {activeTab === 'infra' && (
+          <div className="grid gap-6 md:grid-cols-3">
+            {/* Database stats */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">PMS Database Connection</span>
+                <Activity className="h-4 w-4 text-emerald-500" />
+              </div>
+              <div className="mt-2">
+                <StatusBadge variant="success">Online</StatusBadge>
+                <div className="text-xs text-neutral-500 mt-2.5">
+                  Latency Response: <span className="font-mono text-neutral-800 dark:text-neutral-200">{health?.database.latency_ms} ms</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Antivirus scanning details */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">ClamAV Antivirus Scanner</span>
+                <Shield className="h-4 w-4 text-emerald-500" />
+              </div>
+              <div className="mt-2">
+                <StatusBadge variant={health?.clamav.status === 'online' ? 'success' : 'warning'}>
+                  {health?.clamav.status || 'Offline'}
+                </StatusBadge>
+                <div className="text-xs text-neutral-500 mt-2.5">
+                  Engine Host: <span className="font-mono">{health?.clamav.host}:{health?.clamav.port}</span>
+                </div>
+              </div>
             </div>
 
             {/* Background Workers Queue */}
-            <div className="rounded-lg bg-neutral-50 dark:bg-neutral-900/50 p-3 text-center border border-neutral-100 dark:border-neutral-900/50">
-              <span className="text-[9px] font-semibold text-neutral-400 uppercase tracking-wider">Worker Queue</span>
-              <p className="text-xs font-bold text-neutral-800 dark:text-neutral-200 mt-1">
-                {health ? (health.background_queue.queued + health.background_queue.processing) : 0}
-              </p>
-              <span className="text-[9px] text-neutral-400 font-mono">Active Jobs</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Automation Status (AI Supporting Operations Panel) */}
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Automated Concierge Logs (AI/WhatsApp)</h2>
-            <Cpu className="h-4 w-4 text-neutral-400" />
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs rounded-lg border border-neutral-100 dark:border-neutral-900/60 p-3">
-              <div>
-                <p className="font-semibold text-neutral-800 dark:text-neutral-200">RAG Document Matches (30d)</p>
-                <p className="text-[10px] text-neutral-500">{stats?.ai_metrics.executions_30_days} queries executed</p>
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Background Worker Queue</span>
+                <Layers className="h-4 w-4 text-indigo-500" />
               </div>
-              <div className="text-right">
-                <span className="font-bold text-neutral-800 dark:text-neutral-200 block">${stats?.ai_metrics.cost_usd}</span>
-                <span className="text-[9px] text-neutral-400 font-mono">Token billing</span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-xs rounded-lg border border-neutral-100 dark:border-neutral-900/60 p-3">
-              <div>
-                <p className="font-semibold text-neutral-800 dark:text-neutral-200">WhatsApp Dispatch (30d)</p>
-                <p className="text-[10px] text-neutral-500">{stats?.whatsapp_metrics.messages_30_days} API notifications</p>
-              </div>
-              <div className="text-right">
-                <span className="font-bold text-neutral-800 dark:text-neutral-200 block">${stats?.whatsapp_metrics.cost_usd}</span>
-                <span className="text-[9px] text-neutral-400 font-mono">Meta rate tier</span>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-mono">
+                <div>Queued: {health?.background_queue.queued ?? 0}</div>
+                <div>Processing: {health?.background_queue.processing ?? 0}</div>
+                <div>Completed: {health?.background_queue.completed ?? 0}</div>
+                <div>Failed: {health?.background_queue.failed ?? 0}</div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* Security Incident Alerts Widget */}
-      {session && session.user && ((session.user as any).role === 'Hotel Admin' || (session.user as any).role === 'Super Admin') && (
-        <SecurityAlertsWidget 
-          hotelId={(session.user as any).hotel_id} 
-          sessionToken={(session.user as any).sessionToken} 
-          userRole={(session.user as any).role} 
-        />
-      )}
+        {/* Panel 3: Automation Analytics (AI & WhatsApp costs) */}
+        {activeTab === 'automation' && (
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* AI RAG usage */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-neutral-800 dark:text-white">AI Concierge & RAG Execution Logs</h3>
+                <Cpu className="h-4 w-4 text-indigo-500" />
+              </div>
+              <div className="space-y-3">
+                <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                  <span className="text-neutral-500">Executions (Last 30 Days)</span>
+                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{stats?.ai_metrics.executions_30_days}</span>
+                </div>
+                <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                  <span className="text-neutral-500">Cumulative Cost (USD)</span>
+                  <span className="font-bold text-emerald-500 font-mono">${stats?.ai_metrics.cost_usd}</span>
+                </div>
+              </div>
+            </div>
 
-      {/* Audit Logs Viewer Module: Dense Monospace log */}
-      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 shadow-xs">
-        <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3 mb-3">
-          <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-neutral-400" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">PMS Operations Audit Trails</h2>
+            {/* WhatsApp rate tier billing */}
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-neutral-800 dark:text-white">Meta WhatsApp Gateway Pricing</h3>
+                <Smartphone className="h-4 w-4 text-emerald-500" />
+              </div>
+              <div className="space-y-3">
+                <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                  <span className="text-neutral-500">Notifications Sent (Last 30 Days)</span>
+                  <span className="font-bold text-neutral-800 dark:text-neutral-200">{stats?.whatsapp_metrics.messages_30_days}</span>
+                </div>
+                <div className="flex justify-between text-xs border-b border-neutral-100 dark:border-neutral-900 pb-2">
+                  <span className="text-neutral-500">Total Meta Cost (USD)</span>
+                  <span className="font-bold text-emerald-500 font-mono">${stats?.whatsapp_metrics.cost_usd}</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <span className="text-[10px] text-neutral-400 font-mono">Real-time system events logging</span>
-        </div>
+        )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[11px] border-collapse font-mono">
-            <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-800 text-neutral-400/80">
-                <th className="py-2 font-medium">Timestamp</th>
-                <th className="py-2 font-medium">Operator</th>
-                <th className="py-2 font-medium">Action</th>
-                <th className="py-2 font-medium">Target Module</th>
-                <th className="py-2 font-medium">Details (Diff)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900 text-neutral-700 dark:text-neutral-300">
-              {auditLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-4 text-center text-neutral-500">No operational audit logs synced.</td>
-                </tr>
-              ) : (
-                auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/10">
-                    <td className="py-2">{new Date(log.timestamp).toLocaleString()}</td>
-                    <td className="py-2 truncate max-w-[120px]" title={log.user_email || 'System'}>{log.user_email || 'System / Hook'}</td>
-                    <td className="py-2 font-semibold text-neutral-900 dark:text-white">{log.action}</td>
-                    <td className="py-2 uppercase text-[10px] font-bold">{log.entity_type}</td>
-                    <td className="py-2 truncate max-w-[250px] text-[10px] text-neutral-500" title={JSON.stringify(log.metadata)}>
-                      {JSON.stringify(log.metadata)}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {/* Panel 4: Security Alerts & Monospace Audit Trails */}
+        {activeTab === 'logs' && (
+          <div className="space-y-6">
+            {/* Security Alerts Widget */}
+            {session && session.user && ((session.user as any).role === 'Hotel Admin' || (session.user as any).role === 'Super Admin') && (
+              <SecurityAlertsWidget 
+                hotelId={(session.user as any).hotel_id} 
+                sessionToken={(session.user as any).sessionToken} 
+                userRole={(session.user as any).role} 
+              />
+            )}
+
+            {/* Audit Logs Table wrapper with premium DataTable */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Terminal className="h-4.5 w-4.5 text-neutral-400" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400">PMS Operations Audit Trails</h3>
+                </div>
+              </div>
+              <DataTable
+                columns={auditColumns}
+                data={auditLogs}
+                searchPlaceholder="Search audit events (e.g. login, insert)..."
+                searchKey="action"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

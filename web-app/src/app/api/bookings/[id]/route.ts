@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { logBookingHistory, logAnalyticsEvent } from '@/lib/bookings';
+import { logBookingHistory, logAnalyticsEvent, calculatePricingDetails } from '@/lib/bookings';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { notifyBookingCancelled } from '@/lib/notifications';
 import { writeAuditLog, logSecurityEvent } from '@/lib/security/audit';
@@ -166,7 +166,8 @@ export async function PATCH(
 
     // 1. Fetch original booking row with lock
     const originalQuery = `
-      SELECT b.id, b.status, b.payment_status, b.room_id, b.check_in, b.check_out, b.total_amount, b.booking_reference,
+      SELECT b.id, b.status, b.payment_status, b.room_id, b.check_in, b.check_out,
+             b.subtotal, b.tax_amount, b.discount_amount, b.total_amount, b.booking_reference,
              b.guest_id, g.name as guest_name, g.phone as guest_phone, g.email as guest_email
       FROM bookings b
       JOIN guests g ON b.guest_id = g.id

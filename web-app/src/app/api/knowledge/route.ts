@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         const sanitizedText = scrubPIIAndSecrets(rawText);
 
         // Chunk
-        const chunks = chunkText(sanitizedText, 1000, 200);
+        const chunks = chunkText(sanitizedText, 2400, 360);
 
         if (chunks.length === 0) {
           results.push({
@@ -422,7 +422,7 @@ export async function PUT(req: NextRequest) {
         return NextResponse.json({ error: 'AI provider API key not configured for embedding' }, { status: 500 });
       }
 
-      const chunks = chunkText(doc.content, 1000, 200);
+      const chunks = chunkText(doc.content, 2400, 360);
       if (chunks.length === 0) {
         return NextResponse.json({ error: 'No content to embed' }, { status: 400 });
       }

@@ -5,8 +5,8 @@
  */
 export function chunkText(
   text: string,
-  chunkSize: number = 1000,
-  chunkOverlap: number = 200
+  chunkSize: number = 2400,
+  chunkOverlap: number = 360
 ): string[] {
   const chunks: string[] = [];
   let currentIndex = 0;

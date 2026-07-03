@@ -116,6 +116,33 @@ export async function GET(req: Request) {
     const whatsappMessages = parseInt(whatsappUsageRes.rows[0]?.msg_count || '0');
     const whatsappCostUSD = parseFloat(whatsappUsageRes.rows[0]?.total_cost || '0.0000');
 
+    // 7. Today's check-ins, check-outs, and VIP guests count
+    const checkInsRes = await db.tenantQuery(
+      hotelId,
+      `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_in = CURRENT_DATE AND status != 'cancelled'`,
+      [hotelId]
+    );
+    const todayCheckIns = parseInt(checkInsRes.rows[0]?.count || '0');
+
+    const checkOutsRes = await db.tenantQuery(
+      hotelId,
+      `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_out = CURRENT_DATE AND status != 'cancelled'`,
+      [hotelId]
+    );
+    const todayCheckOuts = parseInt(checkOutsRes.rows[0]?.count || '0');
+
+    const vipRes = await db.tenantQuery(
+      hotelId,
+      `SELECT COUNT(*) as count FROM (
+        SELECT guest_id FROM bookings 
+        WHERE hotel_id = $1 AND status != 'cancelled'
+        GROUP BY guest_id 
+        HAVING SUM(total_amount) >= 10000
+      ) vip`,
+      [hotelId]
+    );
+    const vipGuestsCount = parseInt(vipRes.rows[0]?.count || '0');
+
     return NextResponse.json({
       success: true,
       stats: {
@@ -143,6 +170,11 @@ export async function GET(req: Request) {
         whatsapp_metrics: {
           messages_30_days: whatsappMessages,
           cost_usd: Math.round(whatsappCostUSD * 100) / 100,
+        },
+        operations: {
+          today_check_ins: todayCheckIns,
+          today_check_outs: todayCheckOuts,
+          vip_guests: vipGuestsCount,
         },
       },
     });

@@ -367,3 +367,5 @@ export async function adjustStaffConversationCount(
   `;
   await db.tenantQuery(hotelId, query, [amount, userId]);
 }
+
+export { getConversationsForHotel } from './conversations';

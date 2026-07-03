@@ -273,7 +273,7 @@ export async function POST(req: NextRequest) {
             // Parse document text content
             const rawText = await parseDocument(buffer, file.type, file.name);
             const sanitizedText = scrubPIIAndSecrets(rawText);
-            const chunks = chunkText(sanitizedText, 1000, 200);
+            const chunks = chunkText(sanitizedText, 2400, 360);
 
             if (chunks.length > 0) {
               let fileUrl = '';

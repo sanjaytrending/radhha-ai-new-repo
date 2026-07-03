@@ -9,7 +9,7 @@ console.log('--- PHASE 11: WEBSOCKET VERIFICATION ---');
 
 const token = jwt.sign(
   { role: 'guest', hotel_id: '11111111-1111-1111-1111-111111111111', conversation_id: 'test-conv' },
-  '"cf8b7156de3a8e97a213e4b785d9472e35b7e9b049d5a92cfb94de2bb982d61e"',
+  process.env.JWT_SECRET || 'dev-jwt-secret-key-for-local-development-only',
   { audience: 'websocket' }
 );
 
