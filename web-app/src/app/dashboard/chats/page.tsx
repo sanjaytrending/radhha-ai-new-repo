@@ -7,7 +7,8 @@ import { io, Socket } from 'socket.io-client';
 import {
   MessageSquare, Search, User, Send, Bot,
   UserCheck, AlertTriangle, RefreshCw,
-  Smartphone, Globe, ArrowLeft, Loader2
+  Smartphone, Globe, ArrowLeft, Loader2,
+  ChevronLeft, ChevronRight, BarChart2
 } from 'lucide-react';
 
 interface Conversation {
@@ -23,6 +24,7 @@ interface Conversation {
   updated_at: string;
   last_message?: string;
   unread_count?: number;
+  is_test_dev?: boolean;
 }
 
 interface Message {
@@ -32,6 +34,14 @@ interface Message {
   message: string;
   timestamp: string;
   delivery_status: string;
+  meta?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    cost?: number;
+    intent_classified?: string;
+    source?: string;
+    [key: string]: any;
+  };
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -53,6 +63,14 @@ const STATUS_LABELS: Record<string, string> = {
   closed: 'Closed',
 };
 
+// Friendly labels for live AI pipeline steps emitted over the socket (Item 4).
+const PIPELINE_LABELS: Record<string, string> = {
+  understanding: 'Radha AI is understanding your message…',
+  knowledge_search: 'Searching hotel knowledge…',
+  generating_response: 'Composing a reply…',
+  calling_tools: 'Checking live hotel systems…',
+};
+
 export default function ChatsPage() {
   const { data: session } = useSession();
   const router = useRouter();
@@ -66,32 +84,68 @@ export default function ChatsPage() {
   const [sending, setSending] = useState(false);
   const [takingOver, setTakingOver] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
+
+  // Live pipeline / typing indicators for the selected conversation (Item 4)
+  const [aiTyping, setAiTyping] = useState(false);
+  const [pipelineStep, setPipelineStep] = useState<string | null>(null);
+  
+  // Server-side search & filtering states
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('active'); // active, waiting_for_guest, waiting_for_staff, resolved, archived, test_dev
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [sortBy, setSortBy] = useState('updated_at');
+  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
+
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
 
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const hotelId = (session?.user as any)?.hotel_id;
 
+  // Gate developer telemetry under NEXT_PUBLIC_DEV_MODE
+  const isDevMode = process.env.NEXT_PUBLIC_DEV_MODE === 'true';
 
-  // Fetch conversations
+  // Fetch conversations with server-side pagination, search, and filtering parameters
   const fetchConversations = useCallback(async () => {
     if (!hotelId) return;
     try {
-      const res = await fetch(`/api/chat/conversations?hotel_id=${hotelId}`);
+      const queryParams = new URLSearchParams({
+        hotel_id: hotelId,
+        status: statusFilter,
+        search: search.trim(),
+        page: page.toString(),
+        limit: '15',
+        sortBy,
+        order
+      });
+
+      const res = await fetch(`/api/chat/conversations?${queryParams.toString()}`);
       const data = await res.json();
-      if (data.success) setConversations(data.conversations || []);
+      
+      if (data.success) {
+        setConversations(data.conversations || []);
+        if (data.pagination) {
+          setTotalPages(data.pagination.totalPages || 1);
+          setTotalCount(data.pagination.totalCount || 0);
+        }
+      }
     } catch (err) {
       console.error('[Chats] Failed to fetch conversations:', err);
     } finally {
       setLoading(false);
     }
-  }, [hotelId]);
+  }, [hotelId, statusFilter, search, page, sortBy, order]);
+
+  // Reset to first page when search query or status filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
 
   useEffect(() => {
     fetchConversations();
-    const interval = setInterval(fetchConversations, 15000);
+    const interval = setInterval(fetchConversations, 12000);
     return () => clearInterval(interval);
   }, [fetchConversations]);
 
@@ -117,17 +171,61 @@ export default function ChatsPage() {
         socket.on('connect', () => setSocketConnected(true));
         socket.on('disconnect', () => setSocketConnected(false));
         socket.on('new_message', (data: any) => {
-          // Update conversation list
           fetchConversations();
-          // Update open conversation messages
           if (selectedConv && data.conversation_id === selectedConv.id) {
             const msg = data.message;
+            // An incoming message means the current AI turn produced output.
+            setAiTyping(false);
+            setPipelineStep(null);
             setMessages(prev => {
-              // Avoid duplicate messages
               if (prev.some(m => m.id === msg.id)) return prev;
               return [...prev, msg];
             });
           }
+        });
+
+        // New conversation started — refresh the list so it appears immediately.
+        socket.on('new_conversation', () => {
+          fetchConversations();
+        });
+
+        // AI typing indicator for the selected conversation.
+        socket.on('typing_indicator', (data: any) => {
+          if (selectedConv && data.conversation_id === selectedConv.id) {
+            setAiTyping(!!data.is_typing);
+            if (!data.is_typing) setPipelineStep(null);
+          }
+        });
+
+        // AI processing pipeline step (understanding / knowledge_search / etc.).
+        socket.on('pipeline', (data: any) => {
+          if (selectedConv && data.conversation_id === selectedConv.id) {
+            if (data.step === 'complete' || data.step === 'error') {
+              setPipelineStep(null);
+              if (data.step === 'error') setAiTyping(false);
+            } else {
+              setPipelineStep(data.step);
+            }
+          }
+        });
+
+        // Conversation handed to a human — reflect the mode switch live.
+        socket.on('takeover', (data: any) => {
+          fetchConversations();
+          if (selectedConv && data.conversation_id === selectedConv.id) {
+            setAiTyping(false);
+            setPipelineStep(null);
+            setSelectedConv(prev =>
+              prev && prev.id === data.conversation_id
+                ? { ...prev, responder_mode: data.responder_mode || 'human' }
+                : prev
+            );
+          }
+        });
+
+        // Escalation raised — refresh so the escalated badge shows.
+        socket.on('escalation', () => {
+          fetchConversations();
         });
       } catch (err) {
         console.error('[Chats] Socket initialization failed:', err);
@@ -145,6 +243,9 @@ export default function ChatsPage() {
 
   // Load messages for selected conversation
   useEffect(() => {
+    // Reset live indicators whenever the active conversation changes.
+    setAiTyping(false);
+    setPipelineStep(null);
     if (!selectedConv) return;
     async function loadMessages() {
       setMessagesLoading(true);
@@ -164,7 +265,7 @@ export default function ChatsPage() {
   // Scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, aiTyping, pipelineStep]);
 
   const handleSelectConversation = (conv: Conversation) => {
     setSelectedConv(conv);
@@ -226,15 +327,6 @@ export default function ChatsPage() {
     }
   };
 
-  // Filter conversations
-  const filteredConversations = conversations.filter(conv => {
-    const matchSearch = search === '' ||
-      conv.guest_name.toLowerCase().includes(search.toLowerCase()) ||
-      (conv.guest_phone && conv.guest_phone.includes(search));
-    const matchStatus = statusFilter === 'all' || conv.status === statusFilter || conv.responder_mode === statusFilter;
-    return matchSearch && matchStatus;
-  });
-
   const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
 
   const formatTime = (ts: string) => {
@@ -266,24 +358,38 @@ export default function ChatsPage() {
           </button>
         </div>
 
-        {/* Search & Filter */}
-        <div className="p-3 space-y-2 border-b border-neutral-100 dark:border-neutral-900">
-          <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
-            <input
-              type="text" placeholder="Search guest name or phone..." value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
-            />
-          </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {[['all', 'All'], ['ai', 'AI'], ['human', 'Human'], ['waiting_for_staff', 'Needs Help'], ['resolved', 'Resolved']].map(([val, label]) => (
+        {/* Server-Side Tabs & Filter Panel */}
+        <div className="p-3 border-b border-neutral-100 dark:border-neutral-900 space-y-2">
+          {/* Tabs for Server-side Filtering */}
+          <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+            {[
+              ['active', 'Active'],
+              ['waiting_for_guest', 'Waiting Guest'],
+              ['waiting_for_staff', 'Staff Assigned'],
+              ['resolved', 'Resolved'],
+              ['archived', 'Archived'],
+              ['test_dev', 'Test/Dev']
+            ].map(([val, label]) => (
               <button
                 key={val}
                 onClick={() => setStatusFilter(val)}
-                className={`flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${statusFilter === val ? 'bg-indigo-600 text-white' : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}`}
-              >{label}</button>
+                className={`flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${statusFilter === val ? 'bg-indigo-600 text-white' : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-500 hover:text-neutral-950 dark:hover:text-white'}`}
+              >
+                {label}
+              </button>
             ))}
+          </div>
+
+          {/* Search bar */}
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+            <input
+              type="text"
+              placeholder="Search name, phone, email..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+            />
           </div>
         </div>
 
@@ -293,13 +399,13 @@ export default function ChatsPage() {
             <div className="flex h-32 items-center justify-center">
               <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
             </div>
-          ) : filteredConversations.length === 0 ? (
+          ) : conversations.length === 0 ? (
             <div className="flex flex-col h-48 items-center justify-center gap-3 text-neutral-400">
               <MessageSquare className="h-8 w-8 opacity-40" />
-              <p className="text-sm">{search ? 'No conversations match your search' : 'No conversations yet'}</p>
+              <p className="text-sm">{search ? 'No matches found' : 'No chats in this category'}</p>
             </div>
           ) : (
-            filteredConversations.map(conv => (
+            conversations.map(conv => (
               <button
                 key={conv.id}
                 onClick={() => handleSelectConversation(conv)}
@@ -331,7 +437,13 @@ export default function ChatsPage() {
                           <AlertTriangle className="h-2.5 w-2.5" /> Escalated
                         </span>
                       )}
+                      {conv.is_test_dev && (
+                        <span className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                          Test/Dev
+                        </span>
+                      )}
                     </div>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-1.5">{conv.last_message}</p>
                   </div>
                 </div>
               </button>
@@ -339,14 +451,28 @@ export default function ChatsPage() {
           )}
         </div>
 
-        {/* Stats Footer */}
-        <div className="border-t border-neutral-200 dark:border-neutral-800 px-4 py-3 bg-neutral-50/50 dark:bg-neutral-900/30">
-          <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono">
-            <span>{conversations.filter(c => c.responder_mode === 'ai').length} AI-handled</span>
-            <span>{conversations.filter(c => c.responder_mode === 'human').length} with staff</span>
-            <span>{conversations.filter(c => c.status === 'waiting_for_staff').length} need help</span>
+        {/* Server-Side Pagination Footer controls */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-neutral-200 dark:border-neutral-800 px-4 py-2 bg-neutral-50/50 dark:bg-neutral-900/30">
+            <button
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              disabled={page === 1}
+              className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-30 text-neutral-600 dark:text-neutral-400"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-xs font-semibold text-neutral-500 font-mono">
+              Page {page} of {totalPages} ({totalCount} chats)
+            </span>
+            <button
+              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              disabled={page === totalPages}
+              className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-30 text-neutral-600 dark:text-neutral-400"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Chat Panel */}
@@ -436,7 +562,7 @@ export default function ChatsPage() {
                       <div className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold mt-1 ${isGuest ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300' : isAI ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300' : 'bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-300'}`}>
                         {isAI ? <Bot className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
                       </div>
-                      <div className={`max-w-[70%] ${isGuest ? '' : ''}`}>
+                      <div className="max-w-[70%]">
                         <div className={`text-[10px] font-semibold mb-1 ${isGuest ? 'text-neutral-500' : 'text-right text-neutral-400'}`}>
                           {msg.sender_name} · {isAI ? 'AI' : isGuest ? 'Guest' : 'Staff'}
                         </div>
@@ -448,6 +574,31 @@ export default function ChatsPage() {
                           }`}>
                           {msg.message}
                         </div>
+                        
+                        {/* Gated Developer Telemetry Metrics */}
+                        {isDevMode && isAI && msg.meta && (
+                          <div className="mt-1.5 p-2 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[10px] font-mono text-neutral-500 dark:text-neutral-400 space-y-0.5 max-w-sm flex-row-reverse">
+                            <div className="flex items-center gap-1 font-semibold text-neutral-600 dark:text-neutral-300 mb-0.5">
+                              <BarChart2 className="h-3 w-3 text-indigo-500" />
+                              <span>Developer Telemetry Traces</span>
+                            </div>
+                            {msg.meta.source && (
+                              <div><span className="text-neutral-400">Response Path:</span> {msg.meta.source}</div>
+                            )}
+                            {msg.meta.intent_classified && (
+                              <div><span className="text-neutral-400">Classified Intent:</span> {msg.meta.intent_classified}</div>
+                            )}
+                            {(msg.meta.prompt_tokens !== undefined || msg.meta.completion_tokens !== undefined) && (
+                              <div>
+                                <span className="text-neutral-400">Tokens:</span> {msg.meta.prompt_tokens || 0} in / {msg.meta.completion_tokens || 0} out
+                              </div>
+                            )}
+                            {msg.meta.cost !== undefined && (
+                              <div><span className="text-neutral-400">Total Cost:</span> ${Number(msg.meta.cost).toFixed(5)}</div>
+                            )}
+                          </div>
+                        )}
+
                         <div className={`text-[10px] text-neutral-400 mt-1 ${isGuest ? '' : 'text-right'}`}>
                           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </div>
@@ -456,6 +607,22 @@ export default function ChatsPage() {
                   );
                 })
               )}
+
+              {/* Live AI typing / pipeline indicator (Item 4) */}
+              {(aiTyping || pipelineStep) && (
+                <div className="flex gap-2 flex-row-reverse">
+                  <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold mt-1 bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
+                    <Bot className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="max-w-[70%]">
+                    <div className="rounded-2xl px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 text-xs text-indigo-600 dark:text-indigo-300 rounded-tr-sm inline-flex items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>{PIPELINE_LABELS[pipelineStep || ''] || 'Radha AI is typing…'}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div ref={messagesEndRef} />
             </div>
 

@@ -56,8 +56,12 @@ export function calculateAICost(
   completionTokens: number
 ): number {
   const cleanModelName = model.toLowerCase().trim();
-  const pricing = MODEL_PRICING[cleanModelName] || { input: 0, output: 0 };
-  
+  const pricing = MODEL_PRICING[cleanModelName];
+  if (!pricing) {
+    console.warn(`[calculateAICost] No pricing entry for model "${model}"; reporting cost 0. Add it to MODEL_PRICING to track spend.`);
+    return 0;
+  }
+
   const inputCost = promptTokens * pricing.input;
   const outputCost = completionTokens * pricing.output;
   return Number((inputCost + outputCost).toFixed(6));
@@ -181,12 +185,20 @@ export async function executeAIAgent(
     }
   }
 
-  if (process.env.NODE_ENV === 'test') {
-    throw lastError || new Error('All AI providers failed');
+  // ── Honest failure handling (Item 3a) ──
+  // The "Mock Mode" canned reply is a DEVELOPMENT-ONLY convenience. In production
+  // (and test) we must never fabricate an AI answer and persist it as a real reply.
+  // Throw instead so the caller can surface a real error / escalate to a human.
+  // Set AI_ALLOW_MOCK_FALLBACK=false to force-disable the mock even in development.
+  const mockAllowed =
+    process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false';
+
+  if (!mockAllowed) {
+    throw lastError || new Error('All AI providers failed and mock fallback is disabled outside development.');
   }
 
-  console.log('[AI-TRACE] [Mock Mode] All AI providers failed. Falling back to Mock Mode.');
-  
+  console.log('[AI-TRACE] [Mock Mode] All AI providers failed. Falling back to Mock Mode (development only).');
+
   // Realistic mock response matching the hotel context
   const mockResponse = `Running in Mock Mode.\n\nHello! I am Radha AI. I'm currently running in offline mock mode, so I cannot check live availability or make real bookings right now. However, I can help answer general questions about the hotel, our room types (like Deluxe, Suite), and our policies.\n\nHow can I assist you today?`;
 
