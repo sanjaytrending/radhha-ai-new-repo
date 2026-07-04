@@ -58,7 +58,7 @@ export async function proxy(req: NextRequest) {
     }
 
     // 2. CSRF Token verification for protected state-changing endpoints
-    const protectedPrefixes = ['/api/bookings', '/api/payments', '/api/settings', '/api/whatsapp', '/api/users'];
+    const protectedPrefixes = ['/api/bookings', '/api/payments', '/api/settings', '/api/whatsapp', '/api/users', '/api/security'];
     const isProtected = protectedPrefixes.some((prefix) => pathname.startsWith(prefix));
 
     if (isProtected && !pathname.startsWith('/api/whatsapp/webhook')) {

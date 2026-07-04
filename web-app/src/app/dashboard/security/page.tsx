@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { 
@@ -12,7 +12,16 @@ import {
   AlertTriangle,
   CheckCircle,
   XCircle,
-  Mail
+  Mail,
+  Bug,
+  Play,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  Filter,
+  Sparkles,
+  FileCode,
+  Clock
 } from 'lucide-react';
 
 interface SecurityEvent {
@@ -54,6 +63,48 @@ interface EmailLog {
   timestamp: string;
 }
 
+interface CodeScan {
+  id: string;
+  started_at: string;
+  completed_at: string | null;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  scanner_version: string;
+  triggered_by: string;
+  branch: string | null;
+  total_files: number;
+  total_findings: number;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  low_count: number;
+  duration_ms: number | null;
+}
+
+interface CodeFinding {
+  id: string;
+  scan_id: string;
+  file_path: string;
+  line_number: number;
+  rule_id: string;
+  category: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  confidence: 'high' | 'medium' | 'low';
+  message: string;
+  snippet: string | null;
+  recommendation: string | null;
+  cwe: string | null;
+  owasp: string | null;
+  status: 'open' | 'dismissed' | 'false_positive';
+}
+
+interface AIReview {
+  explanation: string;
+  exploitScenario: string;
+  owaspReference: string;
+  suggestedFix: string;
+  affectedFiles: string;
+}
+
 export default function SecurityDashboard() {
   const router = useRouter();
   const { data: session, status } = useSession({
@@ -70,7 +121,19 @@ export default function SecurityDashboard() {
   const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'events' | 'logins' | 'sessions' | 'audit' | 'emails'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'logins' | 'sessions' | 'audit' | 'emails' | 'codescan'>('events');
+
+  // Code Scan State
+  const [scanHistory, setScanHistory] = useState<CodeScan[]>([]);
+  const [activeScan, setActiveScan] = useState<CodeScan | null>(null);
+  const [findings, setFindings] = useState<CodeFinding[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [expandedFinding, setExpandedFinding] = useState<string | null>(null);
+  const [aiReviews, setAiReviews] = useState<Record<string, AIReview>>({});
+  const [aiReviewLoading, setAiReviewLoading] = useState<string | null>(null);
+  const [findingSearch, setFindingSearch] = useState('');
+  const [findingSeverityFilter, setFindingSeverityFilter] = useState<string>('all');
+  const [findingSort, setFindingSort] = useState<'severity' | 'file' | 'rule'>('severity');
 
   const hotelId = (session?.user as any)?.hotel_id;
   const userRole = (session?.user as any)?.role;
@@ -116,9 +179,80 @@ export default function SecurityDashboard() {
     }
   };
 
+  const loadCodeScanData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/security/analyze');
+      const data = await res.json();
+      if (data.success && data.scans) {
+        setScanHistory(data.scans);
+        // Auto-load the latest completed scan
+        const latest = data.scans.find((s: CodeScan) => s.status === 'completed');
+        if (latest) {
+          setActiveScan(latest);
+          // Fetch findings for this scan
+          const findingsRes = await fetch(`/api/security/analyze/${latest.id}`);
+          const findingsData = await findingsRes.json();
+          if (findingsData.success) {
+            setFindings(findingsData.findings || []);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load code scan data:', err);
+    }
+  }, []);
+
+  const runCodeScan = async () => {
+    setScanning(true);
+    try {
+      const csrfRes = await fetch('/api/csrf');
+      const csrfData = await csrfRes.json();
+
+      const res = await fetch('/api/security/analyze', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-csrf-token': csrfData.csrfToken || '',
+        },
+        body: JSON.stringify({ mode: 'full' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        // Reload scan data
+        await loadCodeScanData();
+      }
+    } catch (err) {
+      console.error('Failed to run code scan:', err);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const requestAIReview = async (findingId: string) => {
+    if (aiReviews[findingId]) return; // already loaded
+    setAiReviewLoading(findingId);
+    try {
+      const res = await fetch(`/api/security/analyze?ai_review=${findingId}`);
+      const data = await res.json();
+      if (data.success && data.review) {
+        setAiReviews(prev => ({ ...prev, [findingId]: data.review }));
+      }
+    } catch (err) {
+      console.error('AI Review failed:', err);
+    } finally {
+      setAiReviewLoading(null);
+    }
+  };
+
   useEffect(() => {
     loadSecurityData();
   }, [hotelId]);
+
+  useEffect(() => {
+    if (activeTab === 'codescan') {
+      loadCodeScanData();
+    }
+  }, [activeTab, loadCodeScanData]);
 
   if (status === 'loading' || loading) {
     return (
@@ -250,6 +384,19 @@ export default function SecurityDashboard() {
           <div className="flex items-center gap-1.5">
             <Mail className="h-3.5 w-3.5" />
             Email Logs ({emailLogs.length})
+          </div>
+        </button>
+        <button
+          onClick={() => setActiveTab('codescan')}
+          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition-all ${
+            activeTab === 'codescan'
+              ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
+              : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <Bug className="h-3.5 w-3.5" />
+            Code Scan {activeScan ? `(${activeScan.total_findings})` : ''}
           </div>
         </button>
       </div>
@@ -496,6 +643,277 @@ export default function SecurityDashboard() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* TAB 6: CODE SCAN */}
+        {activeTab === 'codescan' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 pb-3">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-400">Static Application Security Testing</h2>
+                <span className="text-[10px] text-neutral-400 font-mono">
+                  {activeScan
+                    ? `Last scan: ${new Date(activeScan.started_at).toLocaleString()} · ${activeScan.total_files} files · ${activeScan.duration_ms ? `${(activeScan.duration_ms / 1000).toFixed(1)}s` : ''}`
+                    : 'No scans have been run yet'}
+                </span>
+              </div>
+              <button
+                onClick={runCodeScan}
+                disabled={scanning}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 px-3 py-1.5 text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-neutral-200 disabled:opacity-50"
+              >
+                {scanning ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Scanning...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    Run Scan
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Severity Summary Cards */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/20 p-3">
+                <div className="text-[10px] font-bold uppercase text-red-600 dark:text-red-400">Critical</div>
+                <div className="text-xl font-bold text-red-800 dark:text-red-300">{activeScan?.critical_count ?? 0}</div>
+              </div>
+              <div className="rounded-lg border border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/20 p-3">
+                <div className="text-[10px] font-bold uppercase text-orange-600 dark:text-orange-400">High</div>
+                <div className="text-xl font-bold text-orange-800 dark:text-orange-300">{activeScan?.high_count ?? 0}</div>
+              </div>
+              <div className="rounded-lg border border-yellow-200 dark:border-yellow-900 bg-yellow-50 dark:bg-yellow-950/20 p-3">
+                <div className="text-[10px] font-bold uppercase text-yellow-600 dark:text-yellow-400">Medium</div>
+                <div className="text-xl font-bold text-yellow-800 dark:text-yellow-300">{activeScan?.medium_count ?? 0}</div>
+              </div>
+              <div className="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/20 p-3">
+                <div className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">Low</div>
+                <div className="text-xl font-bold text-blue-800 dark:text-blue-300">{activeScan?.low_count ?? 0}</div>
+              </div>
+            </div>
+
+            {/* Filter / Search / Sort Controls */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+                <input
+                  type="text"
+                  value={findingSearch}
+                  onChange={(e) => setFindingSearch(e.target.value)}
+                  placeholder="Search by file, rule, or message..."
+                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Filter className="h-3.5 w-3.5 text-neutral-400" />
+                <select
+                  value={findingSeverityFilter}
+                  onChange={(e) => setFindingSeverityFilter(e.target.value)}
+                  className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2 py-1.5 text-xs focus:outline-none"
+                >
+                  <option value="all">All Severities</option>
+                  <option value="critical">Critical</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+              <select
+                value={findingSort}
+                onChange={(e) => setFindingSort(e.target.value as 'severity' | 'file' | 'rule')}
+                className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2 py-1.5 text-xs focus:outline-none"
+              >
+                <option value="severity">Sort: Severity</option>
+                <option value="file">Sort: File</option>
+                <option value="rule">Sort: Rule</option>
+              </select>
+            </div>
+
+            {/* Findings Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px] border-collapse font-mono">
+                <thead>
+                  <tr className="border-b border-neutral-200 dark:border-neutral-800 text-neutral-400/80">
+                    <th className="py-2 font-medium w-6"></th>
+                    <th className="py-2 font-medium">Severity</th>
+                    <th className="py-2 font-medium">File</th>
+                    <th className="py-2 font-medium">Rule</th>
+                    <th className="py-2 font-medium">Message</th>
+                    <th className="py-2 font-medium">Confidence</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900 text-neutral-700 dark:text-neutral-300">
+                  {(() => {
+                    const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+                    const filtered = findings
+                      .filter((f) => findingSeverityFilter === 'all' || f.severity === findingSeverityFilter)
+                      .filter((f) => {
+                        if (!findingSearch.trim()) return true;
+                        const q = findingSearch.toLowerCase();
+                        return (
+                          f.file_path.toLowerCase().includes(q) ||
+                          f.rule_id.toLowerCase().includes(q) ||
+                          f.message.toLowerCase().includes(q)
+                        );
+                      })
+                      .sort((a, b) => {
+                        if (findingSort === 'severity') return severityRank[a.severity] - severityRank[b.severity];
+                        if (findingSort === 'file') return a.file_path.localeCompare(b.file_path);
+                        return a.rule_id.localeCompare(b.rule_id);
+                      });
+
+                    if (filtered.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={6} className="py-4 text-center text-neutral-500">
+                            {activeScan ? 'No findings match the current filters.' : 'Run a scan to detect vulnerabilities.'}
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return filtered.map((finding) => {
+                      const isExpanded = expandedFinding === finding.id;
+                      const review = aiReviews[finding.id];
+                      return (
+                        <React.Fragment key={finding.id}>
+                          <tr
+                            className="hover:bg-neutral-50/50 dark:hover:bg-neutral-900/10 cursor-pointer"
+                            onClick={() => setExpandedFinding(isExpanded ? null : finding.id)}
+                          >
+                            <td className="py-2.5">
+                              {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                            </td>
+                            <td className="py-2.5">
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold capitalize ${getSeverityBadgeColor(finding.severity)}`}>
+                                {finding.severity}
+                              </span>
+                            </td>
+                            <td className="py-2.5 truncate max-w-[220px]" title={finding.file_path}>
+                              <span className="inline-flex items-center gap-1">
+                                <FileCode className="h-3 w-3 text-neutral-400" />
+                                {finding.file_path}:{finding.line_number}
+                              </span>
+                            </td>
+                            <td className="py-2.5 font-semibold text-neutral-900 dark:text-white uppercase text-[10px]">{finding.rule_id}</td>
+                            <td className="py-2.5 truncate max-w-[300px] text-neutral-500" title={finding.message}>{finding.message}</td>
+                            <td className="py-2.5 capitalize">{finding.confidence}</td>
+                          </tr>
+                          {isExpanded && (
+                            <tr>
+                              <td colSpan={6} className="py-3 px-3 bg-neutral-50 dark:bg-neutral-900/30">
+                                <div className="space-y-3">
+                                  <div className="grid grid-cols-2 gap-3 text-[10px]">
+                                    <div><span className="text-neutral-400">CWE:</span> {finding.cwe || 'N/A'}</div>
+                                    <div><span className="text-neutral-400">OWASP:</span> {finding.owasp || 'N/A'}</div>
+                                  </div>
+                                  {finding.snippet && (
+                                    <pre className="rounded-lg bg-neutral-900 dark:bg-black text-neutral-200 p-3 text-[10px] overflow-x-auto">
+                                      {finding.snippet}
+                                    </pre>
+                                  )}
+                                  {finding.recommendation && (
+                                    <div className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                                      <span className="font-bold text-neutral-900 dark:text-white">Recommendation: </span>
+                                      {finding.recommendation}
+                                    </div>
+                                  )}
+
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      requestAIReview(finding.id);
+                                    }}
+                                    disabled={aiReviewLoading === finding.id}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    {aiReviewLoading === finding.id ? (
+                                      <>
+                                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                        Analyzing...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                        {review ? 'AI Review' : 'Run AI Review'}
+                                      </>
+                                    )}
+                                  </button>
+
+                                  {review && (
+                                    <div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-800 p-3 text-[11px]">
+                                      <div>
+                                        <div className="font-bold text-neutral-900 dark:text-white mb-1">Why This Is Dangerous</div>
+                                        <p className="text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap">{review.explanation}</p>
+                                      </div>
+                                      <div>
+                                        <div className="font-bold text-neutral-900 dark:text-white mb-1">Example Exploit Scenario</div>
+                                        <p className="text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap">{review.exploitScenario}</p>
+                                      </div>
+                                      <div>
+                                        <div className="font-bold text-neutral-900 dark:text-white mb-1">OWASP Reference</div>
+                                        <p className="text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap">{review.owaspReference}</p>
+                                      </div>
+                                      <div>
+                                        <div className="font-bold text-neutral-900 dark:text-white mb-1">Suggested Fix</div>
+                                        <p className="text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap">{review.suggestedFix}</p>
+                                      </div>
+                                      <div>
+                                        <div className="font-bold text-neutral-900 dark:text-white mb-1">Affected Scope</div>
+                                        <p className="text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap">{review.affectedFiles}</p>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    });
+                  })()}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Scan History */}
+            {scanHistory.length > 1 && (
+              <div className="pt-2">
+                <h3 className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-2 flex items-center gap-1.5">
+                  <Clock className="h-3 w-3" />
+                  Scan History
+                </h3>
+                <div className="space-y-1.5">
+                  {scanHistory.map((scan) => (
+                    <button
+                      key={scan.id}
+                      onClick={async () => {
+                        setActiveScan(scan);
+                        const res = await fetch(`/api/security/analyze/${scan.id}`);
+                        const data = await res.json();
+                        if (data.success) setFindings(data.findings || []);
+                      }}
+                      className={`w-full flex items-center justify-between rounded-lg border px-3 py-2 text-[10px] font-mono ${
+                        activeScan?.id === scan.id
+                          ? 'border-neutral-900 dark:border-white bg-neutral-50 dark:bg-neutral-900'
+                          : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900/50'
+                      }`}
+                    >
+                      <span>{new Date(scan.started_at).toLocaleString()} · {scan.triggered_by}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="capitalize">{scan.status}</span>
+                        <span className="font-bold">{scan.total_findings} findings</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
