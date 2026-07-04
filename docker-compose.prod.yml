@@ -70,7 +70,7 @@ services:
     expose:
       - "3310"  # Internal only
     healthcheck:
-      test: ["CMD-SHELL", "clamdscan --ping || exit 1"]
+      test: ["CMD-SHELL", "clamdscan --ping 3 || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

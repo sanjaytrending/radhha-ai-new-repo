@@ -53,7 +53,7 @@ async function retrieveRAGContext(hotelId: string, query: string, provider: 'ope
     } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
       embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
     }
-    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'text-embedding-004';
+    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001';
     const apiKey = embedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
     if (!apiKey) return '';
 

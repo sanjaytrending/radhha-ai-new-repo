@@ -256,7 +256,7 @@ export async function POST(req: NextRequest) {
     // 9. Process uploaded knowledge files
     if (files && files.length > 0) {
       const provider = 'gemini'; // default onboarding model provider
-      const embedModel = 'text-embedding-004';
+      const embedModel = 'gemini-embedding-001';
       const apiKey = process.env.GEMINI_API_KEY;
 
       if (apiKey) {

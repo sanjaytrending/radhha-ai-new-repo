@@ -123,13 +123,13 @@ export async function POST(req: NextRequest) {
         const ragStart = Date.now();
         const provider = hotel.model_config.provider || 'gemini';
         let embedProvider = provider;
-        let embedModel = 'text-embedding-004';
+        let embedModel = 'gemini-embedding-001';
         let apiKey = geminiKey;
 
         if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
           if (geminiKey) {
             embedProvider = 'gemini';
-            embedModel = 'text-embedding-004';
+            embedModel = 'gemini-embedding-001';
             apiKey = geminiKey;
           } else {
             embedProvider = 'openai';

@@ -72,13 +72,13 @@ export async function POST(req: NextRequest) {
     const modelConfig = hotelConfig.rows[0]?.model_config || { provider: 'xai', model: 'grok-2-1212' };
     const provider = modelConfig.provider || 'xai';
     let embedProvider = provider;
-    let embedModel = 'text-embedding-004';
+    let embedModel = 'gemini-embedding-001';
     let apiKey = geminiKey;
 
     if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
       if (geminiKey) {
         embedProvider = 'gemini';
-        embedModel = 'text-embedding-004';
+        embedModel = 'gemini-embedding-001';
         apiKey = geminiKey;
       } else {
         embedProvider = 'openai';
@@ -399,13 +399,13 @@ export async function PUT(req: NextRequest) {
       const modelConfig = hotelConfig.rows[0]?.model_config || { provider: 'xai' };
       const provider = modelConfig.provider || 'xai';
       let embedProvider = provider;
-      let embedModel = 'text-embedding-004';
+      let embedModel = 'gemini-embedding-001';
       let apiKey = geminiKey;
 
       if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
         if (geminiKey) {
           embedProvider = 'gemini';
-          embedModel = 'text-embedding-004';
+          embedModel = 'gemini-embedding-001';
           apiKey = geminiKey;
         } else {
           embedProvider = 'openai';

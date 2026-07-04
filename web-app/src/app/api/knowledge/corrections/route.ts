@@ -155,13 +155,13 @@ export async function PUT(req: Request) {
 
       const provider = hotel.model_config.provider;
       let embedProvider = provider;
-      let embedModel = 'text-embedding-004';
+      let embedModel = 'gemini-embedding-001';
       let apiKey = process.env.GEMINI_API_KEY;
 
       if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
         if (process.env.GEMINI_API_KEY) {
           embedProvider = 'gemini';
-          embedModel = 'text-embedding-004';
+          embedModel = 'gemini-embedding-001';
           apiKey = process.env.GEMINI_API_KEY;
         } else {
           embedProvider = 'openai';

@@ -45,7 +45,7 @@ export const processCorrectionTask = task({
 
       const provider = hotel.model_config.provider;
       let embedProvider = provider;
-      let embedModel = 'text-embedding-004';
+      let embedModel = 'gemini-embedding-001';
       let apiKey = process.env.GEMINI_API_KEY;
 
       if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
