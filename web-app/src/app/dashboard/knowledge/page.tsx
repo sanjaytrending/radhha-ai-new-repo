@@ -106,31 +106,29 @@ export default function KnowledgeManagementPage() {
     if (!hotelId) return;
     setStatsLoading(true);
     try {
-      const activeDocs = documents.filter(d => d.is_active);
-      const totalChunks = documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0);
-
-      // Count by type
-      const active = documents.filter(d => d.is_active).length;
-
-      setStats({
-        total_documents: documents.length,
-        total_chunks: totalChunks,
-        active_documents: active,
-        total_embeddings: totalChunks,
-        search_count_30d: 0,
-        most_used: [],
-        unused_documents: 0,
-      });
+      const res = await csrfFetch(`/api/knowledge/stats?hotel_id=${hotelId}`);
+      const data = await res.json();
+      if (data.success && data.stats) {
+        setStats({
+          total_documents: data.stats.documents.total,
+          total_chunks: data.stats.chunks,
+          active_documents: data.stats.documents.ready,
+          total_embeddings: data.stats.embeddings,
+          search_count_30d: data.stats.search_count_30d,
+          most_used: data.stats.top_documents.map((d: any) => ({ title: d.title, count: d.search_count })),
+          unused_documents: data.stats.unused_documents.length,
+        });
+      }
     } catch (err) {
       console.error('[Knowledge] Stats fetch failed:', err);
     } finally {
       setStatsLoading(false);
     }
-  }, [documents, hotelId]);
+  }, [hotelId]);
 
   useEffect(() => {
-    if (documents.length > 0) fetchStats();
-  }, [documents.length, fetchStats]);
+    fetchStats();
+  }, [documents, fetchStats]);
 
   // ── Upload Handler ─────────────────────────────────────────────────────
   const handleUpload = async (files: FileList | File[]) => {

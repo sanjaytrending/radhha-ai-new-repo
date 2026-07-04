@@ -39,9 +39,10 @@ interface RoomType {
 }
 
 interface StorageStats {
-  total_bytes: number;
-  file_count: number;
-  max_bytes: number;
+  configured: boolean;
+  total_bytes: number | null;
+  file_count: number | null;
+  max_bytes: number | null;
 }
 
 interface RoomAllocation {
@@ -794,7 +795,8 @@ export default function RoomGalleryPage() {
     );
   };
 
-  const formatSize = (bytes: number): string => {
+  const formatSize = (bytes: number | null): string => {
+    if (bytes === null || bytes === undefined) return '0 Bytes';
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
@@ -820,21 +822,30 @@ export default function RoomGalleryPage() {
         {storage && (
           <div className="flex items-center gap-4 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-3 rounded-xl shadow-xs min-w-[280px]">
             <HardDrive className="h-8 w-8 text-neutral-400 shrink-0" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between text-xs font-semibold mb-1">
-                <span>Storage Usage</span>
-                <span>{formatSize(storage.total_bytes)} / {formatSize(storage.max_bytes)}</span>
+            {storage.configured && storage.total_bytes !== null && storage.max_bytes !== null ? (
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                  <span>Storage Usage</span>
+                  <span>{formatSize(storage.total_bytes)} / {formatSize(storage.max_bytes)}</span>
+                </div>
+                <div className="w-full bg-neutral-200 dark:bg-neutral-800 h-1.5 rounded-full overflow-hidden">
+                  <div 
+                    className="bg-indigo-600 dark:bg-indigo-400 h-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, (storage.total_bytes / storage.max_bytes) * 100)}%` }}
+                  />
+                </div>
+                <p className="text-[10px] text-neutral-400 mt-1 font-mono">
+                  {storage.file_count} active room assets uploaded
+                </p>
               </div>
-              <div className="w-full bg-neutral-200 dark:bg-neutral-800 h-1.5 rounded-full overflow-hidden">
-                <div 
-                  className="bg-indigo-600 dark:bg-indigo-400 h-full transition-all duration-300"
-                  style={{ width: `${Math.min(100, (storage.total_bytes / storage.max_bytes) * 100)}%` }}
-                />
+            ) : (
+              <div className="flex-1 min-w-0">
+                <span className="text-xs font-semibold block text-neutral-500 dark:text-neutral-400">Storage Usage</span>
+                <p className="text-[11px] text-neutral-400 mt-1 italic">
+                  Storage statistics unavailable
+                </p>
               </div>
-              <p className="text-[10px] text-neutral-400 mt-1 font-mono">
-                {storage.file_count} active room assets uploaded
-              </p>
-            </div>
+            )}
           </div>
         )}
       </div>

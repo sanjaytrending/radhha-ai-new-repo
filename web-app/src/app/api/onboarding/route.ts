@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import bcrypt from 'bcryptjs';
 import { randomUUID, createHash } from 'crypto';
-import { validateUploadSecurity, scrubPIIAndSecrets } from '@/lib/rag/sanitizer';
-import { parseDocument } from '@/lib/rag/parser';
-import { chunkText } from '@/lib/rag/chunker';
-import { generateEmbedding } from '@/lib/rag/embed';
+import { validateUploadSecurity } from '@/lib/rag/sanitizer';
+import { uploadDocument } from '@/lib/rag/services/upload';
 import { uploadMediaToSupabase } from '@/lib/supabase/client';
 import { rateLimiter } from '@/lib/security/rate-limiter';
 import { logSecurityEvent } from '@/lib/security/audit';
@@ -253,83 +251,44 @@ export async function POST(req: NextRequest) {
       ]
     );
 
-    // 9. Process uploaded knowledge files
+    // 9. Collect knowledge files for async processing after COMMIT
+    //    We only validate security here — parsing/chunking/embedding are dispatched
+    //    to the Trigger.dev background pipeline via KnowledgeUploadService.
+    const pendingFileUploads: Array<{ file: File; buffer: Buffer }> = [];
     if (files && files.length > 0) {
-      const provider = 'gemini'; // default onboarding model provider
-      const embedModel = 'gemini-embedding-001';
-      const apiKey = process.env.GEMINI_API_KEY;
-
-      if (apiKey) {
-        for (const fileItem of files) {
-          if (!fileItem || typeof fileItem === 'string') continue;
-          const file = fileItem as File;
-          try {
-            const arrayBuffer = await file.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-
-            // Validate security
-            validateUploadSecurity(buffer, file.type, file.name);
-
-            // Parse document text content
-            const rawText = await parseDocument(buffer, file.type, file.name);
-            const sanitizedText = scrubPIIAndSecrets(rawText);
-            const chunks = chunkText(sanitizedText, 2400, 360);
-
-            if (chunks.length > 0) {
-              let fileUrl = '';
-              try {
-                const fileSavePath = `hotels/${hotelId}/documents/1_${file.name}`;
-                const { publicUrl } = await uploadMediaToSupabase('documents', fileSavePath, buffer, file.type);
-                fileUrl = publicUrl;
-              } catch (supaErr) {
-                console.warn('[Supabase Upload Warning during onboarding]:', supaErr);
-                fileUrl = `/uploads/${hotelId}/${file.name}`;
-              }
-
-              // Insert document
-              const docInsertRes = await client.query(
-                `INSERT INTO knowledge_documents (hotel_id, title, content, type, file_url, version, is_active, uploaded_by)
-                 VALUES ($1, $2, $3, $4, $5, 1, TRUE, $6)
-                 RETURNING id`,
-                [hotelId, file.name, sanitizedText, 'pdf', fileUrl, adminId]
-              );
-              const documentId = docInsertRes.rows[0].id;
-
-              // Generate and save embeddings
-              for (let i = 0; i < chunks.length; i++) {
-                const chunkText = chunks[i];
-                try {
-                  const embedRes = await generateEmbedding(provider, embedModel, apiKey, chunkText);
-                  await client.query(
-                    `INSERT INTO embeddings (
-                      hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version
-                    ) VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, 1)`,
-                    [
-                      hotelId,
-                      documentId,
-                      file.name,
-                      i,
-                      chunkText,
-                      JSON.stringify(embedRes.embedding),
-                      'pdf',
-                      adminId
-                    ]
-                  );
-                } catch (embErr) {
-                  console.error(`[Embedding Generation Failed during onboarding chunk ${i}]:`, embErr);
-                }
-              }
-            }
-          } catch (fileErr) {
-            console.error(`[Error processing file ${file.name} during onboarding]:`, fileErr);
-          }
+      for (const fileItem of files) {
+        if (!fileItem || typeof fileItem === 'string') continue;
+        const file = fileItem as File;
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const buffer = Buffer.from(arrayBuffer);
+          // Quick security pre-check inside the transaction
+          validateUploadSecurity(buffer, file.type, file.name);
+          pendingFileUploads.push({ file, buffer });
+        } catch (fileErr) {
+          console.error(`[Error validating file ${file.name} during onboarding]:`, fileErr);
         }
-      } else {
-        console.warn('[Onboarding Knowledge Base] GEMINI_API_KEY is not configured. Skipping knowledge document processing.');
       }
     }
 
     await client.query('COMMIT');
+
+    // Process onboarding document uploads via uploadDocument (dispatches to Trigger.dev background task)
+    for (const upload of pendingFileUploads) {
+      try {
+        await uploadDocument({
+          hotelId,
+          userId: adminId,
+          title: upload.file.name,
+          docType: 'pdf', // default for onboarding
+          buffer: upload.buffer,
+          mimeType: upload.file.type,
+          fileName: upload.file.name,
+        });
+      } catch (uploadErr) {
+        console.error(`[Error uploading file ${upload.file.name} during onboarding]:`, uploadErr);
+      }
+    }
 
     // Queue welcome email for the newly onboarded admin
     const dashboardUrl = `${appUrl}/dashboard`;

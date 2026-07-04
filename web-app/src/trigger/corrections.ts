@@ -1,7 +1,7 @@
 import { task, logger } from "@trigger.dev/sdk/v3";
 import { generateEmbedding } from "@/lib/rag/embed";
 import { db } from "@/lib/db/client";
-import { getHotelConfig } from "@/lib/db";
+import { resolveEmbeddingConfig } from "@/lib/rag/config";
 
 export const processCorrectionTask = task({
   id: "process-correction",
@@ -38,37 +38,10 @@ export const processCorrectionTask = task({
       const textBlock = `Question: ${correction.guest_query}\nAnswer: ${payload.correctedResponse}`;
 
       // Resolve embedding configurations
-      const hotel = await getHotelConfig(payload.hotelId);
-      if (!hotel) {
-        throw new Error("Hotel configuration not found");
-      }
-
-      const provider = hotel.model_config.provider;
-      let embedProvider = provider;
-      let embedModel = 'gemini-embedding-001';
-      let apiKey = process.env.GEMINI_API_KEY;
-
-      if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-        if (process.env.GEMINI_API_KEY) {
-          embedProvider = 'gemini';
-          apiKey = process.env.GEMINI_API_KEY;
-        } else {
-          embedProvider = 'openai';
-          embedModel = 'text-embedding-3-small';
-          apiKey = process.env.OPENAI_API_KEY;
-        }
-      } else if (provider === 'openai') {
-        embedProvider = 'openai';
-        embedModel = 'text-embedding-3-small';
-        apiKey = process.env.OPENAI_API_KEY;
-      }
-
-      if (!apiKey) {
-        throw new Error("AI provider API key not configured for embedding");
-      }
+      const config = await resolveEmbeddingConfig(payload.hotelId);
 
       // Generate embedding vector
-      const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, textBlock);
+      const embedRes = await generateEmbedding(config.provider, config.model, config.apiKey, textBlock, config.dim);
 
       // Insert correction document
       const docTitle = `Correction: ${correction.guest_query.substring(0, 30)}`;

@@ -36,7 +36,8 @@ export async function GET(req: Request) {
              occupancy_rate::double precision as occupancy_rate, 
              total_bookings_count::integer as total_bookings_count, 
              deflection_rate::double precision as deflection_rate, 
-             avg_staff_response_seconds::integer as avg_staff_response_seconds
+             avg_staff_response_seconds::integer as avg_staff_response_seconds,
+             guest_satisfaction::double precision as guest_satisfaction
       FROM daily_pms_metrics
       WHERE hotel_id = $1 
         AND date >= CURRENT_DATE - CAST($2 AS INTERVAL)

@@ -1,162 +1,169 @@
 import { task, logger } from "@trigger.dev/sdk/v3";
-import { parseDocument } from "@/lib/rag/parser";
-import { chunkText } from "@/lib/rag/chunker";
-import { generateEmbedding } from "@/lib/rag/embed";
-import { db } from "@/lib/db/client";
-import { getHotelConfig } from "@/lib/db";
+import { validateDocumentTask } from "./rag/validateDocument";
+import { extractDocumentTask } from "./rag/extractDocument";
+import { chunkDocumentTask } from "./rag/chunkDocument";
+import { embedDocumentTask } from "./rag/embedDocument";
+import { indexDocumentTask } from "./rag/indexDocument";
+import { notifyIngestionTask } from "./rag/notifyIngestion";
+import { updateDocumentStatus } from "@/lib/rag/services/ingestion";
 
+/**
+ * Multi-stage document ingestion orchestrator.
+ *
+ * Dispatches 6 child tasks sequentially via triggerAndWait():
+ *   1. Validate  — security re-check
+ *   2. Extract   — parse + PII scrub
+ *   3. Chunk     — semantic chunking with metadata
+ *   4. Embed     — parallel embedding generation
+ *   5. Index     — batch INSERT + old version cleanup
+ *   6. Notify    — status update + audit log
+ *
+ * Each stage has independent retry configuration.
+ * On failure, the document is marked 'failed' with error_message.
+ */
 export const ingestDocumentTask = task({
   id: "ingest-document",
   retry: {
     maxAttempts: 3,
-    minTimeoutInMs: 1000,
-    maxTimeoutInMs: 10000,
+    minTimeoutInMs: 2000,
+    maxTimeoutInMs: 30000,
     factor: 2,
     randomize: true,
   },
   run: async (payload: {
     documentId: string;
     hotelId: string;
-    userId: string;
+    userId: string | null;
     title: string;
     docType: string;
     bufferBase64: string;
     mimeType: string;
     fileName: string;
   }) => {
-    logger.log("Starting document ingestion background task", { payload });
+    const processingStartedAt = new Date().toISOString();
 
-    const pgClient = await db.getClient();
+    logger.log("Starting multi-stage document ingestion", {
+      documentId: payload.documentId,
+      title: payload.title,
+      fileName: payload.fileName,
+    });
+
     try {
-      // 1. Update status to parsing
-      await pgClient.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [payload.hotelId]);
-      await pgClient.query(
-        "UPDATE knowledge_documents SET status = 'parsing' WHERE id = $1 AND hotel_id = $2",
-        [payload.documentId, payload.hotelId]
-      );
+      // Update status to processing
+      await updateDocumentStatus(payload.documentId, payload.hotelId, 'processing', {
+        processing_started_at: processingStartedAt,
+      });
 
-      // 2. Decode buffer
-      const buffer = Buffer.from(payload.bufferBase64, 'base64');
-
-      // 3. Parse text
-      const rawText = await parseDocument(buffer, payload.mimeType, payload.fileName);
-      
-      // Update status to chunking
-      await pgClient.query(
-        "UPDATE knowledge_documents SET status = 'chunking' WHERE id = $1 AND hotel_id = $2",
-        [payload.documentId, payload.hotelId]
-      );
-      const chunks = chunkText(rawText, 2400, 360);
-
-      if (chunks.length === 0) {
-        throw new Error("No readable text content extracted from document");
+      // Stage 1: Validate
+      const validateResult = await validateDocumentTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        bufferBase64: payload.bufferBase64,
+        mimeType: payload.mimeType,
+        fileName: payload.fileName,
+      });
+      if (!validateResult.ok) {
+        throw new Error(`Validation failed: ${validateResult.error}`);
       }
 
-      // Update status to embedding
-      await pgClient.query(
-        "UPDATE knowledge_documents SET status = 'embedding' WHERE id = $1 AND hotel_id = $2",
-        [payload.documentId, payload.hotelId]
-      );
-
-      // 4. Resolve embedding keys & provider
-      const hotel = await getHotelConfig(payload.hotelId);
-      if (!hotel) throw new Error("Hotel configuration not found");
-
-      const provider = hotel.model_config.provider;
-      let embedProvider = provider;
-      let embedModel = 'gemini-embedding-001';
-      let apiKey = process.env.GEMINI_API_KEY;
-
-      if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-        if (process.env.GEMINI_API_KEY) {
-          embedProvider = 'gemini';
-          apiKey = process.env.GEMINI_API_KEY;
-        } else {
-          embedProvider = 'openai';
-          embedModel = 'text-embedding-3-small';
-          apiKey = process.env.OPENAI_API_KEY;
-        }
-      } else if (provider === 'openai') {
-        embedProvider = 'openai';
-        embedModel = 'text-embedding-3-small';
-        apiKey = process.env.OPENAI_API_KEY;
+      // Stage 2: Extract
+      const extractResult = await extractDocumentTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        bufferBase64: payload.bufferBase64,
+        mimeType: payload.mimeType,
+        fileName: payload.fileName,
+      });
+      if (!extractResult.ok) {
+        throw new Error(`Extraction failed: ${extractResult.error}`);
       }
 
-      if (!apiKey) throw new Error("AI provider API key not configured");
-
-      // 5. Generate and insert embeddings
-      let totalTokens = 0;
-      let totalCost = 0;
-
-      for (let i = 0; i < chunks.length; i++) {
-        if (i === chunks.length - 1) {
-          await pgClient.query(
-            "UPDATE knowledge_documents SET status = 'indexing' WHERE id = $1 AND hotel_id = $2",
-            [payload.documentId, payload.hotelId]
-          );
-        }
-
-        const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, chunks[i]);
-        totalTokens += embedRes.tokens;
-        totalCost += embedRes.cost;
-
-        await pgClient.query(
-          `INSERT INTO embeddings (
-            hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version
-          ) VALUES ($1, $2, $3, $4, $5, $6::vector, $7, $8, 1)`,
-          [
-            payload.hotelId,
-            payload.documentId,
-            payload.title,
-            i,
-            chunks[i],
-            JSON.stringify(embedRes.embedding),
-            payload.docType,
-            payload.userId,
-          ]
-        );
+      // Stage 3: Chunk
+      const chunkResult = await chunkDocumentTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        parsedText: extractResult.output.parsedText,
+        parsedPages: extractResult.output.parsedPages,
+      });
+      if (!chunkResult.ok) {
+        throw new Error(`Chunking failed: ${chunkResult.error}`);
       }
 
-      // 6. Update document status to ready
-      await pgClient.query(
-        `UPDATE knowledge_documents 
-         SET content = $1, status = 'ready' 
-         WHERE id = $2 AND hotel_id = $3`,
-        [rawText, payload.documentId, payload.hotelId]
-      );
+      // Stage 4: Embed
+      const embedResult = await embedDocumentTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        chunksJson: chunkResult.output.chunks,
+      });
+      if (!embedResult.ok) {
+        throw new Error(`Embedding failed: ${embedResult.error}`);
+      }
 
-      // Log success to audit logs
-      await pgClient.query(
-        `INSERT INTO audit_logs (hotel_id, user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          payload.hotelId,
-          payload.userId || null,
-          'RAG_INGESTION_ASYNC',
-          'knowledge_documents',
-          payload.documentId,
-          JSON.stringify({
-            document_name: payload.title,
-            chunks: chunks.length,
-            provider: embedProvider,
-            model: embedModel,
-            tokens_used: totalTokens,
-            cost: totalCost
-          })
-        ]
-      );
+      // Stage 5: Index
+      const indexResult = await indexDocumentTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        userId: payload.userId,
+        title: payload.title,
+        docType: payload.docType,
+        embeddedChunksJson: embedResult.output.embeddedChunksJson,
+        provider: embedResult.output.provider,
+        model: embedResult.output.model,
+        dimension: embedResult.output.dimension,
+      });
+      if (!indexResult.ok) {
+        throw new Error(`Indexing failed: ${indexResult.error}`);
+      }
 
-      logger.info("Successfully ingested document in background task", { documentId: payload.documentId });
+      // Stage 6: Notify
+      const notifyResult = await notifyIngestionTask.triggerAndWait({
+        documentId: payload.documentId,
+        hotelId: payload.hotelId,
+        userId: payload.userId,
+        title: payload.title,
+        fullText: chunkResult.output.fullText,
+        chunkCount: chunkResult.output.chunkCount,
+        embeddingCount: indexResult.output.indexedCount,
+        totalTokens: embedResult.output.totalTokens,
+        totalCost: embedResult.output.totalCost,
+        provider: embedResult.output.provider,
+        model: embedResult.output.model,
+        dimension: embedResult.output.dimension,
+        processingStartedAt,
+        oldEmbeddingsDeleted: indexResult.output.oldEmbeddingsDeleted,
+      });
+      if (!notifyResult.ok) {
+        throw new Error(`Notification failed: ${notifyResult.error}`);
+      }
+
+      logger.info("Document ingestion pipeline completed successfully", {
+        documentId: payload.documentId,
+        processingTimeMs: notifyResult.output.processingTimeMs,
+      });
+
+      return {
+        documentId: payload.documentId,
+        status: 'ready',
+        chunkCount: chunkResult.output.chunkCount,
+        embeddingCount: indexResult.output.indexedCount,
+        processingTimeMs: notifyResult.output.processingTimeMs,
+      };
 
     } catch (err: any) {
-      logger.error("Document ingestion task failed", { error: err.message });
-      await pgClient.query(
-        "UPDATE knowledge_documents SET status = 'failed' WHERE id = $1 AND hotel_id = $2",
-        [payload.documentId, payload.hotelId]
-      );
+      logger.error("Document ingestion pipeline failed", {
+        documentId: payload.documentId,
+        error: err.message,
+      });
+
+      // Mark document as failed
+      await updateDocumentStatus(payload.documentId, payload.hotelId, 'failed', {
+        error_message: err.message || 'Unknown pipeline error',
+        processing_completed_at: new Date().toISOString(),
+        processing_time_ms: Date.now() - new Date(processingStartedAt).getTime(),
+        last_retry_at: new Date().toISOString(),
+      });
+
       throw err;
-    } finally {
-      pgClient.release();
     }
-  }
+  },
 });

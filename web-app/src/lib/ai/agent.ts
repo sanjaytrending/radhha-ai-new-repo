@@ -196,6 +196,49 @@ export const RADHA_AGENT_TOOLS = [
         required: []
       }
     }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_document_by_id',
+      description: 'Retrieve the title, full text, and stats metadata details of a specific knowledge document in the hotel database by its document ID.',
+      parameters: {
+        type: 'object',
+        properties: {
+          document_id: { type: 'string', description: 'The UUID of the knowledge document to retrieve.' }
+        },
+        required: ['document_id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'review_document',
+      description: 'Perform an AI analysis (risks, compliance, security, explain, faq) on a specific knowledge document in the hotel database by its document ID.',
+      parameters: {
+        type: 'object',
+        properties: {
+          document_id: { type: 'string', description: 'The UUID of the knowledge document to analyze.' },
+          action: { type: 'string', enum: ['summarize', 'faq', 'risks', 'compliance', 'security', 'explain'], description: 'The type of AI analysis to run.' }
+        },
+        required: ['document_id', 'action']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'summarize_document',
+      description: 'Generate a structured summary of a specific knowledge document in the hotel database by its document ID.',
+      parameters: {
+        type: 'object',
+        properties: {
+          document_id: { type: 'string', description: 'The UUID of the knowledge document to summarize.' }
+        },
+        required: ['document_id']
+      }
+    }
   }
 ];
 
@@ -304,6 +347,8 @@ Instructions:
 10. Combine room detail displays with relevant hotel knowledge from the context above (e.g. cancellation policy, breakfast policy, room rules, special offers). Do not invent policies.
 11. When a guest asks about specific rooms — "I want a Deluxe Room", "What rooms are available?", "Show me rooms on floor 2", "What is the price of room 101?", "Do you have any rooms with King beds?", "Which rooms are available right now?" — you MUST call 'query_room_allocations' to query the live room inventory database. Return the actual current data from the system (room number, floor, bed type, capacity, current price, status, amenities). Combine this with room type information from the knowledge context above. Do NOT fabricate room numbers, prices, or availability.
 12. When showing room options to a guest, include: room name, current price (including any overrides), capacity, bed type, amenities, floor/wing, status (available/occupied), and available room count. If images exist, call 'send_room_photos' to share them.
+13. If required backend data is unavailable (such as room availability checks, reservation lookups, or staff allocation details), or if the guest asks for stats you do not have verified, honestly state: "I don't currently have enough verified information." Never invent or hallucinate occupancy, revenue, room availability, or guest statistics.
+
 `;
 }
 

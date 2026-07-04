@@ -10,7 +10,7 @@ import {
   updateMessageDeliveryStatus
 } from '@/lib/db';
 import { runRadhaAgent } from '@/lib/ai/agent';
-import { generateEmbedding } from '@/lib/rag/embed';
+import { getContext } from '@/lib/rag/services/retrieval';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { sendWhatsAppMessage, logWhatsAppMessagingCost } from '@/lib/whatsapp/api';
 import { rateLimiter } from '@/lib/security/rate-limiter';
@@ -44,36 +44,7 @@ export async function GET(req: Request) {
   }
 }
 
-// RAG Vector search context lookup helper (reused for WhatsApp routing)
-async function retrieveRAGContext(hotelId: string, query: string, provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok'): Promise<string> {
-  try {
-    let embedProvider: 'openai' | 'gemini' = 'gemini';
-    if (provider === 'openai') {
-      embedProvider = 'openai';
-    } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-      embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
-    }
-    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001';
-    const apiKey = embedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
-    if (!apiKey) return '';
 
-    const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, query);
-    const searchQuery = `
-      SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score
-      FROM embeddings e
-      JOIN knowledge_documents d ON e.document_id = d.id
-      WHERE e.hotel_id = $2 
-        AND d.is_active = TRUE
-        AND (1 - (e.embedding <=> $1::vector)) >= 0.65
-      ORDER BY score DESC
-      LIMIT 3
-    `;
-    const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
-    return searchRes.rows.map(r => r.content).join('\n\n');
-  } catch {
-    return '';
-  }
-}
 
 // Async Background AI response routing to WhatsApp
 async function processWhatsAppAIResponse(
@@ -94,8 +65,9 @@ async function processWhatsAppAIResponse(
       is_typing: true
     });
 
-    const provider = hotel.model_config.provider;
-    const ragContext = await retrieveRAGContext(hotelId, guestMessage, provider);
+    const { context: ragContext } = await getContext(hotelId, guestMessage, {
+      source: 'whatsapp_webhook_ai_response',
+    });
 
     // Call Agent
     const agentResult = await runRadhaAgent(

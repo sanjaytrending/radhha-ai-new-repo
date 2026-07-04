@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { exportReportToCSV, exportReportToExcel, exportReportToPDF } from './reports';
+import { exportReportToCSV, exportReportToExcel, exportReportToPrintable } from './reports';
 
 describe('Analytics Reports', () => {
   const mockReport = {
@@ -28,6 +28,14 @@ describe('Analytics Reports', () => {
     },
   };
 
+  const mockReportNoSatisfaction = {
+    ...mockReport,
+    data: {
+      ...mockReport.data,
+      avg_guest_satisfaction: null,
+    },
+  };
+
   it('exportReportToCSV should include header and values', () => {
     const csv = exportReportToCSV(mockReport);
     expect(csv).toContain('Metric,Value');
@@ -46,10 +54,17 @@ describe('Analytics Reports', () => {
     expect(html).toContain('Occupancy Rate');
     expect(html).toContain('Average Daily Rate');
     expect(html).toContain('Guest Satisfaction');
+    expect(html).toContain('4.70/5.00');
   });
 
-  it('exportReportToPDF should contain formatted cards', () => {
-    const html = exportReportToPDF(mockReport);
+  it('exportReportToExcel should handle null guest satisfaction gracefully', () => {
+    const html = exportReportToExcel(mockReportNoSatisfaction);
+    expect(html).toContain('Guest Satisfaction');
+    expect(html).toContain('No Data');
+  });
+
+  it('exportReportToPrintable should contain formatted cards', () => {
+    const html = exportReportToPrintable(mockReport);
     expect(html).toContain('Gross Revenue');
     expect(html).toContain('15000.50');
     expect(html).toContain('78.50');
@@ -57,3 +72,4 @@ describe('Analytics Reports', () => {
     expect(html).toContain('Deflection rate');
   });
 });
+

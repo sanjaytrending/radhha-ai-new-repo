@@ -5,8 +5,7 @@ import { db } from '@/lib/db/client';
 import { 
   generatePMSReport, 
   exportReportToCSV, 
-  exportReportToExcel, 
-  exportReportToPDF 
+  exportReportToExcel
 } from '@/lib/analytics/reports';
 
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
@@ -85,12 +84,13 @@ export async function GET(req: Request) {
       }
 
       if (exportFormat === 'pdf') {
-        const pdfContent = exportReportToPDF(report);
-        return new Response(pdfContent, {
+        return new Response(JSON.stringify({ 
+          error: 'PDF export not yet implemented. Please use the Print feature in your browser to print the report directly.' 
+        }), {
+          status: 501,
           headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Content-Disposition': `inline; filename=${filename}.html`,
-          },
+            'Content-Type': 'application/json; charset=utf-8'
+          }
         });
       }
     }

@@ -77,6 +77,7 @@ export async function generatePMSReport(
   let aiCostSum = 0;
   let whatsappCostSum = 0;
   let guestSatisfactionSum = 0;
+  let guestSatisfactionCount = 0;
   let tokenUsageSum = 0;
   const bookingSourcesSum: Record<string, number> = {
     website: 0,
@@ -100,7 +101,10 @@ export async function generatePMSReport(
     conversationsHandled += parseInt(r.conversations_handled || '0');
     aiCostSum += parseFloat(r.ai_cost || '0');
     whatsappCostSum += parseFloat(r.whatsapp_cost || '0');
-    guestSatisfactionSum += parseFloat(r.guest_satisfaction || '0');
+    if (r.guest_satisfaction !== null && r.guest_satisfaction !== undefined) {
+      guestSatisfactionSum += parseFloat(r.guest_satisfaction);
+      guestSatisfactionCount++;
+    }
     tokenUsageSum += parseInt(r.token_usage || '0');
 
     const sources = typeof r.booking_sources === 'string' ? JSON.parse(r.booking_sources) : r.booking_sources;
@@ -123,7 +127,7 @@ export async function generatePMSReport(
     avg_revpar: revparSum / rowCount,
     avg_deflection: deflectionSum / rowCount,
     avg_staff_response_seconds: responseSecondsSum / rowCount,
-    avg_guest_satisfaction: guestSatisfactionSum / rowCount,
+    avg_guest_satisfaction: guestSatisfactionCount > 0 ? guestSatisfactionSum / guestSatisfactionCount : null,
     total_ai_cost: aiCostSum,
     total_token_usage: tokenUsageSum,
     total_whatsapp_cost: whatsappCostSum,
@@ -257,7 +261,7 @@ export function exportReportToExcel(report: any): string {
         <tr><td>Average Daily Rate (ADR)</td><td>$${data.avg_adr.toFixed(2)}</td></tr>
         <tr><td>RevPAR</td><td>$${data.avg_revpar.toFixed(2)}</td></tr>
         <tr><td>AI Deflection Rate</td><td>${data.avg_deflection.toFixed(2)}%</td></tr>
-        <tr><td>Guest Satisfaction</td><td>${data.avg_guest_satisfaction.toFixed(2)}/5.00</td></tr>
+        <tr><td>Guest Satisfaction</td><td>${data.avg_guest_satisfaction !== null && data.avg_guest_satisfaction !== undefined ? data.avg_guest_satisfaction.toFixed(2) + '/5.00' : 'No Data'}</td></tr>
       </table>
     </body>
     </html>
@@ -265,10 +269,10 @@ export function exportReportToExcel(report: any): string {
 }
 
 /**
- * PMS PDF Export Stub.
- * Renders HTML view intended for headless print conversions.
+ * PMS Printable HTML Export.
+ * Renders HTML view intended for printing.
  */
-export function exportReportToPDF(report: any): string {
+export function exportReportToPrintable(report: any): string {
   const data = report.data;
   return `
     <html>

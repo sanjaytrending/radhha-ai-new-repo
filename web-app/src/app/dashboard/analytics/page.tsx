@@ -214,7 +214,12 @@ export default function AnalyticsDashboard() {
   const avgOccupancy = dataRows.reduce((sum, r) => sum + r.occupancy_rate, 0) / rowCount;
   const avgADR = dataRows.reduce((sum, r) => sum + r.adr, 0) / rowCount;
   const totalRevenue = dataRows.reduce((sum, r) => sum + r.daily_revenue, 0);
-  const avgSatisfaction = dataRows.reduce((sum, r) => sum + r.guest_satisfaction, 0) / rowCount;
+  
+  const satisfactionRows = dataRows.filter(r => r.guest_satisfaction !== null && r.guest_satisfaction !== undefined);
+  const avgSatisfaction = satisfactionRows.length > 0
+    ? satisfactionRows.reduce((sum, r) => sum + r.guest_satisfaction, 0) / satisfactionRows.length
+    : null;
+    
   const avgDeflection = dataRows.reduce((sum, r) => sum + r.deflection_rate, 0) / rowCount;
 
   // Booking channels totals
@@ -283,7 +288,7 @@ export default function AnalyticsDashboard() {
             <div className="absolute right-0 top-full mt-1 hidden group-hover:block w-32 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-lg py-1 z-30">
               <button onClick={() => handleExport('csv')} className="w-full text-left px-4 py-2 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900 font-medium">CSV Spreadsheet</button>
               <button onClick={() => handleExport('excel')} className="w-full text-left px-4 py-2 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900 font-medium">Excel Format</button>
-              <button onClick={() => handleExport('pdf')} className="w-full text-left px-4 py-2 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900 font-medium">Print HTML PDF</button>
+              <button onClick={() => window.print()} className="w-full text-left px-4 py-2 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900 font-medium">Print Report</button>
             </div>
           </div>
         </div>
@@ -350,11 +355,16 @@ export default function AnalyticsDashboard() {
             <Award className="h-4 w-4" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl font-bold">{avgSatisfaction.toFixed(2)}/5.00</span>
+            <span className="text-xl font-bold">
+              {avgSatisfaction !== null ? `${avgSatisfaction.toFixed(2)}/5.00` : 'No Data'}
+            </span>
             <span className="text-xs text-neutral-400 font-mono">Target: {kpi.target_satisfaction}</span>
           </div>
-          <p className={`text-[10px] font-mono mt-2 ${avgSatisfaction >= kpi.target_satisfaction ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`}>
-            {avgSatisfaction >= kpi.target_satisfaction ? `Rating matches expectation` : `Needs review`}
+          <p className={`text-[10px] font-mono mt-2 ${avgSatisfaction !== null && avgSatisfaction >= kpi.target_satisfaction ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`}>
+            {avgSatisfaction !== null
+              ? (avgSatisfaction >= kpi.target_satisfaction ? `Rating matches expectation` : `Needs review`)
+              : `No satisfaction reviews recorded`
+            }
           </p>
         </div>
       </div>

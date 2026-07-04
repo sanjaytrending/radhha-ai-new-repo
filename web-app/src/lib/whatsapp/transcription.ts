@@ -14,11 +14,18 @@ export async function transcribeVoiceNote(
   hotelId: string
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
+  const isDev = process.env.NODE_ENV === 'development';
+  const isMockEnabled = process.env.VOICE_TRANSCRIPTION_MOCK === 'true';
 
   if (!apiKey || apiKey === 'sk-proj-...' || apiKey.trim() === '') {
-    logger.info({ mediaUrl }, '[Whisper STT Bypass] OpenAI Key not set. Simulating transcript');
-    // Mock response for testing RAG flows
-    return 'Hello, I would like to request late check-out for room 402 if possible.';
+    if (isDev && isMockEnabled) {
+      logger.info({ mediaUrl }, '[Whisper STT Bypass] OpenAI Key not set. Simulating transcript (Mock Enabled)');
+      // Mock response for testing RAG flows
+      return 'Hello, I would like to request late check-out for room 402 if possible.';
+    }
+    
+    logger.error('[Whisper STT Bypass Failed] OpenAI API Key is missing or invalid in production.');
+    return 'Voice transcription unavailable.';
   }
 
   // Create temporary directory in workspace
@@ -70,7 +77,7 @@ export async function transcribeVoiceNote(
 
   } catch (err: any) {
     logger.error({ err }, '[Whisper STT Transcription Error]');
-    throw new Error(`Voice transcription failed: ${err.message}`);
+    return 'Voice transcription unavailable.';
   } finally {
     // Standard cleanup of temp audio files
     try {

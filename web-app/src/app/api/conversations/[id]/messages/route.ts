@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { saveMessage, getHotelConfig } from '@/lib/db';
 import { runRadhaAgent } from '@/lib/ai/agent';
-import { generateEmbedding } from '@/lib/rag/embed';
+import { getContext } from '@/lib/rag/services/retrieval';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { executeAIAgent } from '@/lib/ai/gateway';
 import { getConversationContext, setConversationContext } from '@/lib/redis/context';
@@ -13,48 +13,6 @@ import jwt from 'jsonwebtoken';
 // Helper to check if a string is a valid UUID
 const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-// Retrieve RAG Context and compute maximum match score
-async function retrieveRAGContextWithScore(
-  hotelId: string,
-  query: string,
-  provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok'
-): Promise<{ context: string; maxScore: number }> {
-  try {
-    let embedProvider: 'openai' | 'gemini' = 'gemini';
-    if (provider === 'openai') {
-      embedProvider = 'openai';
-    } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-      embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
-    }
-    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001';
-    const apiKey = embedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
-    if (!apiKey) return { context: '', maxScore: 0 };
-
-    const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, query);
-
-    const searchQuery = `
-      SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score
-      FROM embeddings e
-      JOIN knowledge_documents d ON e.document_id = d.id
-      WHERE e.hotel_id = $2 
-        AND d.is_active = TRUE
-      ORDER BY (e.source_type = 'correction') DESC, score DESC
-      LIMIT 3
-    `;
-    const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId]);
-    if (searchRes.rows.length === 0) {
-      return { context: '', maxScore: 0 };
-    }
-    const maxScore = parseFloat(searchRes.rows[0].score);
-    // Filter matches that are at least 0.65 similarity
-    const validRows = searchRes.rows.filter(r => parseFloat(r.score) >= 0.65);
-    const context = validRows.map(r => r.content).join('\n\n');
-    return { context, maxScore };
-  } catch (err) {
-    console.error('[RAG Context Retrieval Failed]:', err);
-    return { context: '', maxScore: 0 };
-  }
-}
 
 // Intent Classification via LLM
 async function classifyIntentWithLLM(
@@ -437,7 +395,11 @@ async function processAIResponse(
             step: 'knowledge_search'
           });
 
-          const { context: ragContext, maxScore } = await retrieveRAGContextWithScore(hotelId, guestMessage, hotel.model_config.provider);
+          const { context: ragContext, highestScore: maxScore } = await getContext(hotelId, guestMessage, {
+            threshold: 0.65,
+            limit: 3,
+            source: 'conversation_ai_response',
+          });
           
           // Check RAG retrieval score fallback threshold
           if (maxScore < 0.65 || !ragContext.trim()) {

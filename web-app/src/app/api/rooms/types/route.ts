@@ -49,14 +49,16 @@ export async function GET(req: Request) {
     // 3. Fetch Supabase storage usage statistics for this hotel
     let totalBytes = 0;
     let fileCount = 0;
+    let storageConfigured = false;
     try {
-      if (process.env.SUPABASE_URL && !process.env.SUPABASE_URL.includes('mock.supabase.co')) {
+      if (process.env.STORAGE_PROVIDER !== 'local' && process.env.SUPABASE_URL && !process.env.SUPABASE_URL.includes('mock.supabase.co') && !process.env.SUPABASE_URL.includes('real-supabase-project-id.supabase.co')) {
         // List files in hotelId prefix
         const { data: folders, error: foldersError } = await supabase.storage
           .from('room-images')
           .list(hotelId);
 
         if (!foldersError && folders) {
+          storageConfigured = true;
           // Folders represent room_type_ids
           for (const folder of folders) {
             const { data: files, error: filesError } = await supabase.storage
@@ -71,10 +73,6 @@ export async function GET(req: Request) {
             }
           }
         }
-      } else {
-        // Mock estimate in development/mock modes
-        fileCount = imgResult.rowCount || 0;
-        totalBytes = fileCount * 450 * 1024; // 450 KB average
       }
     } catch (storageErr) {
       console.warn('[Supabase Storage List Warning]:', storageErr);
@@ -90,9 +88,10 @@ export async function GET(req: Request) {
       success: true,
       room_types: roomTypes,
       storage: {
-        total_bytes: totalBytes,
-        file_count: fileCount,
-        max_bytes: 100 * 1024 * 1024 // 100MB limit for trials
+        configured: storageConfigured,
+        total_bytes: storageConfigured ? totalBytes : null,
+        file_count: storageConfigured ? fileCount : null,
+        max_bytes: storageConfigured ? 100 * 1024 * 1024 : null
       }
     });
   } catch (error: any) {

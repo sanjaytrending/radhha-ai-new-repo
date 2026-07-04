@@ -241,9 +241,8 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
       avg_stay_length: Math.round(avgStayLength * 10) / 10
     };
 
-    // Guest satisfaction rating baseline with defensive SAVEPOINT
-    let guestSatisfaction = 4.70;
-    await pgClient.query('SAVEPOINT feedback_savepoint');
+    // Guest satisfaction rating baseline from guest_feedback table (defaults to null if no feedback exists)
+    let guestSatisfaction: number | null = null;
     try {
       const satisfactionRes = await pgClient.query(
         `SELECT AVG(rating)::double precision as avg_rating 
@@ -251,14 +250,11 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
          WHERE hotel_id = $1 AND created_at::date = CAST($2 AS DATE)`,
         [hotelId, dateStr]
       );
-      if (satisfactionRes.rows[0]?.avg_rating) {
+      if (satisfactionRes.rows[0]?.avg_rating !== null && satisfactionRes.rows[0]?.avg_rating !== undefined) {
         guestSatisfaction = satisfactionRes.rows[0].avg_rating;
       }
-      await pgClient.query('RELEASE SAVEPOINT feedback_savepoint');
-    } catch {
-      // Table doesn't exist yet, fallback gracefully
-      await pgClient.query('ROLLBACK TO SAVEPOINT feedback_savepoint');
-      guestSatisfaction = 4.75;
+    } catch (err) {
+      console.warn('[Analytics guestSatisfaction check failed]:', err);
     }
  
     // 10. Multi-day Forecast estimates lookahead (Optimized: single bulk query instead of N+1)
@@ -358,7 +354,7 @@ export async function calculateDailyPMSMetrics(hotelId: string, dateStr: string)
       aiCost.toFixed(6),
       whatsappCost.toFixed(4),
       JSON.stringify(guestStats),
-      guestSatisfaction.toFixed(2),
+      guestSatisfaction !== null ? parseFloat(guestSatisfaction.toFixed(2)) : null,
       forecastOccupancy.toFixed(2),
       forecastRevenue.toFixed(2)
     ]);

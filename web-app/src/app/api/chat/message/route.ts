@@ -6,7 +6,7 @@ import {
   updateConversationStatus
 } from '@/lib/db';
 import { runRadhaAgent, synthesizeToolResults, ToolTurnResult } from '@/lib/ai/agent';
-import { generateEmbedding } from '@/lib/rag/embed';
+import { getContext } from '@/lib/rag/services/retrieval';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { Guest, Conversation } from '@/types';
 import { rateLimiter } from '@/lib/security/rate-limiter';
@@ -34,44 +34,7 @@ const messageSchema = z.object({
 });
 
 
-// RAG Vector search context lookup helper with score tracking
-async function retrieveRAGContext(
-  hotelId: string,
-  query: string,
-  provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok'
-): Promise<{ context: string; highestScore: number }> {
-  try {
-    let embedProvider: 'openai' | 'gemini' = 'gemini';
-    if (provider === 'openai') {
-      embedProvider = 'openai';
-    } else if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-      embedProvider = process.env.GEMINI_API_KEY ? 'gemini' : 'openai';
-    }
-    const embedModel = embedProvider === 'openai' ? 'text-embedding-3-small' : 'gemini-embedding-001';
-    const apiKey = embedProvider === 'openai' ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
-    if (!apiKey) return { context: '', highestScore: 0 };
 
-    const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, query);
-
-    const searchQuery = `
-      SELECT e.content, (1 - (e.embedding <=> $1::vector)) AS score
-      FROM embeddings e
-      JOIN knowledge_documents d ON e.document_id = d.id
-      WHERE e.hotel_id = $2
-        AND d.is_active = TRUE
-        AND (1 - (e.embedding <=> $1::vector)) >= $3
-      ORDER BY (e.source_type = 'correction') DESC, score DESC
-      LIMIT 3
-    `;
-    const searchRes = await db.tenantQuery(hotelId, searchQuery, [JSON.stringify(embedRes.embedding), hotelId, RAG_RETRIEVAL_FLOOR]);
-    const context = searchRes.rows.map(r => r.content).join('\n\n');
-    const highestScore = searchRes.rows[0]?.score || 0;
-    return { context, highestScore };
-  } catch (err) {
-    console.error('[RAG Context Retrieval Failed]:', err);
-    return { context: '', highestScore: 0 };
-  }
-}
 
 async function processAIResponseInBackground(
   hotelId: string,
@@ -158,7 +121,11 @@ async function processAIResponseInBackground(
     });
     
     console.log('[AI-TRACE] [STEP 10] Knowledge retrieval executed');
-    const { context: ragContext, highestScore } = await retrieveRAGContext(hotelId, guestMessage, provider);
+    const { context: ragContext, highestScore } = await getContext(hotelId, guestMessage, {
+      threshold: RAG_RETRIEVAL_FLOOR,
+      limit: 3,
+      source: 'chat_ai_response',
+    });
     console.log(`[AI-TRACE] RAG highest match score: ${highestScore}`);
 
     if (isLowConfidence(highestScore)) {

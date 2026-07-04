@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
 import { getHotelConfig } from '@/lib/db';
 import { generateEmbedding } from '@/lib/rag/embed';
+import { resolveEmbeddingConfig } from '@/lib/rag/config';
 
 const STAFF_ROLES = ['Manager', 'Hotel Admin', 'Super Admin', 'Receptionist', 'Staff'];
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
@@ -148,38 +149,10 @@ export async function PUT(req: Request) {
       const textBlock = `Question: ${correction.guest_query}\nAnswer: ${finalResponse}`;
 
       // Resolve embedding configurations
-      const hotel = await getHotelConfig(sessionHotelId);
-      if (!hotel) {
-        throw new Error('Hotel tenant configuration not found');
-      }
-
-      const provider = hotel.model_config.provider;
-      let embedProvider = provider;
-      let embedModel = 'gemini-embedding-001';
-      let apiKey = process.env.GEMINI_API_KEY;
-
-      if (provider === 'xai' || provider === 'groq' || provider === 'grok') {
-        if (process.env.GEMINI_API_KEY) {
-          embedProvider = 'gemini';
-          embedModel = 'gemini-embedding-001';
-          apiKey = process.env.GEMINI_API_KEY;
-        } else {
-          embedProvider = 'openai';
-          embedModel = 'text-embedding-3-small';
-          apiKey = process.env.OPENAI_API_KEY;
-        }
-      } else if (provider === 'openai') {
-        embedProvider = 'openai';
-        embedModel = 'text-embedding-3-small';
-        apiKey = process.env.OPENAI_API_KEY;
-      }
-
-      if (!apiKey) {
-        throw new Error(`API key for embedding fallback is not configured on server.`);
-      }
+      const config = await resolveEmbeddingConfig(sessionHotelId);
 
       // Generate embedding vector
-      const embedRes = await generateEmbedding(embedProvider, embedModel, apiKey, textBlock);
+      const embedRes = await generateEmbedding(config.provider, config.model, config.apiKey, textBlock, config.dim);
 
       // Insert correction document
       const docTitle = `Correction: ${correction.guest_query.substring(0, 30)}`;

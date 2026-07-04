@@ -105,6 +105,10 @@ export async function executeStructuredQuery(hotelId: string, intent: IntentType
       case 'occupancy': {
         const roomsRes = await pgClient.query(`SELECT COUNT(*)::integer as count FROM rooms WHERE hotel_id = $1`, [hotelId]);
         const totalRooms = roomsRes.rows[0]?.count || 0;
+        if (totalRooms === 0) {
+          await pgClient.query('COMMIT');
+          return "No verified occupancy information available.";
+        }
 
         const occupiedRes = await pgClient.query(`
           SELECT COUNT(DISTINCT room_id)::integer as count 
@@ -121,6 +125,13 @@ export async function executeStructuredQuery(hotelId: string, intent: IntentType
       }
 
       case 'revenue': {
+        const roomsRes = await pgClient.query(`SELECT COUNT(*)::integer as count FROM rooms WHERE hotel_id = $1`, [hotelId]);
+        const totalRooms = roomsRes.rows[0]?.count || 0;
+        if (totalRooms === 0) {
+          await pgClient.query('COMMIT');
+          return "No verified revenue information available.";
+        }
+
         const paymentsRes = await pgClient.query(`
           SELECT COALESCE(SUM(amount), 0)::double precision as sum 
           FROM payments 
@@ -147,6 +158,11 @@ export async function executeStructuredQuery(hotelId: string, intent: IntentType
           WHERE r.hotel_id = $1 
           ORDER BY r.room_number ASC
         `, [hotelId]);
+
+        if (res.rowCount === 0) {
+          await pgClient.query('COMMIT');
+          return "No verified room status inventory information available.";
+        }
 
         const lines = ['Hotel Rooms Status Inventory:'];
         res.rows.forEach(r => {

@@ -275,11 +275,11 @@ async function handleVoiceTranscriptionJob(job: BackgroundJob): Promise<void> {
   const transcriptionText = await transcribeVoiceNote(mediaUrl, job.hotel_id);
 
   // Retrieve details of the guest conversation to construct final message bubble
-  const convQuery = 'SELECT guest_id FROM conversations WHERE id = $1';
+  const convQuery = 'SELECT guest_id, phone FROM conversations c JOIN guests g ON c.guest_id = g.id WHERE c.id = $1';
   const convRes = await db.tenantQuery(job.hotel_id, convQuery, [conversationId]);
   if (convRes.rowCount === 0) throw new Error('Conversation not found for transcription insertion.');
 
-  const guestId = convRes.rows[0].guest_id;
+  const { guest_id: guestId, phone } = convRes.rows[0];
   const guestQuery = 'SELECT name FROM guests WHERE id = $1';
   const guestRes = await db.tenantQuery(job.hotel_id, guestQuery, [guestId]);
   const guestName = guestRes.rows[0]?.name || 'Guest';
@@ -292,6 +292,81 @@ async function handleVoiceTranscriptionJob(job: BackgroundJob): Promise<void> {
     `[Voice Note Transcript]: ${transcriptionText}`,
     mediaUrl
   );
+
+  if (transcriptionText === 'Voice transcription unavailable.') {
+    logger.error({ conversationId }, '[Voice Transcription Flow] Transcription failed. Prompting guest for retry.');
+
+    const { getConversationContext, setConversationContext } = await import('../redis/context');
+    const { sendWhatsAppMessage } = await import('../whatsapp/api');
+    const { relaySocketEvent } = await import('../socket/relay');
+
+    const context = await getConversationContext(conversationId);
+    const failedCount = (context.failed_transcription_count || 0) + 1;
+    context.failed_transcription_count = failedCount;
+    await setConversationContext(conversationId, context);
+
+    const errorMessageText = failedCount >= 2
+      ? "I'm still having trouble transcribing your voice messages. I've notified our staff to assist you."
+      : "I couldn't transcribe your voice message. Please type your request.";
+
+    // Save AI/system response in messages
+    const savedErrorMsg = await saveMessage(
+      conversationId,
+      'ai',
+      'Radha AI',
+      errorMessageText
+    );
+
+    // Relay AI response message via socket
+    await relaySocketEvent(job.hotel_id, 'new_message', {
+      conversation_id: conversationId,
+      message: savedErrorMsg
+    });
+
+    // Send WhatsApp message back to the guest
+    if (process.env.WHATSAPP_DEV_MODE !== 'true') {
+      try {
+        await sendWhatsAppMessage(
+          job.hotel_id,
+          conversationId,
+          phone,
+          {
+            type: 'text',
+            text: errorMessageText
+          },
+          savedErrorMsg.id
+        );
+      } catch (waErr) {
+        logger.error({ waErr }, '[WhatsApp Error Notification Failed]');
+      }
+    }
+
+    if (failedCount >= 2) {
+      // Escalate to human
+      await db.tenantQuery(
+        job.hotel_id,
+        `UPDATE conversations 
+         SET responder_mode = 'human', status = 'waiting_for_staff', escalation_status = 'pending', escalation_reason = $1 
+         WHERE id = $2`,
+        ['Repeated voice transcription failure', conversationId]
+      );
+      await relaySocketEvent(job.hotel_id, 'takeover', {
+        conversation_id: conversationId,
+        assigned_staff_id: null
+      });
+      logger.info({ conversationId }, '[Voice Transcription Flow] Escalated conversation due to repeated failures');
+    }
+  } else {
+    // Clear failure counter in Redis context on successful transcription
+    try {
+      const { getConversationContext, setConversationContext } = await import('../redis/context');
+      const context = await getConversationContext(conversationId);
+      if (context.failed_transcription_count) {
+        context.failed_transcription_count = 0;
+        await setConversationContext(conversationId, context);
+      }
+    } catch (_) {}
+  }
 }
 
 /**

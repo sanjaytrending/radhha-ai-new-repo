@@ -52,7 +52,7 @@ describe('RAG Sanitizer', () => {
     it('should reject disallowed MIME types', () => {
       const buffer = Buffer.from('content', 'utf-8');
       expect(() => {
-        validateUploadSecurity(buffer, 'application/json', 'data.json');
+        validateUploadSecurity(buffer, 'application/zip', 'archive.zip');
       }).toThrow('Security Violation: Unauthorized file format');
     });
 
