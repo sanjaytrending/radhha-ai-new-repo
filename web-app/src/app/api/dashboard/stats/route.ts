@@ -18,48 +18,109 @@ export async function GET(req: Request) {
       ? (searchParams.get('hotel_id') || sessionHotelId)
       : sessionHotelId;
 
-    // 1. Occupancy calculation
-    const roomsCountRes = await db.tenantQuery(hotelId, 'SELECT COUNT(*) as count FROM rooms WHERE hotel_id = $1', [hotelId]);
+    // 1. Parallel execute all database queries to optimize latency
+    const [
+      roomsCountRes,
+      bookedRes,
+      blockedRes,
+      bookingsCountRes,
+      sourcesRes,
+      revenueRes,
+      activeChatsRes,
+      aiUsageRes,
+      whatsappUsageRes,
+      checkInsRes,
+      checkOutsRes,
+      vipRes
+    ] = await Promise.all([
+      db.tenantQuery(hotelId, 'SELECT COUNT(*) as count FROM rooms WHERE hotel_id = $1', [hotelId]),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(DISTINCT room_id) as count FROM bookings 
+         WHERE hotel_id = $1 
+           AND status NOT IN ('cancelled', 'pending') 
+           AND (CURRENT_DATE >= check_in AND CURRENT_DATE < check_out)`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(DISTINCT room_id) as count FROM room_blocks 
+         WHERE hotel_id = $1 
+           AND (CURRENT_TIMESTAMP >= start_time AND CURRENT_TIMESTAMP <= end_time)`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as count FROM bookings 
+         WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT source, COUNT(*) as count FROM bookings 
+         WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+         GROUP BY source`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT SUM(total_amount) as total FROM bookings 
+         WHERE hotel_id = $1 
+           AND status != 'cancelled' 
+           AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as count FROM conversations 
+         WHERE hotel_id = $1 AND status IN ('new', 'active', 'waiting_for_staff', 'human_handling')`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as tokens_count, SUM(cost) as total_cost 
+         FROM ai_token_logs 
+         WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as msg_count, SUM(cost) as total_cost 
+         FROM whatsapp_message_costs 
+         WHERE hotel_id = $1 AND timestamp >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_in = CURRENT_DATE AND status != 'cancelled'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_out = CURRENT_DATE AND status != 'cancelled'`,
+        [hotelId]
+      ),
+      db.tenantQuery(
+        hotelId,
+        `SELECT COUNT(*) as count FROM (
+          SELECT guest_id FROM bookings 
+          WHERE hotel_id = $1 AND status != 'cancelled'
+          GROUP BY guest_id 
+          HAVING SUM(total_amount) >= 10000
+        ) vip`,
+        [hotelId]
+      )
+    ]);
+
     const totalRooms = parseInt(roomsCountRes.rows[0]?.count || '0');
-
-    const bookedRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(DISTINCT room_id) as count FROM bookings 
-       WHERE hotel_id = $1 
-         AND status NOT IN ('cancelled', 'pending') 
-         AND (CURRENT_DATE >= check_in AND CURRENT_DATE < check_out)`,
-      [hotelId]
-    );
     const bookedRooms = parseInt(bookedRes.rows[0]?.count || '0');
-
-    const blockedRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(DISTINCT room_id) as count FROM room_blocks 
-       WHERE hotel_id = $1 
-         AND (CURRENT_TIMESTAMP >= start_time AND CURRENT_TIMESTAMP <= end_time)`,
-      [hotelId]
-    );
     const blockedRooms = parseInt(blockedRes.rows[0]?.count || '0');
 
     const vacantRooms = Math.max(0, totalRooms - bookedRooms - blockedRooms);
     const occupancyPercentage = totalRooms > 0 ? Math.round((bookedRooms / totalRooms) * 100) : 0;
 
-    // 2. Bookings count (last 30 days) & Booking channels split
-    const bookingsCountRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as count FROM bookings 
-       WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
-      [hotelId]
-    );
     const totalBookings30Days = parseInt(bookingsCountRes.rows[0]?.count || '0');
 
-    const sourcesRes = await db.tenantQuery(
-      hotelId,
-      `SELECT source, COUNT(*) as count FROM bookings 
-       WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
-       GROUP BY source`,
-      [hotelId]
-    );
     const sources: Record<string, number> = {
       website: 0,
       whatsapp: 0,
@@ -74,73 +135,14 @@ export async function GET(req: Request) {
       }
     });
 
-    // 3. Revenue calculation (last 30 days)
-    const revenueRes = await db.tenantQuery(
-      hotelId,
-      `SELECT SUM(total_amount) as total FROM bookings 
-       WHERE hotel_id = $1 
-         AND status != 'cancelled' 
-         AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
-      [hotelId]
-    );
     const revenue30Days = parseFloat(revenueRes.rows[0]?.total || '0.00');
-
-    // 4. Active chats count
-    const activeChatsRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as count FROM conversations 
-       WHERE hotel_id = $1 AND status IN ('new', 'active', 'waiting_for_staff', 'human_handling')`,
-      [hotelId]
-    );
     const activeChats = parseInt(activeChatsRes.rows[0]?.count || '0');
-
-    // 5. AI RAG metrics (last 30 days)
-    const aiUsageRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as tokens_count, SUM(cost) as total_cost 
-       FROM ai_token_logs 
-       WHERE hotel_id = $1 AND created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
-      [hotelId]
-    );
     const aiExecutions = parseInt(aiUsageRes.rows[0]?.tokens_count || '0');
     const aiCostUSD = parseFloat(aiUsageRes.rows[0]?.total_cost || '0.000000');
-
-    // 6. WhatsApp metrics (last 30 days)
-    const whatsappUsageRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as msg_count, SUM(cost) as total_cost 
-       FROM whatsapp_message_costs 
-       WHERE hotel_id = $1 AND timestamp >= CURRENT_TIMESTAMP - INTERVAL '30 days'`,
-      [hotelId]
-    );
     const whatsappMessages = parseInt(whatsappUsageRes.rows[0]?.msg_count || '0');
     const whatsappCostUSD = parseFloat(whatsappUsageRes.rows[0]?.total_cost || '0.0000');
-
-    // 7. Today's check-ins, check-outs, and VIP guests count
-    const checkInsRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_in = CURRENT_DATE AND status != 'cancelled'`,
-      [hotelId]
-    );
     const todayCheckIns = parseInt(checkInsRes.rows[0]?.count || '0');
-
-    const checkOutsRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as count FROM bookings WHERE hotel_id = $1 AND check_out = CURRENT_DATE AND status != 'cancelled'`,
-      [hotelId]
-    );
     const todayCheckOuts = parseInt(checkOutsRes.rows[0]?.count || '0');
-
-    const vipRes = await db.tenantQuery(
-      hotelId,
-      `SELECT COUNT(*) as count FROM (
-        SELECT guest_id FROM bookings 
-        WHERE hotel_id = $1 AND status != 'cancelled'
-        GROUP BY guest_id 
-        HAVING SUM(total_amount) >= 10000
-      ) vip`,
-      [hotelId]
-    );
     const vipGuestsCount = parseInt(vipRes.rows[0]?.count || '0');
 
     return NextResponse.json({
