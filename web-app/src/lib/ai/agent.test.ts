@@ -4,7 +4,7 @@ import { RADHA_AGENT_TOOLS } from './agent';
 describe('AI Agent', () => {
   describe('RADHA_AGENT_TOOLS', () => {
     it('should define the correct number of tools', () => {
-      expect(RADHA_AGENT_TOOLS.length).toBe(6);
+      expect(RADHA_AGENT_TOOLS.length).toBe(9);
     });
 
     it('should include query_room_allocations tool', () => {

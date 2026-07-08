@@ -25,7 +25,11 @@ export default defineConfig({
     },
     setupFiles: ['./vitest.setup.ts'],
     testTimeout: 30000,
+    hookTimeout: 10000,
+    teardownTimeout: 5000,
     pool: 'forks',
+    // @ts-ignore
+    forceExit: true,
   },
   resolve: {
     alias: {

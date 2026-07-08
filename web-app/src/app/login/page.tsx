@@ -70,7 +70,7 @@ function LoginContent() {
   return (
     <div style={{
       minHeight: '100vh',
-      background: '#08080f',
+      background: '#f8fafc',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -80,37 +80,37 @@ function LoginContent() {
       overflow: 'hidden',
     }}>
       {/* Background glow */}
-      <div style={{ position: 'absolute', top: '30%', left: '50%', transform: 'translate(-50%, -50%)', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', top: '30%', left: '50%', transform: 'translate(-50%, -50%)', width: 600, height: 600, borderRadius: '50%', background: 'radial-gradient(circle, rgba(249,115,22,0.08) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
       <div style={{ width: '100%', maxWidth: 420, position: 'relative' }}>
         {/* Logo */}
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
           <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', marginBottom: 28 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
             </div>
-            <span style={{ fontWeight: 800, fontSize: 22, color: '#e4e4ef', letterSpacing: '-0.5px' }}>Radha AI</span>
+            <span style={{ fontWeight: 800, fontSize: 22, color: '#0f172a', letterSpacing: '-0.5px' }}>Radha AI</span>
           </Link>
-          <h1 style={{ fontSize: 24, fontWeight: 800, color: '#e4e4ef', letterSpacing: '-0.5px', marginBottom: 8 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 8 }}>
             {step === 'mfa' ? 'Two-Factor Authentication' : 'Welcome back'}
           </h1>
-          <p style={{ color: '#6b6b88', fontSize: 14 }}>
+          <p style={{ color: '#475569', fontSize: 14 }}>
             {step === 'mfa' ? 'Enter your 6-digit authenticator code' : 'Sign in to your hotel management dashboard'}
           </p>
         </div>
 
         <div style={{
-          background: 'rgba(255,255,255,0.03)',
-          border: '1px solid rgba(255,255,255,0.08)',
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
           borderRadius: 20,
           padding: '36px 36px 32px',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.5)',
+          boxShadow: '0 20px 40px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.02)',
           backdropFilter: 'blur(20px)',
         }}>
           {error && (
             <div style={{
-              background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)',
-              borderRadius: 10, padding: '12px 16px', color: '#f87171',
+              background: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.2)',
+              borderRadius: 10, padding: '12px 16px', color: '#dc2626',
               fontSize: 13, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 8,
             }}>
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
@@ -122,26 +122,26 @@ function LoginContent() {
             {step === 'credentials' && (
               <>
                 <div>
-                  <label style={{ display: 'block', color: '#9898b0', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 8 }}>Email Address</label>
+                  <label style={{ display: 'block', color: '#475569', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 8 }}>Email Address</label>
                   <input
                     id="login-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
                     required autoFocus placeholder="admin@yourhotel.com"
                     style={{
                       width: '100%', padding: '12px 16px',
-                      background: 'rgba(255,255,255,0.04)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      borderRadius: 10, color: '#e4e4ef',
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 10, color: '#0f172a',
                       fontSize: 14, outline: 'none', boxSizing: 'border-box',
                       transition: 'border-color 0.2s',
                     }}
-                    onFocus={e => e.target.style.borderColor = 'rgba(99,102,241,0.5)'}
-                    onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                    onFocus={e => e.target.style.borderColor = 'rgba(249,115,22,0.5)'}
+                    onBlur={e => e.target.style.borderColor = '#cbd5e1'}
                   />
                 </div>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <label style={{ color: '#9898b0', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px' }}>Password</label>
-                    <Link href="/forgot-password" style={{ color: '#6366f1', fontSize: 12, textDecoration: 'none' }}>Forgot password?</Link>
+                    <label style={{ color: '#475569', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px' }}>Password</label>
+                    <Link href="/forgot-password" style={{ color: '#f97316', fontSize: 12, textDecoration: 'none', marginLeft: 'auto' }}>Forgot password?</Link>
                   </div>
                   <div style={{ position: 'relative' }}>
                     <input
@@ -149,14 +149,14 @@ function LoginContent() {
                       onChange={e => setPassword(e.target.value)} required placeholder="••••••••"
                       style={{
                         width: '100%', padding: '12px 40px 12px 16px',
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: 10, color: '#e4e4ef',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 10, color: '#0f172a',
                         fontSize: 14, outline: 'none', boxSizing: 'border-box',
                         transition: 'border-color 0.2s',
                       }}
-                      onFocus={e => e.target.style.borderColor = 'rgba(99,102,241,0.5)'}
-                      onBlur={e => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                      onFocus={e => e.target.style.borderColor = 'rgba(249,115,22,0.5)'}
+                      onBlur={e => e.target.style.borderColor = '#cbd5e1'}
                     />
                     <button
                       type="button"
@@ -171,7 +171,7 @@ function LoginContent() {
                         color: '#6b6b88',
                         transition: 'color 0.2s',
                       }}
-                      onMouseEnter={e => e.currentTarget.style.color = '#9898b0'}
+                      onMouseEnter={e => e.currentTarget.style.color = '#475569'}
                       onMouseLeave={e => e.currentTarget.style.color = '#6b6b88'}
                     >
                       {showPassword ? (
@@ -194,31 +194,31 @@ function LoginContent() {
                   <input
                     id="login-remember" type="checkbox" checked={rememberMe}
                     onChange={e => setRememberMe(e.target.checked)}
-                    style={{ width: 16, height: 16, accentColor: '#6366f1', cursor: 'pointer' }}
+                    style={{ width: 16, height: 16, accentColor: '#f97316', cursor: 'pointer' }}
                   />
-                  <label htmlFor="login-remember" style={{ color: '#9898b0', fontSize: 13, cursor: 'pointer' }}>Remember me for 30 days</label>
+                  <label htmlFor="login-remember" style={{ color: '#475569', fontSize: 13, cursor: 'pointer' }}>Remember me for 30 days</label>
                 </div>
               </>
             )}
 
             {step === 'mfa' && (
               <div>
-                <label style={{ display: 'block', color: '#9898b0', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 8 }}>Authenticator Code</label>
+                <label style={{ display: 'block', color: '#475569', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 8 }}>Authenticator Code</label>
                 <input
                   id="login-mfa" type="text" value={mfaToken}
                   onChange={e => setMfaToken(e.target.value.replace(/\D/g, '').substring(0, 6))}
                   maxLength={6} placeholder="000000" autoFocus inputMode="numeric"
                   style={{
                     width: '100%', padding: '16px',
-                    background: 'rgba(255,255,255,0.04)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: 10, color: '#e4e4ef',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 10, color: '#0f172a',
                     fontSize: 28, outline: 'none', textAlign: 'center', letterSpacing: 12,
                     boxSizing: 'border-box',
                   }}
                 />
                 <div style={{ textAlign: 'center', marginTop: 12 }}>
-                  <Link href="/mfa-backup" style={{ color: '#6366f1', fontSize: 13, textDecoration: 'none' }}>
+                  <Link href="/mfa-backup" style={{ color: '#f97316', fontSize: 13, textDecoration: 'none' }}>
                     Use a backup code instead
                   </Link>
                 </div>
@@ -229,7 +229,7 @@ function LoginContent() {
               id="login-submit" type="submit" disabled={loading}
               style={{
                 width: '100%', padding: '13px', borderRadius: 10, border: 'none',
-                background: loading ? 'rgba(99,102,241,0.4)' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                background: loading ? 'rgba(249,115,22,0.4)' : 'linear-gradient(135deg, #f97316, #ea580c)',
                 color: '#fff', fontSize: 15, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer',
                 transition: 'opacity 0.2s',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -245,12 +245,12 @@ function LoginContent() {
           </form>
         </div>
 
-        <p style={{ textAlign: 'center', marginTop: 24, fontSize: 13, color: '#5a5a78' }}>
+        <p style={{ textAlign: 'center', marginTop: 24, fontSize: 13, color: '#475569' }}>
           Don&apos;t have an account?{' '}
-          <Link href="/onboarding" style={{ color: '#818cf8', textDecoration: 'none', fontWeight: 600 }}>Start free trial</Link>
+          <Link href="/onboarding" style={{ color: '#ea580c', textDecoration: 'none', fontWeight: 600 }}>Start free trial</Link>
         </p>
-        <p style={{ textAlign: 'center', marginTop: 8, fontSize: 12, color: '#3a3a58' }}>
-          <Link href="/" style={{ color: '#4a4a68', textDecoration: 'none' }}>← Back to Radha AI</Link>
+        <p style={{ textAlign: 'center', marginTop: 8, fontSize: 12, color: '#64748b' }}>
+          <Link href="/" style={{ color: '#64748b', textDecoration: 'none' }}>← Back to Radha AI</Link>
         </p>
       </div>
 

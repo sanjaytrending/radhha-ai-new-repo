@@ -138,39 +138,42 @@ export async function POST(req: Request) {
     await pgClient.query("SELECT set_config('app.current_hotel_id', $1, true)", [hotel_id]);
 
     // 2. Optimized unified Availability & Blocks lock query (1 database round-trip)
-    const availabilityQuery = `
-      SELECT 
-        r.id,
-        (
-          SELECT booking_reference 
-          FROM bookings 
-          WHERE hotel_id = $1 
-            AND room_id = $2 
-            AND status != 'cancelled'
-            AND (check_in < $3 AND check_out > $4)
-          LIMIT 1
-        ) as booking_ref,
-        (
-          SELECT block_type || ': ' || coalesce(reason, '') 
-          FROM room_blocks 
-          WHERE hotel_id = $1
-            AND room_id = $2
-            AND (start_time < CAST($3 || ' 23:59:59' AS TIMESTAMP) AND end_time > CAST($4 || ' 00:00:00' AS TIMESTAMP))
-          LIMIT 1
-        ) as block_info
-      FROM rooms r
-      WHERE r.id = $2 AND r.hotel_id = $1
-      FOR UPDATE
-    `;
-    const availRes = await pgClient.query(availabilityQuery, [hotel_id, room_id, check_out, check_in]);
-    if (availRes.rowCount === 0) {
+    // 2. Lock the room row explicitly to serialize concurrent bookings
+    const lockRes = await pgClient.query(
+      `SELECT id FROM rooms WHERE id = $1 AND hotel_id = $2 FOR UPDATE`,
+      [room_id, hotel_id]
+    );
+    if (lockRes.rowCount === 0) {
       await pgClient.query('ROLLBACK');
       pgClient.release();
       pgClient = null;
       return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
     }
 
-    const { booking_ref, block_info } = availRes.rows[0];
+    // 2b. Now check active bookings (running as a separate query under a fresh snapshot)
+    const bookingCheckRes = await pgClient.query(`
+      SELECT booking_reference 
+      FROM bookings 
+      WHERE hotel_id = $1 
+        AND room_id = $2 
+        AND status != 'cancelled'
+        AND (check_in < $3 AND check_out > $4)
+      LIMIT 1
+    `, [hotel_id, room_id, check_out, check_in]);
+
+    // 2c. Check room blocks (separate query under a fresh snapshot)
+    const blockCheckRes = await pgClient.query(`
+      SELECT block_type || ': ' || coalesce(reason, '') as block_info
+      FROM room_blocks 
+      WHERE hotel_id = $1
+        AND room_id = $2
+        AND (start_time < CAST($3 || ' 23:59:59' AS TIMESTAMP) AND end_time > CAST($4 || ' 00:00:00' AS TIMESTAMP))
+      LIMIT 1
+    `, [hotel_id, room_id, check_out, check_in]);
+
+    const booking_ref = bookingCheckRes.rows[0]?.booking_reference;
+    const block_info = blockCheckRes.rows[0]?.block_info;
+
     if (booking_ref) {
       await pgClient.query('ROLLBACK');
       pgClient.release();

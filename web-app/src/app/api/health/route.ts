@@ -143,7 +143,7 @@ export async function GET() {
       failed_jobs: jobsRes.rows[0]?.failed ?? 0
     };
   } catch (err: any) {
-    hasError = true;
+    // Background scheduler is optional — don't fail main health check
     healthStatus.components.background_scheduler = { status: 'DOWN', error: err.message };
     healthStatus.components.queue_processing = { status: 'DOWN', error: err.message };
   }
@@ -171,11 +171,15 @@ export async function GET() {
       healthStatus.components.ai_providers.gemini = 'DOWN';
     }
   }
+  if (process.env.GROQ_API_KEY) {
+    healthStatus.components.ai_providers.groq = 'CONFIGURED';
+  }
 
   // 7. Verify Supabase Storage Connectivity
   const supabaseUrl = process.env.SUPABASE_URL;
-  if (!supabaseUrl || supabaseUrl.includes('mock.supabase.co')) {
-    healthStatus.components.supabase = { status: 'BYPASSED', details: 'Running with mock configuration' };
+  const storageProvider = process.env.STORAGE_PROVIDER || 'supabase';
+  if (storageProvider === 'local' || !supabaseUrl || supabaseUrl.includes('mock.supabase.co') || supabaseUrl.includes('real-supabase-project-id')) {
+    healthStatus.components.supabase = { status: 'BYPASSED', details: 'Using local storage' };
   } else {
     try {
       const { supabase } = await import('@/lib/supabase/client');
@@ -183,19 +187,37 @@ export async function GET() {
       if (!error) {
         healthStatus.components.supabase = { status: 'UP' };
       } else {
-        hasError = true;
         healthStatus.components.supabase = { status: 'DOWN', error: error.message };
       }
     } catch (err: any) {
-      hasError = true;
       healthStatus.components.supabase = { status: 'DOWN', error: err.message || String(err) };
     }
   }
 
-  // Main HTTP Status Code logic
-  if (hasError) {
+  // 8. Knowledge Pipeline Status
+  try {
+    const { getPipelineStatus } = await import('@/lib/rag/services/cleanup');
+    healthStatus.components.knowledge_pipeline = await getPipelineStatus();
+  } catch (err: any) {
+    healthStatus.components.knowledge_pipeline = { status: 'UNKNOWN', error: err.message };
+  }
+
+  // 9. Trigger.dev Status
+  const triggerKey = process.env.TRIGGER_SECRET_KEY;
+  healthStatus.components.trigger_dev = {
+    status: triggerKey && triggerKey.length > 10 ? 'CONFIGURED' : 'BYPASSED',
+    mode: triggerKey && triggerKey.length > 10 ? 'background_worker' : 'direct_execution',
+  };
+
+  // Main HTTP Status Code logic — only core services (DB) affect overall status
+  if (healthStatus.components.db.status === 'DOWN') {
     healthStatus.status = 'DOWN';
     return NextResponse.json(healthStatus, { status: 500 });
+  }
+
+  if (hasError) {
+    healthStatus.status = 'DEGRADED';
+    return NextResponse.json(healthStatus, { status: 200 });
   }
 
   return NextResponse.json(healthStatus, { status: 200 });

@@ -30,16 +30,24 @@ export async function callOpenAI(
   messages: ChatMessage[],
   tools?: any[]
 ): Promise<AIResponse> {
-  const openai = new OpenAI({ apiKey });
+  const isOpenRouter = apiKey.startsWith('sk-or-');
+  const baseURL = isOpenRouter ? 'https://openrouter.ai/api/v1' : (process.env.OPENAI_BASE_URL || undefined);
+  const openai = new OpenAI({ apiKey, baseURL });
+
+  let targetModel = model || 'gpt-4o';
+  if (isOpenRouter && targetModel === 'gpt-4o') {
+    targetModel = 'openai/gpt-4o';
+  }
 
   const response = await openai.chat.completions.create({
-    model: model || 'gpt-4o',
+    model: targetModel,
     messages: messages.map(m => ({
       role: m.role,
       content: m.content,
     })),
     tools: tools,
     tool_choice: tools ? 'auto' : undefined,
+    max_tokens: isOpenRouter ? 2048 : undefined
   });
 
   const choice = response.choices[0];

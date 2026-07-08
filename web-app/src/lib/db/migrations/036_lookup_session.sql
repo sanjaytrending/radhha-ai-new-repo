@@ -14,7 +14,8 @@ RETURNS TABLE (
 ) SECURITY DEFINER AS $$
 BEGIN
   RETURN QUERY
-  SELECT s.id, s.user_id, s.hotel_id, s.expires_at, s.revoked_at
+  SELECT s.id, s.user_id, s.hotel_id, s.expires_at,
+         CASE WHEN s.revoked THEN s.created_at ELSE NULL END::timestamp with time zone as revoked_at
   FROM user_sessions s
   WHERE s.session_token_hash = token_hash;
 END;

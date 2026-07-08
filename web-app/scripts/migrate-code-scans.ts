@@ -4,18 +4,11 @@ import path from 'path';
 
 function loadEnv() {
   const envPath = path.join(process.cwd(), '.env');
-  console.log('DEBUG in loadEnv, envPath:', envPath, 'exists:', fs.existsSync(envPath));
   if (fs.existsSync(envPath)) {
     const content = fs.readFileSync(envPath, 'utf8');
-    console.log('DEBUG content length:', content.length, 'first 50 chars:', JSON.stringify(content.slice(0, 50)));
-    let matchCount = 0;
-    const linesArr = content.split('\n');
-    console.log('DEBUG line[1]:', JSON.stringify(linesArr[1]));
-    console.log('DEBUG test match on line[1]:', linesArr[1].match(/^\s*([\w.-]+)\s*=\s*(.*)?\\s*$/));
-    linesArr.forEach((line) => {
-      const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\\s*$/);
+    content.split('\n').forEach((line) => {
+      const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
       if (match) {
-        matchCount++;
         const key = match[1];
         let value = match[2] || '';
         if (value.startsWith('"') && value.endsWith('"')) value = value.substring(1, value.length - 1);
@@ -23,15 +16,10 @@ function loadEnv() {
         process.env[key] = value;
       }
     });
-    console.log('DEBUG matchCount:', matchCount);
   }
 }
 
 loadEnv();
-
-console.log('DEBUG cwd:', process.cwd());
-console.log('DEBUG envPath exists:', fs.existsSync(path.join(process.cwd(), '.env')));
-console.log('DEBUG DATABASE_URL:', process.env.DATABASE_URL);
 
 const originalConnectionString = process.env.DATABASE_URL;
 if (!originalConnectionString) {

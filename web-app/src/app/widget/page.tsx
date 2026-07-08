@@ -300,10 +300,10 @@ export default function WidgetPage() {
         style={{
           position: 'fixed', bottom: '20px', right: '20px',
           width: '60px', height: '60px', borderRadius: '50%',
-          background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+          background: 'linear-gradient(135deg, #f97316, #ea580c)',
           border: 'none', cursor: 'pointer', display: 'flex',
           alignItems: 'center', justifyContent: 'center',
-          boxShadow: '0 8px 30px rgba(99, 102, 241, 0.4)',
+          boxShadow: '0 8px 30px rgba(249, 115, 22, 0.3)',
           transition: 'transform 0.2s', zIndex: 9999
         }}
         onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.05)'}
@@ -320,15 +320,15 @@ export default function WidgetPage() {
     <div style={{
       position: 'fixed', bottom: '20px', right: '20px',
       width: '380px', height: '560px',
-      background: '#13131a', border: '1px solid #1e1e2e',
-      borderRadius: '16px', boxShadow: '0 12px 40px rgba(0, 0, 0, 0.5)',
+      background: '#ffffff', border: '1px solid #e2e8f0',
+      borderRadius: '16px', boxShadow: '0 12px 40px rgba(0, 0, 0, 0.1)',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
       fontFamily: "'Inter', -apple-system, sans-serif", zIndex: 9999
     }}>
       {/* Widget Header */}
       <div style={{
         padding: '16px 20px',
-        background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+        background: 'linear-gradient(135deg, #f97316, #ea580c)',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         color: '#fff'
       }}>
@@ -355,24 +355,24 @@ export default function WidgetPage() {
       )}
 
       {/* Body Area */}
-      <div style={{ flex: 1, padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', background: '#0a0a0f' }}>
+      <div style={{ flex: 1, padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
         {!isRegistered ? (
           /* Registration overlay */
           <form onSubmit={handleRegister} style={{ margin: 'auto 0', display: 'grid', gap: '16px' }}>
             <div style={{ textAlign: 'center', marginBottom: '8px' }}>
-              <div style={{ fontSize: '15px', color: '#e4e4ef', fontWeight: '600' }}>Welcome!</div>
-              <div style={{ fontSize: '13px', color: '#8a8a9a', marginTop: '4px' }}>Please enter your name to start chatting.</div>
+              <div style={{ fontSize: '15px', color: '#0f172a', fontWeight: '600' }}>Welcome!</div>
+              <div style={{ fontSize: '13px', color: '#475569', marginTop: '4px' }}>Please enter your name to start chatting.</div>
             </div>
             <input
               type="text" value={guestName} onChange={e => setGuestName(e.target.value)}
               required placeholder="Your Name" autoFocus
               style={{
-                width: '100%', padding: '12px', background: '#13131a',
-                border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef',
+                width: '100%', padding: '12px', background: '#ffffff',
+                border: '1px solid #cbd5e1', borderRadius: '8px', color: '#0f172a',
                 outline: 'none', boxSizing: 'border-box'
               }}
             />
-            <button type="submit" style={{ padding: '12px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer' }}>
+            <button type="submit" style={{ padding: '12px', background: 'linear-gradient(135deg, #f97316, #ea580c)', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', cursor: 'pointer' }}>
               Start Chat
             </button>
           </form>
@@ -413,9 +413,9 @@ export default function WidgetPage() {
                       padding: '10px 14px', borderRadius: '12px',
                       borderTopRightRadius: isGuest ? '2px' : '12px',
                       borderTopLeftRadius: isGuest ? '12px' : '2px',
-                      background: isGuest ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#13131a',
-                      border: isGuest ? 'none' : '1px solid #1e1e2e',
-                      color: '#fff', fontSize: '13.5px', lineHeight: '1.4'
+                      background: isGuest ? 'linear-gradient(135deg, #f97316, #ea580c)' : '#ffffff',
+                      border: isGuest ? 'none' : '1px solid #e2e8f0',
+                      color: isGuest ? '#fff' : '#0f172a', fontSize: '13.5px', lineHeight: '1.4'
                     }}>{m.text}</div>
                   )}
                   <span style={{ fontSize: '10px', color: '#6b6b80', marginTop: '4px', alignSelf: isGuest ? 'flex-end' : 'flex-start' }}>{m.time}</span>
@@ -424,10 +424,10 @@ export default function WidgetPage() {
             })}
 
             {isTyping && (
-              <div style={{ display: 'flex', gap: '4px', alignSelf: 'flex-start', background: '#13131a', padding: '10px 16px', borderRadius: '12px', border: '1px solid #1e1e2e' }}>
-                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#6366f1', display: 'inline-block', animation: 'bounce 1s infinite alternate' }} />
-                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#6366f1', display: 'inline-block', animation: 'bounce 1s infinite alternate 0.2s' }} />
-                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#6366f1', display: 'inline-block', animation: 'bounce 1s infinite alternate 0.4s' }} />
+              <div style={{ display: 'flex', gap: '4px', alignSelf: 'flex-start', background: '#ffffff', padding: '10px 16px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#f97316', display: 'inline-block', animation: 'bounce 1s infinite alternate' }} />
+                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#f97316', display: 'inline-block', animation: 'bounce 1s infinite alternate 0.2s' }} />
+                <span className="dot" style={{ height: '6px', width: '6px', borderRadius: '50%', background: '#f97316', display: 'inline-block', animation: 'bounce 1s infinite alternate 0.4s' }} />
                 <style>{`
                   @keyframes bounce {
                     from { transform: translateY(0); }
@@ -443,18 +443,18 @@ export default function WidgetPage() {
 
       {/* Message Inputs Footer */}
       {isRegistered && (
-        <form onSubmit={handleSendMessage} style={{ padding: '16px', borderTop: '1px solid #1e1e2e', background: '#13131a', display: 'flex', gap: '10px' }}>
+        <form onSubmit={handleSendMessage} style={{ padding: '16px', borderTop: '1px solid #e2e8f0', background: '#ffffff', display: 'flex', gap: '10px' }}>
           <input
             type="text" value={inputValue} onChange={e => setInputValue(e.target.value)}
             placeholder="Type a message..."
             style={{
-              flex: 1, padding: '10px 14px', background: '#0a0a0f',
-              border: '1px solid #2a2a3a', borderRadius: '8px', color: '#e4e4ef',
+              flex: 1, padding: '10px 14px', background: '#f8fafc',
+              border: '1px solid #cbd5e1', borderRadius: '8px', color: '#0f172a',
               outline: 'none'
             }}
           />
           <button type="submit" style={{
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            background: 'linear-gradient(135deg, #f97316, #ea580c)',
             border: 'none', borderRadius: '8px', width: '38px', height: '38px',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             cursor: 'pointer', padding: 0

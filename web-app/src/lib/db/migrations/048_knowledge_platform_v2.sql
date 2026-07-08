@@ -27,6 +27,7 @@ ALTER TABLE embeddings ADD COLUMN IF NOT EXISTS page_number INT;
 ALTER TABLE embeddings ADD COLUMN IF NOT EXISTS heading TEXT;
 ALTER TABLE embeddings ADD COLUMN IF NOT EXISTS section TEXT;
 ALTER TABLE embeddings ADD COLUMN IF NOT EXISTS paragraph_index INT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_embeddings_document_chunk ON embeddings(document_id, chunk_index);
 
 -- ── D. knowledge_search_log — powers real search/usage analytics (Task 11) ──
 CREATE TABLE IF NOT EXISTS knowledge_search_log (

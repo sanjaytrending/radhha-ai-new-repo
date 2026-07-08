@@ -12,7 +12,11 @@ ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS token_usage INTEGER NOT N
 ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS ai_cost DECIMAL(10, 6) NOT NULL DEFAULT 0.000000;
 ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS whatsapp_cost DECIMAL(10, 4) NOT NULL DEFAULT 0.0000;
 ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS guest_stats JSONB NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS guest_satisfaction DECIMAL(3, 2) NOT NULL DEFAULT 5.00 CHECK (guest_satisfaction >= 0.00 AND guest_satisfaction <= 5.00);
+-- Nullable, no default: guest_satisfaction reflects a real guest_feedback average for the
+-- day. Absence of feedback must read as "no data" (NULL), never a fabricated score — a
+-- NOT NULL DEFAULT here would either violate the constraint (app passes NULL when there's
+-- no feedback) or silently render a fake perfect rating on days with no reviews.
+ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS guest_satisfaction DECIMAL(3, 2) CHECK (guest_satisfaction >= 0.00 AND guest_satisfaction <= 5.00);
 ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS forecast_occupancy DECIMAL(5, 2) NOT NULL DEFAULT 0.00;
 ALTER TABLE daily_pms_metrics ADD COLUMN IF NOT EXISTS forecast_revenue DECIMAL(10, 2) NOT NULL DEFAULT 0.00;
 

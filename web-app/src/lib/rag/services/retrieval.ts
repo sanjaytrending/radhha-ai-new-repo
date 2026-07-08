@@ -88,27 +88,41 @@ export async function search(
   // 2. Generate query embedding
   const embedRes = await generateEmbedding(config.provider, config.model, config.apiKey, query, config.dim);
 
-  // 3. Vector search with cosine similarity, correction-boosted ordering
+  // 3. Vector search with cosine similarity, correction-boosted ordering.
+  // The HNSW index on embeddings.embedding only accelerates a plain
+  // `ORDER BY embedding <=> query` — it cannot be used once a second sort key
+  // (the correction boost) is prepended, so a naive single ORDER BY here would
+  // silently fall back to a full sequential scan + sort as the knowledge base
+  // grows. The inner CTE does the ANN ordering (index-eligible) over a widened
+  // candidate pool, then the outer query applies the threshold + correction
+  // boost re-rank over that small in-memory set.
+  const candidatePoolSize = Math.max(limit * 4, 20);
   const searchQuery = `
-    SELECT
-      e.id,
-      e.document_id,
-      e.document_name,
-      e.chunk_index,
-      e.content,
-      e.source_type,
-      e.uploaded_by,
-      e.version,
-      e.page_number,
-      e.heading,
-      e.section,
-      (1 - (e.embedding <=> $1::vector)) AS similarity_score
-    FROM embeddings e
-    JOIN knowledge_documents d ON e.document_id = d.id
-    WHERE e.hotel_id = $2
-      AND d.is_active = TRUE
-      AND (1 - (e.embedding <=> $1::vector)) >= $3
-    ORDER BY (e.source_type = 'correction') DESC, similarity_score DESC
+    WITH candidates AS (
+      SELECT
+        e.id,
+        e.document_id,
+        e.document_name,
+        e.chunk_index,
+        e.content,
+        e.source_type,
+        e.uploaded_by,
+        e.version,
+        e.page_number,
+        e.heading,
+        e.section,
+        (1 - (e.embedding <=> $1::vector)) AS similarity_score
+      FROM embeddings e
+      JOIN knowledge_documents d ON e.document_id = d.id
+      WHERE e.hotel_id = $2
+        AND d.is_active = TRUE
+      ORDER BY e.embedding <=> $1::vector
+      LIMIT $5
+    )
+    SELECT *
+    FROM candidates
+    WHERE similarity_score >= $3
+    ORDER BY (source_type = 'correction') DESC, similarity_score DESC
     LIMIT $4
   `;
 
@@ -117,6 +131,7 @@ export async function search(
     hotelId,
     threshold,
     limit,
+    candidatePoolSize,
   ]);
 
   const latencyMs = Date.now() - startTime;

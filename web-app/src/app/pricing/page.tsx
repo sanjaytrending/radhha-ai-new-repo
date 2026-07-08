@@ -81,31 +81,31 @@ const FAQ = [
 
 export default function PricingPage() {
   return (
-    <div style={{ fontFamily: "'Inter', -apple-system, sans-serif", background: '#08080f', color: '#e4e4ef', minHeight: '100vh' }}>
+    <div style={{ fontFamily: "'Inter', -apple-system, sans-serif", background: '#f8fafc', color: '#0f172a', minHeight: '100vh' }}>
       {/* Nav */}
-      <nav style={{ padding: '0 32px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+      <nav style={{ padding: '0 32px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', background: '#ffffff' }}>
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
-          <div style={{ width: 32, height: 32, borderRadius: 8, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
           </div>
-          <span style={{ fontWeight: 800, fontSize: 20, color: '#e4e4ef', letterSpacing: '-0.5px' }}>Radha AI</span>
+          <span style={{ fontWeight: 800, fontSize: 20, color: '#0f172a', letterSpacing: '-0.5px' }}>Radha AI</span>
         </Link>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-          <Link href="/" style={{ color: '#9898b0', textDecoration: 'none', fontSize: 14 }}>Home</Link>
-          <Link href="/login" style={{ padding: '8px 20px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', color: '#c4c4df', textDecoration: 'none', fontSize: 14, fontWeight: 500 }}>Sign In</Link>
-          <Link href="/onboarding" style={{ padding: '8px 20px', borderRadius: 8, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>Start Free Trial</Link>
+          <Link href="/" style={{ color: '#475569', textDecoration: 'none', fontSize: 14 }}>Home</Link>
+          <Link href="/login" style={{ padding: '8px 20px', borderRadius: 8, border: '1px solid #cbd5e1', color: '#475569', textDecoration: 'none', fontSize: 14, fontWeight: 500 }}>Sign In</Link>
+          <Link href="/onboarding" style={{ padding: '8px 20px', borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', color: '#fff', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>Start Free Trial</Link>
         </div>
       </nav>
 
       {/* Hero */}
       <div style={{ textAlign: 'center', padding: '80px 24px 60px' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', borderRadius: 100, border: '1px solid rgba(99,102,241,0.4)', background: 'rgba(99,102,241,0.08)', marginBottom: 24 }}>
-          <span style={{ fontSize: 13, color: '#818cf8', fontWeight: 500 }}>Simple, transparent pricing</span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 16px', borderRadius: 100, border: '1px solid rgba(249,115,22,0.4)', background: 'rgba(249,115,22,0.08)', marginBottom: 24 }}>
+          <span style={{ fontSize: 13, color: '#ea580c', fontWeight: 500 }}>Simple, transparent pricing</span>
         </div>
-        <h1 style={{ fontSize: 'clamp(32px, 5vw, 56px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16 }}>
+        <h1 style={{ fontSize: 'clamp(32px, 5vw, 56px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16, color: '#0f172a' }}>
           Choose your plan
         </h1>
-        <p style={{ color: '#7a7a98', fontSize: 18, maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>
+        <p style={{ color: '#475569', fontSize: 18, maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>
           No setup fees. No hidden charges. Start with a 14-day free trial.
         </p>
       </div>
@@ -116,34 +116,35 @@ export default function PricingPage() {
           <div key={i} style={{
             padding: '36px 32px',
             borderRadius: 24,
-            border: plan.popular ? '2px solid #6366f1' : '1px solid rgba(255,255,255,0.08)',
-            background: plan.popular ? 'rgba(99,102,241,0.08)' : 'rgba(255,255,255,0.03)',
+            border: plan.popular ? '2px solid #f97316' : '1px solid #e2e8f0',
+            background: plan.popular ? '#fffaf8' : '#ffffff',
             position: 'relative',
+            boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02), 0 2px 4px -1px rgba(0,0,0,0.01)',
           }}>
             {plan.popular && (
-              <div style={{ position: 'absolute', top: -14, left: '50%', transform: 'translateX(-50%)', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', padding: '5px 18px', borderRadius: 100, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
+              <div style={{ position: 'absolute', top: -14, left: '50%', transform: 'translateX(-50%)', background: 'linear-gradient(135deg, #f97316, #ea580c)', color: '#fff', padding: '5px 18px', borderRadius: 100, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
                 Most Popular
               </div>
             )}
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#e4e4ef', marginBottom: 10 }}>{plan.name}</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#475569', marginBottom: 10 }}>{plan.name}</div>
             <div style={{ marginBottom: 10 }}>
-              <span style={{ fontSize: 44, fontWeight: 900, color: plan.popular ? '#818cf8' : '#e4e4ef' }}>{plan.price}</span>
-              <span style={{ fontSize: 14, color: '#7a7a98' }}>{plan.period}</span>
+              <span style={{ fontSize: 44, fontWeight: 900, color: plan.popular ? '#ea580c' : '#0f172a' }}>{plan.price}</span>
+              <span style={{ fontSize: 14, color: '#64748b' }}>{plan.period}</span>
             </div>
-            <div style={{ fontSize: 13, color: '#7a7a98', marginBottom: 28 }}>{plan.desc}</div>
+            <div style={{ fontSize: 13, color: '#475569', marginBottom: 28 }}>{plan.desc}</div>
             <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 32px' }}>
               {plan.features.map((f, j) => (
-                <li key={j} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, color: '#c4c4df', marginBottom: 12, lineHeight: 1.5 }}>
-                  <span style={{ color: '#6366f1', fontWeight: 700, flexShrink: 0, marginTop: 1 }}>✓</span>
+                <li key={j} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, color: '#334155', marginBottom: 12, lineHeight: 1.5 }}>
+                  <span style={{ color: '#f97316', fontWeight: 700, flexShrink: 0, marginTop: 1 }}>✓</span>
                   {f}
                 </li>
               ))}
             </ul>
             <Link href={plan.href} style={{
               display: 'block', width: '100%', padding: '14px 0', borderRadius: 12, fontSize: 15, fontWeight: 700, textAlign: 'center', textDecoration: 'none',
-              background: plan.popular ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
-              border: plan.popular ? 'none' : '1px solid rgba(255,255,255,0.18)',
-              color: '#fff', boxSizing: 'border-box',
+              background: plan.popular ? 'linear-gradient(135deg, #f97316, #ea580c)' : 'transparent',
+              border: plan.popular ? 'none' : '1px solid #cbd5e1',
+              color: plan.popular ? '#fff' : '#0f172a', boxSizing: 'border-box',
             }}>{plan.cta}</Link>
           </div>
         ))}
@@ -151,7 +152,7 @@ export default function PricingPage() {
 
       {/* Feature Comparison */}
       <div style={{ maxWidth: 800, margin: '0 auto 80px', padding: '0 24px' }}>
-        <h2 style={{ textAlign: 'center', fontSize: 32, fontWeight: 900, letterSpacing: '-1px', marginBottom: 40 }}>All plans include</h2>
+        <h2 style={{ textAlign: 'center', fontSize: 32, fontWeight: 900, letterSpacing: '-1px', marginBottom: 40, color: '#0f172a' }}>All plans include</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
           {[
             { icon: '🔒', title: 'Enterprise Security', desc: 'MFA, CSRF protection, session management, and multi-tenant isolation' },
@@ -161,10 +162,10 @@ export default function PricingPage() {
             { icon: '👥', title: 'Guest CRM', desc: 'Full guest profiles with conversation and booking history' },
             { icon: '🔄', title: 'Automatic Updates', desc: 'New features deployed automatically, no action required' },
           ].map((item, i) => (
-            <div key={i} style={{ padding: '20px', borderRadius: 16, border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}>
+            <div key={i} style={{ padding: '20px', borderRadius: 16, border: '1px solid #e2e8f0', background: '#ffffff' }}>
               <div style={{ fontSize: 32, marginBottom: 10 }}>{item.icon}</div>
-              <div style={{ fontWeight: 700, fontSize: 15, color: '#e4e4ef', marginBottom: 6 }}>{item.title}</div>
-              <div style={{ fontSize: 13, color: '#7a7a98', lineHeight: 1.6 }}>{item.desc}</div>
+              <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a', marginBottom: 6 }}>{item.title}</div>
+              <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{item.desc}</div>
             </div>
           ))}
         </div>
@@ -172,32 +173,32 @@ export default function PricingPage() {
 
       {/* FAQ */}
       <div style={{ maxWidth: 680, margin: '0 auto 80px', padding: '0 24px' }}>
-        <h2 style={{ textAlign: 'center', fontSize: 32, fontWeight: 900, letterSpacing: '-1px', marginBottom: 40 }}>Frequently Asked Questions</h2>
+        <h2 style={{ textAlign: 'center', fontSize: 32, fontWeight: 900, letterSpacing: '-1px', marginBottom: 40, color: '#0f172a' }}>Frequently Asked Questions</h2>
         {FAQ.map((item, i) => (
-          <div key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.07)', padding: '24px 0' }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#e4e4ef', marginBottom: 10 }}>{item.q}</div>
-            <div style={{ fontSize: 14, color: '#7a7a98', lineHeight: 1.7 }}>{item.a}</div>
+          <div key={i} style={{ borderBottom: '1px solid #e2e8f0', padding: '24px 0' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>{item.q}</div>
+            <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.7 }}>{item.a}</div>
           </div>
         ))}
       </div>
 
       {/* CTA */}
-      <div style={{ textAlign: 'center', padding: '80px 24px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-        <h2 style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-1px', marginBottom: 16 }}>Ready to get started?</h2>
-        <p style={{ color: '#7a7a98', fontSize: 16, marginBottom: 36 }}>14-day free trial. No credit card required.</p>
-        <Link href="/onboarding" style={{ display: 'inline-block', padding: '16px 48px', borderRadius: 12, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', fontSize: 16, fontWeight: 700, textDecoration: 'none', boxShadow: '0 8px 32px rgba(99,102,241,0.4)' }}>
+      <div style={{ textAlign: 'center', padding: '80px 24px', borderTop: '1px solid #e2e8f0', background: '#ffffff' }}>
+        <h2 style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-1px', marginBottom: 16, color: '#0f172a' }}>Ready to get started?</h2>
+        <p style={{ color: '#475569', fontSize: 16, marginBottom: 36 }}>14-day free trial. No credit card required.</p>
+        <Link href="/onboarding" style={{ display: 'inline-block', padding: '16px 48px', borderRadius: 12, background: 'linear-gradient(135deg, #f97316, #ea580c)', color: '#fff', fontSize: 16, fontWeight: 700, textDecoration: 'none', boxShadow: '0 8px 32px rgba(249,115,22,0.2)' }}>
           Start Your Free Trial
         </Link>
       </div>
 
       {/* Footer */}
-      <footer style={{ borderTop: '1px solid rgba(255,255,255,0.06)', padding: '32px 24px', textAlign: 'center' }}>
+      <footer style={{ borderTop: '1px solid #e2e8f0', padding: '32px 24px', textAlign: 'center', background: '#ffffff' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 32, marginBottom: 20 }}>
-          <Link href="/" style={{ fontSize: 13, color: '#5a5a78', textDecoration: 'none' }}>Home</Link>
-          <Link href="/login" style={{ fontSize: 13, color: '#5a5a78', textDecoration: 'none' }}>Sign In</Link>
-          <a href="mailto:hello@radhaai.com" style={{ fontSize: 13, color: '#5a5a78', textDecoration: 'none' }}>Contact</a>
+          <Link href="/" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Home</Link>
+          <Link href="/login" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Sign In</Link>
+          <a href="mailto:hello@radhaai.com" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Contact</a>
         </div>
-        <p style={{ fontSize: 12, color: '#3a3a58' }}>© 2026 Radha AI. All rights reserved.</p>
+        <p style={{ fontSize: 12, color: '#94a3b8' }}>© 2026 Radha AI. All rights reserved.</p>
       </footer>
     </div>
   );

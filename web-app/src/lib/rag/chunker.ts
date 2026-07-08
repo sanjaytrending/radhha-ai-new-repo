@@ -55,12 +55,8 @@ export function chunkText(
       chunks.push(chunk);
     }
 
-    currentIndex = endIndex - chunkOverlap;
-
-    // Safeguard against infinite loops
-    if (currentIndex >= endIndex) {
-      currentIndex = endIndex;
-    }
+    // Safeguard: Ensure currentIndex always advances to prevent infinite loops
+    currentIndex = Math.max(currentIndex + 1, endIndex - chunkOverlap);
   }
 
   return chunks;

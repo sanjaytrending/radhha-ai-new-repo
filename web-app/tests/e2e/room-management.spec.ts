@@ -3,6 +3,13 @@ import { test, expect } from '@playwright/test';
 test.describe('Room Management', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/dashboard/rooms');
+    if (page.url().includes('/login')) {
+      await page.fill('#login-email', 'ua164@alpha.com');
+      await page.fill('#login-password', 'TestP@ss164!');
+      await page.click('button[type="submit"]');
+      await page.waitForURL('**/dashboard**');
+      await page.goto('/dashboard/rooms');
+    }
   });
 
   test('should render room management page', async ({ page }) => {
@@ -15,6 +22,8 @@ test.describe('Room Management', () => {
   });
 
   test('should display room list or empty state', async ({ page }) => {
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(2000);
     // Check for either a list of rooms or an empty state / create button
     const hasRoomList = await page.locator('table, [role="grid"], .room-list, .rooms-grid').first().isVisible().catch(() => false);
     const hasCreateButton = await page.locator('button:has-text("Create"), button:has-text("Add"), a:has-text("Create")').first().isVisible().catch(() => false);

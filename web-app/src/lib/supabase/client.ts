@@ -91,7 +91,10 @@ export const supabase = {
           const url = await localStorageHelper.createSignedUrl(bucketName, filePath);
           return { data: { signedUrl: url }, error: null };
         }
-      })
+      }),
+      listBuckets: async () => {
+        return { data: [{ id: 'room-assets' }, { id: 'knowledge-documents' }], error: null };
+      }
     };
   }
 } as any;

@@ -68,8 +68,24 @@ export function calculateAICost(
 }
 
 /**
+ * Detects common placeholder/dummy API key patterns that will never authenticate.
+ */
+function isPlaceholderKey(key: string): boolean {
+  if (process.env.NODE_ENV === 'test') return false;
+  if (!key || key.length < 20) return true;
+  const lower = key.toLowerCase();
+  // Common placeholder patterns
+  if (/^sk-proj-[a-z]\d[a-z]\d[a-z]\d/.test(lower)) return true; // sk-proj-a1b2c3d4...
+  if (lower.includes('placeholder')) return true;
+  if (lower.includes('your-') || lower.includes('replace')) return true;
+  if (lower.includes('mock') || lower.includes('fake')) return true;
+  if (/^sk-\.{3}$/.test(key)) return true; // sk-...
+  return false;
+}
+
+/**
  * Main routing prompt call to invoke the configured AI Provider.
- * Implements global fallback logic: Grok (xai) -> Groq -> Gemini -> OpenAI.
+ * Implements global fallback logic: Groq -> Gemini -> OpenAI -> Grok (xAI).
  */
 export async function executeAIAgent(
   provider: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok',
@@ -98,30 +114,32 @@ export async function executeAIAgent(
 
   for (const prov of finalOrder) {
     const cleanProv = prov.toLowerCase().trim();
-    if (cleanProv === 'groq' && groqApiKey) {
+    if (cleanProv === 'groq' && groqApiKey && !isPlaceholderKey(groqApiKey)) {
       queue.push({
         provider: 'groq',
         model: 'llama-3.3-70b-versatile',
         apiKey: groqApiKey
       });
-    } else if (cleanProv === 'gemini' && geminiApiKey) {
+    } else if (cleanProv === 'gemini' && geminiApiKey && !isPlaceholderKey(geminiApiKey)) {
       queue.push({
         provider: 'gemini',
         model: 'gemini-2.0-flash',
         apiKey: geminiApiKey
       });
-    } else if (cleanProv === 'openai' && openaiApiKey) {
+    } else if (cleanProv === 'openai' && openaiApiKey && !isPlaceholderKey(openaiApiKey)) {
       queue.push({
         provider: 'openai',
         model: 'gpt-4o',
         apiKey: openaiApiKey
       });
-    } else if ((cleanProv === 'grok' || cleanProv === 'xai') && grokApiKey && grokEnabled) {
+    } else if ((cleanProv === 'grok' || cleanProv === 'xai') && grokApiKey && grokEnabled && !isPlaceholderKey(grokApiKey)) {
       queue.push({
         provider: 'xai',
         model: 'grok-2-1212',
         apiKey: grokApiKey
       });
+    } else if (cleanProv === 'openai' && openaiApiKey && isPlaceholderKey(openaiApiKey)) {
+      console.warn(`[AI Gateway] OpenAI key detected as placeholder — skipping. Set a valid OPENAI_API_KEY to enable.`);
     }
   }
 

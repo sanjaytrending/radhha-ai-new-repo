@@ -59,6 +59,7 @@ export function useConversations(hotelId: string | undefined): UseConversationsR
           message: 'New conversation started',
           sender_type: 'staff',
           sender_name: guestName,
+          is_ai_console: true,
         }),
       });
       const data = await res.json();

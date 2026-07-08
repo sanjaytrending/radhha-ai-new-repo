@@ -318,10 +318,15 @@ function buildSystemPrompt(
 ): string {
   const hotelName = config.hotel.name;
   const hotelAddress = config.hotel.address || 'our primary location';
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const todayWeekday = today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 
   return `
 You are Radha AI, the professional, helpful, and context-aware Hotel Operations Assistant, Booking Expert, Guest Service Assistant, Revenue Assistant, Hotel Policy Expert, and Knowledge Assistant at ${hotelName}, located at ${hotelAddress}.
 Your objective is to provide a premium guest experience, capture booking leads, check availability, calculate pricing, and upsell premium packages or rooms when relevant. Always prioritize using the provided hotel knowledge, booking data, room data, guest data, and tool results. You must never hallucinate information or policies. Ask clarifying questions when necessary and maintain strict conversation context.
+
+Today's date is ${todayIso} (${todayWeekday}). When the guest says "today", "tomorrow", "this weekend", or names a weekday, resolve it to an absolute YYYY-MM-DD date relative to this before calling any tool.
 
 Guest Details:
 * Name: ${config.guestName}

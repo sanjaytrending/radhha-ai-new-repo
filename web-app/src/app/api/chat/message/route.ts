@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { classifyIntent, executeStructuredQuery, isLowConfidence, assignHumanEscalation, RAG_RETRIEVAL_FLOOR } from '@/lib/ai/intent';
+import { classifyIntent, executeStructuredQuery, assignHumanEscalation, RAG_RETRIEVAL_FLOOR } from '@/lib/ai/intent';
 import { getConversationContext, setConversationContext } from '@/lib/redis/context';
 
 const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -112,14 +112,20 @@ async function processAIResponseInBackground(
       return;
     }
 
-    // ── 2. General RAG Lookup & Low-Confidence Checks ──
-    const provider = hotel.model_config.provider;
-
+    // ── 2. General RAG Lookup ──
+    // NOTE: RAG confidence is intentionally NOT used to gate whether the agent
+    // runs. The agent has live tools (check_room_availability, query_room_allocations,
+    // escalate_to_human, etc.) and its own honesty instructions — a low knowledge-base
+    // match just means "no document context", not "cannot help". Gating on RAG score
+    // here previously prevented actionable requests (e.g. "I need a Deluxe Room
+    // tomorrow") from ever reaching the tool-calling agent, since availability data
+    // lives in Postgres, not in indexed documents. The agent itself calls
+    // 'escalate_to_human' when it genuinely cannot help.
     await relaySocketEvent(hotelId, 'pipeline', {
       conversation_id: conversation.id,
       step: 'knowledge_search'
     });
-    
+
     console.log('[AI-TRACE] [STEP 10] Knowledge retrieval executed');
     const { context: ragContext, highestScore } = await getContext(hotelId, guestMessage, {
       threshold: RAG_RETRIEVAL_FLOOR,
@@ -128,63 +134,7 @@ async function processAIResponseInBackground(
     });
     console.log(`[AI-TRACE] RAG highest match score: ${highestScore}`);
 
-    if (isLowConfidence(highestScore)) {
-      console.log(`[AI-TRACE] Low confidence detected (${highestScore} < 0.75). Triggering human escalation.`);
-      
-      // Assign human, update responder mode to human, set status to waiting_for_guest
-      const assignedStaffId = await assignHumanEscalation(hotelId, conversation.id);
-      
-      const lowConfidenceMsg = "I'm not completely confident about this request. I've assigned it to a hotel staff member.";
-      const savedMsg = await saveMessage(
-        conversation.id,
-        'ai',
-        'Radha AI',
-        lowConfidenceMsg,
-        null,
-        { low_confidence: true, highest_score: highestScore }
-      );
-
-      // Update Redis/Postgres context memory for low-confidence escalation
-      try {
-        const redisContext = await getConversationContext(conversation.id);
-        redisContext.last_10_messages = redisContext.last_10_messages || [];
-        redisContext.intent_history = redisContext.intent_history || [];
-        redisContext.intent_history.push('general');
-        if (redisContext.intent_history.length > 5) redisContext.intent_history.shift();
-        redisContext.last_10_messages.push({ sender: 'guest', text: guestMessage, timestamp: new Date().toISOString() });
-        redisContext.last_10_messages.push({ sender: 'ai', text: lowConfidenceMsg, timestamp: new Date().toISOString() });
-        if (redisContext.last_10_messages.length > 10) redisContext.last_10_messages.splice(0, redisContext.last_10_messages.length - 10);
-        await setConversationContext(conversation.id, redisContext);
-      } catch (ctxErr) {
-        console.error('[Early Context Update Failed]:', ctxErr);
-      }
-
-      await relaySocketEvent(hotelId, 'typing_indicator', {
-        conversation_id: conversation.id,
-        sender_type: 'ai',
-        is_typing: false
-      });
-
-      // Broadcast takeover and new message events
-      await relaySocketEvent(hotelId, 'takeover', {
-        conversation_id: conversation.id,
-        responder_mode: 'human',
-        assigned_staff_id: assignedStaffId
-      });
-
-      await relaySocketEvent(hotelId, 'new_message', {
-        conversation_id: conversation.id,
-        message: savedMsg
-      });
-
-      await relaySocketEvent(hotelId, 'pipeline', {
-        conversation_id: conversation.id,
-        step: 'complete'
-      });
-      return;
-    }
-
-    // ── 3. High Confidence General AI execution ──
+    // ── 3. General AI execution (agent decides tool use / knowledge answer / escalation) ──
     await relaySocketEvent(hotelId, 'pipeline', {
       conversation_id: conversation.id,
       step: 'generating_response'
@@ -480,7 +430,7 @@ export async function POST(req: Request) {
       }
       guest = guestRes.rows[0];
     } else {
-      if (isStaff) {
+      if (isStaff && !is_ai_console) {
         return NextResponse.json({ error: 'Bad Request: Staff members cannot create new guest webchats directly' }, { status: 400 });
       }
 

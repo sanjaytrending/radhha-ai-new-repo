@@ -60,6 +60,30 @@ export async function uploadDocument(params: UploadDocumentParams): Promise<Uplo
   // 3. Compute checksum
   const checksum = createHash('sha256').update(buffer).digest('hex');
 
+  // 3b. Duplicate detection — reject re-upload of identical content
+  const dupCheck = await db.tenantQuery(
+    hotelId,
+    `SELECT id, version, status FROM knowledge_documents
+     WHERE hotel_id = $1 AND title = $2 AND checksum = $3 AND is_active = TRUE
+     ORDER BY version DESC LIMIT 1`,
+    [hotelId, title, checksum]
+  );
+  if (dupCheck.rowCount && dupCheck.rowCount > 0) {
+    const existing = dupCheck.rows[0];
+    if (existing.status === 'ready') {
+      console.log(`[KnowledgeUploadService] Duplicate detected — identical checksum already processed: ${existing.id}`);
+      return {
+        documentId: existing.id,
+        version: existing.version,
+        status: 'pending' as const, // Technically already 'ready', but API contract returns 'pending'
+        fileUrl: '',
+        checksum,
+      };
+    }
+    // If status is 'failed', allow re-upload (fall through)
+    // If status is 'pending'/'processing', also allow re-upload (previous attempt may be stale)
+  }
+
   // 4. Version management + record creation + file storage (transactional)
   const pgClient = await db.getClient();
   let documentId: string;
@@ -139,9 +163,11 @@ export async function uploadDocument(params: UploadDocumentParams): Promise<Uplo
     pgClient.release();
   }
 
-  // 5. Dispatch Trigger.dev background ingestion task
-  const { tasks } = await import('@trigger.dev/sdk/v3');
-  await tasks.trigger('ingest-document', {
+  // 5. Dispatch ingestion — Trigger.dev if configured, otherwise direct execution
+  const triggerKey = process.env.TRIGGER_SECRET_KEY;
+  const triggerEnabled = triggerKey && triggerKey.length > 10 && !triggerKey.includes('placeholder');
+
+  const ingestionPayload = {
     documentId,
     hotelId,
     userId: userId || null,
@@ -150,7 +176,22 @@ export async function uploadDocument(params: UploadDocumentParams): Promise<Uplo
     bufferBase64: buffer.toString('base64'),
     mimeType,
     fileName,
-  });
+  };
+
+  if (triggerEnabled) {
+    // Production path: dispatch to Trigger.dev background worker
+    const { tasks } = await import('@trigger.dev/sdk/v3');
+    await tasks.trigger('ingest-document', ingestionPayload);
+    console.log(`[KnowledgeUploadService] Dispatched to Trigger.dev: ${documentId}`);
+  } else {
+    // Localhost fallback: run ingestion directly in-process (non-blocking)
+    console.log(`[KnowledgeUploadService] Trigger.dev not configured — running direct ingestion for: ${documentId}`);
+    const { ingestDocument } = await import('@/lib/rag/services/ingestion');
+    // Fire-and-forget so the upload API returns immediately with 'pending'
+    ingestDocument(ingestionPayload).catch((err) => {
+      console.error(`[KnowledgeUploadService] Direct ingestion failed for ${documentId}:`, err.message);
+    });
+  }
 
   return {
     documentId,

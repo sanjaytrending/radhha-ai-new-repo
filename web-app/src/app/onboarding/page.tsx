@@ -57,7 +57,7 @@ export default function OnboardingPage() {
     hotel_phone: '',
     hotel_email: '',
     room_types: [{ name: 'Standard Room', capacity: 2, base_price: 2500 }],
-    primary_color: '#6366f1',
+    primary_color: '#f97316',
     ai_persona_name: 'Radha',
     welcome_message: 'Hello! Welcome to our hotel. How can I assist you today?',
     whatsapp_phone_number_id: '',
@@ -177,13 +177,13 @@ export default function OnboardingPage() {
       {/* Top Nav */}
       <div style={{ background: '#fff', borderBottom: '1px solid #e5e5f0', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
-          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
           </div>
           <span style={{ fontWeight: 800, fontSize: 18, color: '#1a1a2e', letterSpacing: '-0.5px' }}>Radha AI</span>
         </Link>
         <div style={{ fontSize: 13, color: '#6b6b88' }}>
-          Already have an account? <Link href="/login" style={{ color: '#6366f1', fontWeight: 600, textDecoration: 'none' }}>Sign in</Link>
+          Already have an account? <Link href="/login" style={{ color: '#ea580c', fontWeight: 600, textDecoration: 'none' }}>Sign in</Link>
         </div>
       </div>
 
@@ -203,13 +203,13 @@ export default function OnboardingPage() {
               style={{
                 flex: 1, minWidth: 80, padding: '10px 8px',
                 borderRadius: 12, border: 'none', cursor: step > s.id ? 'pointer' : 'default',
-                background: step === s.id ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : step > s.id ? '#e0e7ff' : '#fff',
-                boxShadow: step === s.id ? '0 4px 16px rgba(99,102,241,0.3)' : '0 1px 4px rgba(0,0,0,0.06)',
+                background: step === s.id ? 'linear-gradient(135deg, #f97316, #ea580c)' : step > s.id ? '#ffedd5' : '#fff',
+                boxShadow: step === s.id ? '0 4px 16px rgba(249,115,22,0.2)' : '0 1px 4px rgba(0,0,0,0.06)',
                 transition: 'all 0.2s',
               }}
             >
               <div style={{ fontSize: 20, marginBottom: 4 }}>{step > s.id ? '✓' : s.icon}</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: step === s.id ? '#fff' : step > s.id ? '#6366f1' : '#9898b0', whiteSpace: 'nowrap' }}>{s.title}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: step === s.id ? '#fff' : step > s.id ? '#ea580c' : '#9898b0', whiteSpace: 'nowrap' }}>{s.title}</div>
             </button>
           ))}
         </div>
@@ -217,7 +217,7 @@ export default function OnboardingPage() {
         {/* Main Form Card */}
         <div style={{ background: '#fff', borderRadius: 20, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: 40, marginBottom: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
-            <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
+            <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
               {STEPS[step - 1].icon}
             </div>
             <div>
@@ -283,7 +283,7 @@ export default function OnboardingPage() {
                   )}
                 </div>
               ))}
-              <button onClick={addRoomType} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #c7d2fe', background: '#f0f0ff', color: '#6366f1', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
+              <button onClick={addRoomType} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #ffedd5', background: '#fff8f6', color: '#ea580c', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
                 + Add Room Type
               </button>
             </div>
@@ -299,7 +299,7 @@ export default function OnboardingPage() {
                 <Field label="Brand Color" hint="Used in the chat widget">
                   <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                     <input type="color" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} style={{ width: 48, height: 40, borderRadius: 8, border: '1px solid #e5e5f0', cursor: 'pointer' }} />
-                    <input type="text" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} placeholder="#6366f1" style={{ flex: 1 }} />
+                    <input type="text" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} placeholder="#f97316" style={{ flex: 1 }} />
                   </div>
                 </Field>
               </div>
@@ -312,8 +312,8 @@ export default function OnboardingPage() {
                   style={{ resize: 'vertical' }}
                 />
               </Field>
-              <div style={{ background: '#f0f0ff', borderRadius: 12, padding: 20, border: '1px solid #c7d2fe' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#6366f1', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 }}>Preview</div>
+              <div style={{ background: '#fff8f6', borderRadius: 12, padding: 20, border: '1px solid #ffedd5' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#ea580c', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 }}>Preview</div>
                 <div style={{ background: data.primary_color, color: '#fff', borderRadius: 12, padding: '12px 16px', fontWeight: 700, fontSize: 15, marginBottom: 8 }}>
                   {data.ai_persona_name || 'AI Assistant'} — {data.hotel_name || 'Your Hotel'}
                 </div>
@@ -374,7 +374,7 @@ export default function OnboardingPage() {
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
                 <div style={{ fontWeight: 700, color: '#1a1a2e', marginBottom: 8 }}>Drag & drop PDF, TXT, or Markdown files here</div>
                 <div style={{ fontSize: 13, color: '#6b6b88', marginBottom: 16 }}>Or click to browse from your computer</div>
-                <div style={{ display: 'inline-block', background: '#6366f1', color: '#fff', padding: '10px 20px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>Browse Files</div>
+                <div style={{ display: 'inline-block', background: '#ea580c', color: '#fff', padding: '10px 20px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>Browse Files</div>
                 <input
                   id="kb-file-input"
                   type="file"
@@ -437,7 +437,7 @@ export default function OnboardingPage() {
                   <button onClick={() => removeStaff(i)} style={{ background: '#fee2e2', border: 'none', borderRadius: 8, width: 36, height: 36, cursor: 'pointer', color: '#ef4444', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>×</button>
                 </div>
               ))}
-              <button onClick={addStaff} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #c7d2fe', background: '#f0f0ff', color: '#6366f1', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
+              <button onClick={addStaff} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #ffedd5', background: '#fff8f6', color: '#ea580c', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
                 + Add Team Member
               </button>
             </div>
@@ -506,7 +506,7 @@ export default function OnboardingPage() {
           ) : <div />}
 
           {step < 7 ? (
-            <button onClick={handleNext} style={{ padding: '13px 36px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(99,102,241,0.3)' }}>
+            <button onClick={handleNext} style={{ padding: '13px 36px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #f97316, #ea580c)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(249,115,22,0.2)' }}>
               Continue →
             </button>
           ) : (
@@ -537,8 +537,8 @@ export default function OnboardingPage() {
           transition: border-color 0.2s;
         }
         input:focus, textarea:focus, select:focus {
-          border-color: #6366f1;
-          box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+          border-color: #f97316;
+          box-shadow: 0 0 0 3px rgba(249,115,22,0.1);
         }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>

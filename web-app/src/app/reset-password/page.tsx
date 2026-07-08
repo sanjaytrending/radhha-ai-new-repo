@@ -101,60 +101,60 @@ function ResetPasswordContent() {
 
   return (
     <div style={{
-      minHeight: '100vh', background: '#0a0a0f',
+      minHeight: '100vh', background: '#f8fafc',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontFamily: "'Inter', -apple-system, sans-serif",
     }}>
       <div style={{
         width: '100%', maxWidth: 420, padding: 40,
-        background: '#13131a', border: '1px solid #1e1e2e',
-        borderRadius: 16, boxShadow: '0 25px 60px rgba(0,0,0,0.6)',
+        background: '#ffffff', border: '1px solid #e2e8f0',
+        borderRadius: 16, boxShadow: '0 20px 40px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.02)',
       }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{
             fontSize: 28, fontWeight: 800, letterSpacing: '-0.5px',
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            background: 'linear-gradient(135deg, #f97316, #ea580c)',
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
           }}>Radha AI</div>
-          <p style={{ color: '#6b6b80', fontSize: 14, marginTop: 8 }}>
+          <p style={{ color: '#475569', fontSize: 14, marginTop: 8 }}>
             Set a new secure password
           </p>
         </div>
 
         {success && (
           <div style={{
-            background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
-            borderRadius: 8, padding: '10px 14px', color: '#34d399',
+            background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.2)',
+            borderRadius: 8, padding: '10px 14px', color: '#059669',
             fontSize: 13, marginBottom: 20,
           }}>{success}</div>
         )}
 
         {error && (
           <div style={{
-            background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
-            borderRadius: 8, padding: '10px 14px', color: '#f87171',
+            background: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.2)',
+            borderRadius: 8, padding: '10px 14px', color: '#dc2626',
             fontSize: 13, marginBottom: 20,
           }}>{error}</div>
         )}
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', color: '#8a8a9a', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>New Password</label>
+            <label style={{ display: 'block', color: '#475569', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>New Password</label>
             <input
               type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
               required autoFocus placeholder="••••••••"
               style={{
-                width: '100%', padding: '11px 14px', background: '#0a0a0f',
-                border: '1px solid #2a2a3a', borderRadius: 8, color: '#e4e4ef',
+                width: '100%', padding: '11px 14px', background: '#f8fafc',
+                border: '1px solid #cbd5e1', borderRadius: 8, color: '#0f172a',
                 fontSize: 14, outline: 'none', boxSizing: 'border-box',
               }}
             />
             {newPassword && (
               <div style={{ marginTop: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#8a8a9a', marginBottom: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#475569', marginBottom: 4 }}>
                   <span>Strength: <strong>{strength.label}</strong></span>
                 </div>
-                <div style={{ height: 4, background: '#1f1f2e', borderRadius: 2, overflow: 'hidden' }}>
+                <div style={{ height: 4, background: '#e2e8f0', borderRadius: 2, overflow: 'hidden' }}>
                   <div style={{
                     height: '100%',
                     width: `${(strength.score / 5) * 100}%`,
@@ -167,13 +167,13 @@ function ResetPasswordContent() {
           </div>
 
           <div style={{ marginBottom: 24 }}>
-            <label style={{ display: 'block', color: '#8a8a9a', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Confirm New Password</label>
+            <label style={{ display: 'block', color: '#475569', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Confirm New Password</label>
             <input
               type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
               required placeholder="••••••••"
               style={{
-                width: '100%', padding: '11px 14px', background: '#0a0a0f',
-                border: '1px solid #2a2a3a', borderRadius: 8, color: '#e4e4ef',
+                width: '100%', padding: '11px 14px', background: '#f8fafc',
+                border: '1px solid #cbd5e1', borderRadius: 8, color: '#0f172a',
                 fontSize: 14, outline: 'none', boxSizing: 'border-box',
               }}
             />
@@ -183,7 +183,7 @@ function ResetPasswordContent() {
             type="submit" disabled={loading}
             style={{
               width: '100%', padding: '12px', borderRadius: 8, border: 'none',
-              background: loading ? '#3a3a50' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+              background: loading ? 'rgba(249,115,22,0.4)' : 'linear-gradient(135deg, #f97316, #ea580c)',
               color: '#fff', fontSize: 15, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'opacity 0.2s', marginBottom: 16,
             }}
@@ -200,11 +200,11 @@ export default function ResetPasswordPage() {
   return (
     <Suspense fallback={
       <div style={{
-        minHeight: '100vh', background: '#0a0a0f',
+        minHeight: '100vh', background: '#f8fafc',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontFamily: "'Inter', -apple-system, sans-serif",
       }}>
-        <div style={{ color: '#6b6b80', fontSize: 16 }}>Loading...</div>
+        <div style={{ color: '#475569', fontSize: 16 }}>Loading...</div>
       </div>
     }>
       <ResetPasswordContent />

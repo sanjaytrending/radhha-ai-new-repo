@@ -10,7 +10,8 @@ test.describe('Phase 19 Room Gallery & Rich Media AI Verification', () => {
   let roomTypeId: string;
 
   test.beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const connectionString = 'postgresql://postgres:password@localhost:5432/radha_ai';
+    pool = new Pool({ connectionString });
     const passwordHash = bcrypt.hashSync(adminPassword, 10);
     const client = await pool.connect();
     try {

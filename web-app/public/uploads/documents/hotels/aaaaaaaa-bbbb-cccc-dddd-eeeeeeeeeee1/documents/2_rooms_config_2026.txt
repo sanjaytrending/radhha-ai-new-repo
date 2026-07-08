@@ -1,0 +1,8 @@
+
+    Radha AI Hotel Rooms Information:
+    The Sanjay Grand Hotel has three types of rooms:
+    1. Standard Room: Cost is $100 per night. Fits 2 adults. Basic amenities.
+    2. Deluxe Room: Cost is $200 per night. Fits 3 adults. Pool view.
+    3. Suite Room: Cost is $450 per night. Fits 4 adults. Kitchenette, balcony, jacuzzi.
+    All check-ins start at 2:00 PM and check-outs are by 11:00 AM.
+  

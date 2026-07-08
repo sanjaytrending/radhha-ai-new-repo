@@ -96,7 +96,7 @@ export default function SettingsPage() {
   const [hotelEmail, setHotelEmail] = useState('');
   const [aiPersonaName, setAiPersonaName] = useState('Radha');
   const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [primaryColor, setPrimaryColor] = useState('#6366f1');
+  const [primaryColor, setPrimaryColor] = useState('#f97316');
   const [aiProvider, setAiProvider] = useState('xai');
   const [aiModel, setAiModel] = useState('grok-2-1212');
   const [providerPriority, setProviderPriority] = useState<string[]>(['groq', 'gemini', 'openai', 'grok']);
@@ -157,7 +157,7 @@ export default function SettingsPage() {
         setHotelEmail(settings.hotel_email || '');
         setAiPersonaName(settings.ai_persona_name || 'Radha');
         setWelcomeMessage(settings.welcome_message || '');
-        setPrimaryColor(settings.primary_color || '#6366f1');
+        setPrimaryColor(settings.primary_color || '#f97316');
         setProviderPriority(settings.provider_priority || ['groq', 'gemini', 'openai', 'grok']);
         
         const modelConfig = data.hotel.model_config || {};

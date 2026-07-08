@@ -88,7 +88,7 @@ ${finding.snippet}
       messages
     );
 
-    const content = response.message || '';
+    const content = response.text || '';
 
     // Parse sections from the response
     const sections = parseSections(content);

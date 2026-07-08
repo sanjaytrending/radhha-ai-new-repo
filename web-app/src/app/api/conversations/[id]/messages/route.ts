@@ -110,17 +110,25 @@ export async function POST(
     const isStaff = !!(session && session.user);
     const userHotelId = isStaff ? (session.user as any).hotel_id : null;
 
-    // Fetch conversation details to verify boundary
-    const convRes = await db.query('SELECT * FROM conversations WHERE id = $1', [conversationId]);
-    if (convRes.rowCount === 0) {
+    // Fetch conversation details to verify boundary.
+    // get_conversation_hotel_id() is SECURITY DEFINER so it can resolve the
+    // tenant before app.current_hotel_id is set (conversations has forced RLS,
+    // so a plain db.query() here would always see 0 rows).
+    const hotelLookup = await db.query('SELECT get_conversation_hotel_id($1) as hotel_id', [conversationId]);
+    const hotelId = hotelLookup.rows[0]?.hotel_id;
+    if (!hotelId) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
-    const conversation = convRes.rows[0];
-    const hotelId = conversation.hotel_id;
 
     if (isStaff && userHotelId !== hotelId) {
       return NextResponse.json({ error: 'Forbidden: Cross-tenant boundary violation' }, { status: 403 });
     }
+
+    const convRes = await db.tenantQuery(hotelId, 'SELECT * FROM conversations WHERE id = $1', [conversationId]);
+    if (convRes.rowCount === 0) {
+      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+    const conversation = convRes.rows[0];
 
     // 2. Persist guest/staff message to Postgres
     const finalSenderType = isStaff ? 'staff' : sender_type;
@@ -141,18 +149,21 @@ export async function POST(
 
     // Update conversation mode and status
     if (finalSenderType === 'staff') {
-      await db.query(
+      await db.tenantQuery(
+        hotelId,
         "UPDATE conversations SET status = 'waiting_for_guest', responder_mode = 'human', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
         [conversationId]
       );
     } else {
       if (conversation.responder_mode === 'ai') {
-        await db.query(
+        await db.tenantQuery(
+          hotelId,
           "UPDATE conversations SET status = 'ai_handling', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
           [conversationId]
         );
       } else {
-        await db.query(
+        await db.tenantQuery(
+          hotelId,
           "UPDATE conversations SET status = 'waiting_for_staff', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
           [conversationId]
         );
@@ -454,13 +465,15 @@ async function processAIResponse(
 
     // If escalated, update database state
     if (isEscalated) {
-      await db.query(
+      await db.tenantQuery(
+        hotelId,
         "UPDATE conversations SET status = 'waiting_for_staff', responder_mode = 'human', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
         [conversationId]
       );
       // Trigger notification
       try {
-        await db.query(
+        await db.tenantQuery(
+          hotelId,
           "INSERT INTO notifications (hotel_id, message, type) VALUES ($1, $2, 'escalation')",
           [hotelId, `Conversation with ${guestName} escalated to Staff: AI was unsure.`]
         );

@@ -4,6 +4,16 @@ export async function register() {
     const { validateEnvironment } = await import('@/lib/config/env-validation');
     validateEnvironment();
 
+    // Recover stuck knowledge documents from previous crash/restart (non-blocking)
+    setTimeout(async () => {
+      try {
+        const { recoverStuckDocuments } = await import('@/lib/rag/services/ingestion');
+        await recoverStuckDocuments(30);
+      } catch (err) {
+        console.warn('[Startup] Stuck document recovery skipped:', err);
+      }
+    }, 5000); // Delay 5s to let DB pool initialize
+
     // Register process shutdown listeners
     const { closePools } = await import('@/lib/db/client');
     const { closeRedis } = await import('@/lib/redis/client');

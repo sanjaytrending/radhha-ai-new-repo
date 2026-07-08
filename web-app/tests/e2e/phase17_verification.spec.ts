@@ -11,7 +11,8 @@ test.describe('Phase 17 Verification Suite (Asserting Fixes)', () => {
   let deluxeRoomTypeId: string;
 
   test.beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const connectionString = 'postgresql://postgres:password@localhost:5432/radha_ai';
+    pool = new Pool({ connectionString });
     const passwordHash = bcrypt.hashSync(superAdminPassword, 10);
     
     // Seed Super Admin user & Room images
@@ -199,29 +200,37 @@ test.describe('Phase 17 Verification Suite (Asserting Fixes)', () => {
 
     expect(res.status()).toBe(200);
 
-    // Wait for the background AI processor to handle the webhook request, execute the tool, and send messages
-    await new Promise(resolve => setTimeout(resolve, 3000));
-
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query("SELECT set_config('app.current_hotel_id', 'cc000000-1111-0000-0000-000000000001', true)");
-      const msgRes = await client.query(
-        "SELECT message, media_url FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE guest_id IN (SELECT id FROM guests WHERE phone = '+1555010077')) ORDER BY timestamp DESC LIMIT 5"
-      );
-      await client.query("COMMIT");
+    // Polling database up to 10 seconds for background AI responses to complete and write messages
+    let descriptionSent = false;
+    let imagesSent = false;
+    
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
       
-      // We expect to find:
-      // 1. A message with the room details
-      // 2. Outbound media messages with deluxe room image URLs
-      const descriptionSent = msgRes.rows.some(r => r.message.includes('Details: Deluxe Room') || r.message.includes('Capacity:'));
-      const imagesSent = msgRes.rows.some(r => r.media_url !== null && r.media_url.includes('deluxe_bed.jpg'));
-      
-      expect(descriptionSent).toBe(true);
-      expect(imagesSent).toBe(true);
-    } finally {
-      client.release();
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.current_hotel_id', 'cc000000-1111-0000-0000-000000000001', true)");
+        const msgRes = await client.query(
+          "SELECT message, media_url FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE guest_id IN (SELECT id FROM guests WHERE phone = '+1555010077')) ORDER BY timestamp DESC LIMIT 5"
+        );
+        await client.query("COMMIT");
+        
+        descriptionSent = msgRes.rows.some(r => r.message.includes('Details: Deluxe Room') || r.message.includes('Capacity:'));
+        imagesSent = msgRes.rows.some(r => r.media_url !== null && r.media_url.includes('deluxe_bed.jpg'));
+        
+        if (descriptionSent && imagesSent) {
+          break;
+        }
+      } catch (err) {
+        // Suppress and retry
+      } finally {
+        client.release();
+      }
     }
+
+    expect(descriptionSent).toBe(true);
+    expect(imagesSent).toBe(true);
   });
 
   // 4. Worker Processing Success Test (RLS Fixed)

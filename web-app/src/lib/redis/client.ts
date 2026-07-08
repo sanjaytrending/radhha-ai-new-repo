@@ -14,8 +14,20 @@ export function getRedisClient(): any {
     return null;
   }
 
-  if (_connectionFailed) return null;
-  if (_client) return _client;
+  if (_connectionFailed) {
+    if (process.env.NODE_ENV === 'development') {
+      _connectionFailed = false;
+    } else {
+      return null;
+    }
+  }
+  if (_client) {
+    if (_client.status === 'end') {
+      _client = null;
+    } else {
+      return _client;
+    }
+  }
 
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) return null;
@@ -30,7 +42,7 @@ export function getRedisClient(): any {
     _client = new Redis(redisUrl, {
       maxRetriesPerRequest: 1,
       enableReadyCheck: false,
-      lazyConnect: true,
+      lazyConnect: false,
       connectTimeout: 2000,
       enableOfflineQueue: false, // Fail fast instead of queuing commands when offline
       commandTimeout: 1000,      // Timeout commands quickly
@@ -70,7 +82,7 @@ export function getRedisClient(): any {
 export function isRedisAvailable(): boolean {
   if (!_client) return false;
   try {
-    return _client.status === 'ready';
+    return _client.status === 'ready' || _client.status === 'wait' || _client.status === 'connect';
   } catch {
     return false;
   }

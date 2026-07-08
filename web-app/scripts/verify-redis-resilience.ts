@@ -26,7 +26,8 @@ async function test() {
   console.log('======================================================\n');
 
   // Dynamic import after env variables are set
-  const { isRedisAvailable } = await import('../src/lib/redis/client');
+  const { getRedisClient, isRedisAvailable } = await import('../src/lib/redis/client');
+  getRedisClient(); // Initialize client
   const { getCached, setCached } = await import('../src/lib/redis/cache');
   const { RedisRateLimiter } = await import('../src/lib/redis/rate-limiter');
 

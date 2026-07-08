@@ -17,8 +17,17 @@ const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 const uuidRegex = /^[0-9a-fA-F-]{36}$/;
 const bookingRefRegex = /^RDH-\d{8}-[A-Z0-9]{8}$/;
 
+// Tool descriptions tell the model to "leave empty" optional UUID fields for a
+// general/unfiltered lookup. Models commonly emit '' rather than omitting the
+// key entirely, which a plain .optional().nullable() string+regex schema
+// rejects (regex still runs against ''). Normalize '' -> undefined first.
+const optionalUuid = z.preprocess(
+  (val) => (val === '' ? undefined : val),
+  z.string().regex(uuidRegex).optional().nullable()
+);
+
 const checkAvailabilitySchema = z.object({
-  room_type_id: z.string().regex(uuidRegex).optional().nullable(),
+  room_type_id: optionalUuid,
   check_in: z.string().regex(dateRegex, 'Check-in must be YYYY-MM-DD'),
   check_out: z.string().regex(dateRegex, 'Check-out must be YYYY-MM-DD'),
 });
@@ -41,12 +50,12 @@ const escalateToHumanSchema = z.object({
 });
 
 const sendRoomPhotosSchema = z.object({
-  room_type_id: z.string().regex(uuidRegex).optional().nullable(),
+  room_type_id: optionalUuid,
   room_type_name: z.string().max(200).optional().nullable(),
 });
 
 const queryRoomAllocationsSchema = z.object({
-  room_type_id: z.string().regex(uuidRegex).optional().nullable(),
+  room_type_id: optionalUuid,
   room_type_name: z.string().max(200).optional().nullable(),
   status: z.string().max(20).optional().nullable(),
   floor: z.number().int().optional().nullable(),
