@@ -17,7 +17,18 @@ import {
   X, 
   Loader2, 
   User as UserIcon,
-  BellRing
+  BellRing,
+  Activity,
+  FileText,
+  Bell,
+  Ticket,
+  CreditCard,
+  Bot,
+  MessageSquare,
+  HardDrive,
+  LifeBuoy,
+  Megaphone,
+  Flag
 } from 'lucide-react';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider'; // Fallback / use existing
 
@@ -60,7 +71,19 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     { name: 'Overview', href: '/super-admin', icon: LayoutDashboard },
     { name: 'Hotels Management', href: '/super-admin/hotels', icon: Building2 },
     { name: 'Billing & Subscriptions', href: '/super-admin/billing', icon: Receipt },
+    { name: 'Usage Billing', href: '/super-admin/usage-billing', icon: CreditCard },
+    { name: 'Coupons', href: '/super-admin/coupons', icon: Ticket },
+    { name: 'Alerts', href: '/super-admin/alerts', icon: Bell },
+    { name: 'Background Jobs', href: '/super-admin/jobs', icon: Activity },
+    { name: 'Logs', href: '/super-admin/logs', icon: FileText },
     { name: 'Audit Logs', href: '/super-admin/audit', icon: History },
+    { name: 'AI Usage', href: '/super-admin/ai-usage', icon: Bot },
+    { name: 'WhatsApp Usage', href: '/super-admin/whatsapp-usage', icon: MessageSquare },
+    { name: 'Storage Usage', href: '/super-admin/storage', icon: HardDrive },
+    { name: 'API Usage', href: '/super-admin/api-usage', icon: Activity },
+    { name: 'Support Tickets', href: '/super-admin/support', icon: LifeBuoy },
+    { name: 'Broadcasts', href: '/super-admin/broadcasts', icon: Megaphone },
+    { name: 'Feature Flags', href: '/super-admin/feature-flags', icon: Flag },
   ];
 
   return (

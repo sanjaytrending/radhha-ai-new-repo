@@ -50,10 +50,17 @@ export async function GET() {
           const adapter = getAdapter(provider);
           
           // Decrypt credentials to execute healthCheck
+          const decryptedCreds = decryptCredentials(row.credentials);
           const decryptedConnection = {
             ...row,
-            credentials: decryptCredentials(row.credentials)
+            credentials: decryptedCreds,
+            api_endpoint: decryptedCreds.api_endpoint || decryptedCreds.endpoint || row.config?.api_endpoint,
+            api_key: decryptedCreds.api_key || decryptedCreds.key,
+            api_secret: decryptedCreds.api_secret || decryptedCreds.secret,
           };
+          if (!decryptedConnection.property_id) {
+            decryptedConnection.property_id = decryptedCreds.property_id || decryptedCreds.hotel_id || decryptedCreds.hotel_code || decryptedCreds.site_id || null;
+          }
           
           const start = Date.now();
           const check = await adapter.healthCheck(decryptedConnection);

@@ -4,6 +4,7 @@
  */
 
 import { BaseAdapter } from './base-adapter';
+import { getChildLogger } from '../../logger';
 import type {
   ChannelConnection,
   InboundBookingPayload,
@@ -93,25 +94,109 @@ export class AgodaAdapter extends BaseAdapter {
 
   // ── Outbound Sync ─────────────────────────────────────────────
 
+  private async apiPost(
+    connection: ChannelConnection,
+    path: string,
+    body: Record<string, any>
+  ): Promise<{ ok: boolean; status: number; data: any }> {
+    const endpoint = connection.api_endpoint;
+    if (!endpoint) throw new Error('Agoda api_endpoint is not configured');
+
+    const logger = getChildLogger('channel-manager');
+    const url = `${endpoint.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (connection.api_key) headers['X-API-Key'] = connection.api_key;
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      });
+      const data = response.headers.get('content-type')?.includes('json')
+        ? await response.json()
+        : await response.text();
+      if (!response.ok) {
+        logger.error({ status: response.status, url, body }, 'Agoda API error');
+        return { ok: false, status: response.status, data };
+      }
+      logger.info({ url, status: response.status }, 'Agoda API call succeeded');
+      return { ok: true, status: response.status, data };
+    } catch (err: any) {
+      logger.error({ err, url }, 'Agoda API request failed');
+      throw err;
+    }
+  }
+
   async pushAvailability(connection: ChannelConnection, payload: AvailabilityPayload[]): Promise<void> {
     this.requireCredentials(connection);
-    console.log(`[Agoda] Would push ${payload.length} availability updates to property ${connection.property_id}`);
+    const body = {
+      hotel_id: connection.property_id,
+      rate_and_availability: payload.map((p) => ({
+        room_type_id: p.ota_room_type_id,
+        date: p.date,
+        available_rooms: p.available_count,
+      })),
+    };
+    const res = await this.apiPost(connection, '/rate-and-availability', body);
+    if (!res.ok) throw new Error(`Agoda availability push failed (${res.status})`);
   }
 
   async pushRates(connection: ChannelConnection, payload: RatePayload[]): Promise<void> {
     this.requireCredentials(connection);
-    console.log(`[Agoda] Would push ${payload.length} rate updates to property ${connection.property_id}`);
+    const body = {
+      hotel_id: connection.property_id,
+      rate_and_availability: payload.map((p) => ({
+        room_type_id: p.ota_room_type_id,
+        rate_plan_id: p.ota_rate_plan_id,
+        date: p.date,
+        rate: p.rate,
+        currency: p.currency,
+      })),
+    };
+    const res = await this.apiPost(connection, '/rate-and-availability', body);
+    if (!res.ok) throw new Error(`Agoda rates push failed (${res.status})`);
   }
 
   async pushRestrictions(connection: ChannelConnection, payload: RestrictionPayload[]): Promise<void> {
     this.requireCredentials(connection);
-    console.log(`[Agoda] Would push ${payload.length} restriction updates to property ${connection.property_id}`);
+    const body = {
+      hotel_id: connection.property_id,
+      restrictions: payload.map((p) => ({
+        room_type_id: p.ota_room_type_id,
+        date: p.date,
+        min_stay: p.min_stay,
+        max_stay: p.max_stay,
+        stop_sell: p.stop_sell,
+        closed_to_arrival: p.closed_to_arrival,
+        closed_to_departure: p.closed_to_departure,
+      })),
+    };
+    const res = await this.apiPost(connection, '/restrictions', body);
+    if (!res.ok) throw new Error(`Agoda restrictions push failed (${res.status})`);
   }
 
   async healthCheck(connection: ChannelConnection): Promise<{ healthy: boolean; latency_ms: number; error?: string }> {
     if (!this.hasCredentials(connection)) {
       return { healthy: false, latency_ms: 0, error: 'Not configured — Agoda YCS credentials required' };
     }
-    return { healthy: connection.is_active, latency_ms: 0 };
+    const start = Date.now();
+    try {
+      const endpoint = connection.api_endpoint;
+      if (!endpoint) {
+        return { healthy: false, latency_ms: 0, error: 'api_endpoint not configured' };
+      }
+      const url = `${endpoint.replace(/\/$/, '')}/health`;
+      const response = await fetch(url, {
+        headers: { 'X-API-Key': connection.api_key || '' },
+      });
+      const latency_ms = Date.now() - start;
+      return { healthy: response.ok, latency_ms, error: response.ok ? undefined : `Health check returned ${response.status}` };
+    } catch (err: any) {
+      return { healthy: false, latency_ms: Date.now() - start, error: err.message };
+    }
   }
 }

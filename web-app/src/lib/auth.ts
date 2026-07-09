@@ -160,7 +160,7 @@ export const authOptions: AuthOptions = {
             const codeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
             const storedCodes: string[] = user.mfa_backup_codes || [];
             const matchIndex = storedCodes.findIndex((h: string) => h === codeHash);
-            
+
             if (matchIndex !== -1) {
               mfaValid = true;
               const updatedCodes = storedCodes.filter((_, i) => i !== matchIndex);
@@ -218,7 +218,7 @@ export const authOptions: AuthOptions = {
 
         const userQuery = 'SELECT * FROM lookup_user_by_email($1) LIMIT 1';
         const userRes = await db.query(userQuery, [credentials.email.toLowerCase().trim()]);
-        
+
         if (userRes.rowCount === 0) {
           logSecurityEvent(null, null, 'failed_login', 'low', ipAddress, {
             email: credentials.email,

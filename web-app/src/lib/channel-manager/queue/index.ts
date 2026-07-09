@@ -111,6 +111,15 @@ async function processPendingSyncJobs(): Promise<void> {
       const connection = connRes.rows[0];
       connection.credentials = decryptCredentials(connection.credentials);
 
+      // Set API endpoint and auth fields from decrypted credentials
+      connection.api_endpoint = connection.credentials.api_endpoint || connection.credentials.endpoint || connection.config?.api_endpoint;
+      connection.api_key = connection.credentials.api_key || connection.credentials.key;
+      connection.api_secret = connection.credentials.api_secret || connection.credentials.secret;
+      // Also support property_id from credentials if not set directly
+      if (!connection.property_id) {
+        connection.property_id = connection.credentials.property_id || connection.credentials.hotel_id || connection.credentials.hotel_code || connection.credentials.site_id || null;
+      }
+
       // 4. Get adapter and call API push
       const adapter = getAdapter(job.provider);
       const payload = job.payload.updates || job.payload;

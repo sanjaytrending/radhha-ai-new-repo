@@ -63,6 +63,9 @@ export interface ChannelConnection {
   commission_rate: number;
   created_at: string;
   updated_at: string;
+  api_endpoint?: string;
+  api_key?: string;
+  api_secret?: string;
 }
 
 export type ChannelSyncStatus = 'pending' | 'syncing' | 'synced' | 'error' | 'disabled';
