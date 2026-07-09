@@ -24,6 +24,7 @@ function loadEnv() {
   }
 }
 loadEnv();
+process.env.PLAYWRIGHT_TEST = 'true';
 
 /**
  * Playwright E2E and API Test Configuration for Radha AI

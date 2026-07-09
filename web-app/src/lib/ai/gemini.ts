@@ -44,7 +44,14 @@ export async function callGemini(
     tools: geminiTools as any,
   });
 
-  const text = result.response.text() || '';
+  let text = '';
+  try {
+    text = result.response.text() || '';
+  } catch (err) {
+    // If Gemini returns pure tool declarations without text, calling .text() throws.
+    // Set text to "" to allow tool execution metadata to proceed.
+    text = '';
+  }
   
   // Extract usage metadata
   const usageMetadata = result.response.usageMetadata || {

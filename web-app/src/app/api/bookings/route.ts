@@ -71,16 +71,19 @@ export async function GET() {
  * POST: Transactional booking creation with pessimistic row locking.
  */
 export async function POST(req: Request) {
+  console.log('[BOOKING DEBUG] POST /api/bookings called');
   let pgClient: any = null;
   try {
     // --- Authentication: require valid session ---
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
+      console.log('[BOOKING DEBUG] Unauthorized request');
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { id: staffUserId, hotel_id: sessionHotelId } = session.user as any;
     const body = await req.json();
+    console.log('[BOOKING DEBUG] Request body parsed:', body);
 
     // --- Zod Validation ---
     const validation = createBookingSchema.safeParse(body);
@@ -118,19 +121,25 @@ export async function POST(req: Request) {
     `;
     const roomRes = await db.tenantQuery(hotel_id, roomMetadataQuery, [room_id, hotel_id]);
     if (roomRes.rowCount === 0) {
+      console.log('[BOOKING DEBUG] Room not found:', room_id);
       return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
     }
     const { room_type_id, room_number, base_price } = roomRes.rows[0];
+    console.log('[BOOKING DEBUG] Room metadata resolved room_number:', room_number, 'base_price:', base_price);
 
     // Compute pricing details using shared utility
     let pricing;
     try {
       pricing = calculatePricingDetails(parseFloat(base_price), check_in, check_out, discount_amount ?? 0);
+      console.log('[BOOKING DEBUG] Pricing calculated:', pricing);
     } catch (err: any) {
+      console.log('[BOOKING DEBUG] Pricing calculation failed:', err.message);
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
 
+    console.log('[BOOKING DEBUG] Acquiring database client...');
     pgClient = await db.getClient();
+    console.log('[BOOKING DEBUG] Database client acquired. Beginning transaction...');
     // Start database transaction
     await pgClient.query('BEGIN');
 
@@ -264,12 +273,15 @@ export async function POST(req: Request) {
     }
 
     // Commit transaction immediately to release locks & connection back to the pool
+    console.log('[BOOKING DEBUG] Committing database transaction...');
     await pgClient.query('COMMIT');
+    console.log('[BOOKING DEBUG] Database transaction committed successfully. Releasing client...');
     pgClient.release();
     pgClient = null;
 
     // 6. Asynchronous Event Logging (Outside transaction boundaries - non-blocking)
     // Run history logging, analytics, socket relays, and webhooks in the background with individual retries
+    console.log('[BOOKING DEBUG] Starting background tasks IIFE...');
     (async () => {
       const tenantDb = {
         query: (text: string, params?: any[]) => db.tenantQuery(hotel_id, text, params, staffUserId || undefined)
@@ -418,6 +430,7 @@ export async function POST(req: Request) {
       }
     })();
 
+    console.log('[BOOKING DEBUG] Background IIFE tasks kicked off. Returning success response...');
     return NextResponse.json({
       success: true,
       booking,

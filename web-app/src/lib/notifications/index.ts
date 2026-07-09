@@ -17,6 +17,8 @@ export type NotificationType =
   | 'system_alert'
   | 'payment_received'
   | 'payment_failed'
+  | 'channel_sync_completed'
+  | 'channel_sync_failed'
   | 'info';
 
 export interface NotificationPayload {
@@ -185,3 +187,22 @@ export async function notifyPaymentReceived(
     metadata: { guest_name: guestName, amount, currency },
   });
 }
+
+/**
+ * Convenience: channel sync failure notification.
+ */
+export async function notifyChannelSyncFailed(
+  hotelId: string,
+  provider: string,
+  syncType: string,
+  error: string
+): Promise<void> {
+  await createNotification({
+    hotelId,
+    type: 'channel_sync_failed',
+    message: `OTA Sync failed for ${provider} (${syncType}) — ${error.substring(0, 100)}`,
+    entityType: 'channel_sync_jobs',
+    metadata: { provider, sync_type: syncType, error },
+  });
+}
+

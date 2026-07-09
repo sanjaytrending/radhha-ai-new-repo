@@ -500,6 +500,30 @@ async function processAIResponse(
 
   } catch (err) {
     console.error('[processAIResponse failure]:', err);
+    try {
+      const fallbackText = "My apologies, but I'm having trouble connecting to my brain systems. A hotel staff member has been alerted to help you.";
+      const savedResponse = await saveMessage(
+        conversationId,
+        'ai',
+        'Radha AI',
+        fallbackText,
+        null,
+        { intent: 'error', escalated: true },
+        'sent',
+        null,
+        null,
+        hotelId
+      );
+
+      // Broadcast new message event
+      await relaySocketEvent(hotelId, 'new_message', {
+        conversation_id: conversationId,
+        message: savedResponse
+      });
+    } catch (saveErr) {
+      console.error('[Failed to save AI fallback message]:', saveErr);
+    }
+
     await relaySocketEvent(hotelId, 'typing_indicator', {
       conversation_id: conversationId,
       sender_type: 'ai',

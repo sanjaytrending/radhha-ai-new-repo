@@ -85,11 +85,15 @@ export default function AnalyticsDashboard() {
   async function loadAnalyticsData() {
     try {
       setLoading(true);
-      const kpiRes = await fetch(`/api/analytics/kpi?hotel_id=${hotelId}`);
-      const summaryRes = await fetch(`/api/analytics/summary?hotel_id=${hotelId}&range=${range}`);
+      const [kpiRes, summaryRes] = await Promise.all([
+        fetch(`/api/analytics/kpi?hotel_id=${hotelId}`),
+        fetch(`/api/analytics/summary?hotel_id=${hotelId}&range=${range}`)
+      ]);
 
-      const kpiData = await kpiRes.json();
-      const summaryData = await summaryRes.json();
+      const [kpiData, summaryData] = await Promise.all([
+        kpiRes.json(),
+        summaryRes.json()
+      ]);
 
       if (kpiData.success) {
         setKpi(kpiData.kpi);

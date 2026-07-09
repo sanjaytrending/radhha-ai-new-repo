@@ -83,52 +83,45 @@ export default function KnowledgeManagementPage() {
   // ── Can Manage ──────────────────────────────────────────────────────────
   const canManage = ['Hotel Admin', 'Super Admin', 'Manager'].includes(userRole || '');
 
-  // ── Fetch Documents ────────────────────────────────────────────────────
-  const fetchDocuments = useCallback(async () => {
+  // ── Fetch Documents and Stats ──────────────────────────────────────────
+  const fetchKnowledgeData = useCallback(async () => {
     if (!hotelId) return;
     try {
-      const res = await csrfFetch(`/api/knowledge?hotel_id=${hotelId}`);
-      const data = await res.json();
-      if (data.success) setDocuments(data.documents || []);
-    } catch (err) {
-      console.error('[Knowledge] Failed to fetch documents:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [hotelId]);
-
-  useEffect(() => {
-    fetchDocuments();
-  }, [fetchDocuments]);
-
-  // ── Fetch Stats ────────────────────────────────────────────────────────
-  const fetchStats = useCallback(async () => {
-    if (!hotelId) return;
-    setStatsLoading(true);
-    try {
-      const res = await csrfFetch(`/api/knowledge/stats?hotel_id=${hotelId}`);
-      const data = await res.json();
-      if (data.success && data.stats) {
+      setLoading(true);
+      setStatsLoading(true);
+      const [docsRes, statsRes] = await Promise.all([
+        csrfFetch(`/api/knowledge?hotel_id=${hotelId}`),
+        csrfFetch(`/api/knowledge/stats?hotel_id=${hotelId}`)
+      ]);
+      const [docsData, statsData] = await Promise.all([
+        docsRes.json(),
+        statsRes.json()
+      ]);
+      if (docsData.success) {
+        setDocuments(docsData.documents || []);
+      }
+      if (statsData.success && statsData.stats) {
         setStats({
-          total_documents: data.stats.documents.total,
-          total_chunks: data.stats.chunks,
-          active_documents: data.stats.documents.ready,
-          total_embeddings: data.stats.embeddings,
-          search_count_30d: data.stats.search_count_30d,
-          most_used: data.stats.top_documents.map((d: any) => ({ title: d.title, count: d.search_count })),
-          unused_documents: data.stats.unused_documents.length,
+          total_documents: statsData.stats.documents.total,
+          total_chunks: statsData.stats.chunks,
+          active_documents: statsData.stats.documents.ready,
+          total_embeddings: statsData.stats.embeddings,
+          search_count_30d: statsData.stats.search_count_30d,
+          most_used: statsData.stats.top_documents.map((d: any) => ({ title: d.title, count: d.search_count })),
+          unused_documents: statsData.stats.unused_documents.length,
         });
       }
     } catch (err) {
-      console.error('[Knowledge] Stats fetch failed:', err);
+      console.error('[Knowledge] Combined fetch failed:', err);
     } finally {
+      setLoading(false);
       setStatsLoading(false);
     }
   }, [hotelId]);
 
   useEffect(() => {
-    fetchStats();
-  }, [documents, fetchStats]);
+    fetchKnowledgeData();
+  }, [fetchKnowledgeData]);
 
   // ── Upload Handler ─────────────────────────────────────────────────────
   const handleUpload = async (files: FileList | File[]) => {
@@ -166,7 +159,7 @@ export default function KnowledgeManagementPage() {
     }
 
     setUploadProgress(`Completed: ${completed}/${totalFiles} files uploaded successfully.`);
-    await fetchDocuments();
+    await fetchKnowledgeData();
     setUploading(false);
     setShowUpload(false);
     setTimeout(() => setUploadProgress(''), 3000);
@@ -178,7 +171,7 @@ export default function KnowledgeManagementPage() {
     try {
       const res = await csrfFetch(`/api/knowledge?id=${docId}`, { method: 'DELETE' });
       if (res.ok) {
-        await fetchDocuments();
+        await fetchKnowledgeData();
       }
     } catch (err) {
       console.error('[Knowledge] Delete failed:', err);
@@ -240,7 +233,7 @@ export default function KnowledgeManagementPage() {
       const data = await res.json();
       if (data.success) {
         await fetchCorrections();
-        await fetchDocuments();
+        await fetchKnowledgeData();
       } else {
         alert(data.error || 'Failed to approve correction.');
       }
@@ -284,7 +277,7 @@ export default function KnowledgeManagementPage() {
       });
       const data = await res.json();
       if (data.success) {
-        await fetchDocuments();
+        await fetchKnowledgeData();
       }
     } catch (err) {
       console.error('[Knowledge] Reactivation failed:', err);
@@ -303,7 +296,7 @@ export default function KnowledgeManagementPage() {
       const data = await res.json();
       if (data.success) {
         alert('Document re-embedded successfully!');
-        await fetchDocuments();
+        await fetchKnowledgeData();
       } else {
         alert(data.error || 'Failed to re-embed document.');
       }
@@ -320,7 +313,7 @@ export default function KnowledgeManagementPage() {
     try {
       const res = await csrfFetch(`/api/knowledge?id=${id}&permanent=true`, { method: 'DELETE' });
       if (res.ok) {
-        await fetchDocuments();
+        await fetchKnowledgeData();
       }
     } catch (err) {
       console.error('[Knowledge] Permanent delete failed:', err);
@@ -427,7 +420,7 @@ export default function KnowledgeManagementPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={fetchDocuments}
+            onClick={fetchKnowledgeData}
             className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-2 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
           >
             <RefreshCw className="h-4 w-4" />

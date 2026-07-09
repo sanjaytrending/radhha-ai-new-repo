@@ -507,6 +507,22 @@ async function runScheduledTasks() {
         } catch (taskErr) {
           logger.error({ err: taskErr, taskId }, 'Background Scheduler recover_stuck_jobs task failed');
         }
+      } else if (taskId === 'recover_stuck_channel_sync_jobs') {
+        try {
+          const res = await client.query('SELECT recover_stuck_channel_sync_jobs() AS count');
+          const count = res.rows[0]?.count || 0;
+          if (count > 0) {
+            logger.info({ count }, 'Background Worker: Recovered stuck channel sync jobs');
+          }
+          await client.query(`
+            UPDATE scheduled_tasks 
+            SET last_run_at = CURRENT_TIMESTAMP, 
+                next_run_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes' 
+            WHERE task_id = 'recover_stuck_channel_sync_jobs'
+          `);
+        } catch (taskErr) {
+          logger.error({ err: taskErr, taskId }, 'Background Scheduler recover_stuck_channel_sync_jobs task failed');
+        }
       }
     }
 

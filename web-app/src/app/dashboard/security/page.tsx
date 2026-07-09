@@ -142,32 +142,34 @@ export default function SecurityDashboard() {
     if (!hotelId) return;
     setRefreshing(true);
     try {
-      // Fetch security events
-      const secRes = await fetch(`/api/security/events?hotelId=${hotelId}`);
-      const secData = await secRes.json();
+      const [secRes, sessRes, auditRes, emailRes] = await Promise.all([
+        fetch(`/api/security/events?hotelId=${hotelId}`),
+        fetch('/api/auth/session/revoke'),
+        fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`),
+        fetch(`/api/dashboard/email-logs?hotel_id=${hotelId}`)
+      ]);
+
+      const [secData, sessData, auditData, emailData] = await Promise.all([
+        secRes.json(),
+        sessRes.json(),
+        auditRes.json(),
+        emailRes.json()
+      ]);
+
       if (secData.success) {
         setSecurityEvents(secData.events || []);
         const failed = (secData.events || []).filter((e: any) => e.event_type === 'failed_login');
         setFailedLogins(failed);
       }
 
-      // Fetch active sessions
-      const sessRes = await fetch('/api/auth/session/revoke');
-      const sessData = await sessRes.json();
       if (sessData.success) {
         setSessions(sessData.sessions || []);
       }
 
-      // Fetch audit logs
-      const auditRes = await fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`);
-      const auditData = await auditRes.json();
       if (auditData.success) {
         setAuditLogs(auditData.audit_logs || []);
       }
 
-      // Fetch email logs
-      const emailRes = await fetch(`/api/dashboard/email-logs?hotel_id=${hotelId}`);
-      const emailData = await emailRes.json();
       if (emailData.success) {
         setEmailLogs(emailData.email_logs || []);
       }

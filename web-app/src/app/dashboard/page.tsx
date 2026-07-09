@@ -116,14 +116,17 @@ export default function DashboardOverview() {
 
     async function loadDashboardData() {
       try {
-        const statsRes = await fetch(`/api/dashboard/stats?hotel_id=${hotelId}`);
-        const statsData = await statsRes.json();
-        
-        const healthRes = await fetch(`/api/dashboard/health?hotel_id=${hotelId}`);
-        const healthData = await healthRes.json();
+        const [statsRes, healthRes, auditRes] = await Promise.all([
+          fetch(`/api/dashboard/stats?hotel_id=${hotelId}`),
+          fetch(`/api/dashboard/health?hotel_id=${hotelId}`),
+          fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`)
+        ]);
 
-        const auditRes = await fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`);
-        const auditData = await auditRes.json();
+        const [statsData, healthData, auditData] = await Promise.all([
+          statsRes.json(),
+          healthRes.json(),
+          auditRes.json()
+        ]);
 
         if (statsData.success) setStats(statsData.stats);
         if (healthData.success) setHealth(healthData.health);

@@ -126,6 +126,20 @@ export const authOptions: AuthOptions = {
 
           const user = userRes.rows[0];
 
+          // Check if hotel is suspended or archived
+          if (user.hotel_id) {
+            const hotelRes = await db.query('SELECT status FROM hotels WHERE id = $1', [user.hotel_id]);
+            if (hotelRes.rowCount && hotelRes.rowCount > 0) {
+              const hStatus = hotelRes.rows[0].status;
+              if (hStatus === 'suspended') {
+                throw new Error('Your hotel account has been suspended. Please contact platform administrators.');
+              }
+              if (hStatus === 'archived') {
+                throw new Error('Your hotel account has been archived. Please contact platform administrators.');
+              }
+            }
+          }
+
           // Check lockout
           const now = new Date();
           if (user.locked_until && new Date(user.locked_until) > now) {
@@ -215,6 +229,20 @@ export const authOptions: AuthOptions = {
 
         const user = userRes.rows[0];
 
+        // Check if hotel is suspended or archived
+        if (user.hotel_id) {
+          const hotelRes = await db.query('SELECT status FROM hotels WHERE id = $1', [user.hotel_id]);
+          if (hotelRes.rowCount && hotelRes.rowCount > 0) {
+            const hStatus = hotelRes.rows[0].status;
+            if (hStatus === 'suspended') {
+              throw new Error('Your hotel account has been suspended. Please contact platform administrators.');
+            }
+            if (hStatus === 'archived') {
+              throw new Error('Your hotel account has been archived. Please contact platform administrators.');
+            }
+          }
+        }
+
         // Progressive account lockout validation
         const now = new Date();
         if (user.locked_until && new Date(user.locked_until) > now) {
@@ -301,7 +329,7 @@ export const authOptions: AuthOptions = {
     secret: process.env.NEXTAUTH_SECRET,
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session: updateData }) {
       if (user) {
         token.id = user.id;
         token.role = (user as any).role;
@@ -313,6 +341,36 @@ export const authOptions: AuthOptions = {
           (token as any).maxAge = 24 * 60 * 60;
         }
       }
+
+      // Impersonation trigger updates
+      if (trigger === 'update' && updateData) {
+        if (updateData.action === 'impersonate') {
+          const impCheck = await db.query(
+            `SELECT id FROM impersonation_sessions 
+             WHERE impersonator_id = $1 AND hotel_id = $2 AND active = true AND expires_at > NOW() 
+             LIMIT 1`,
+            [token.id, updateData.hotelId]
+          );
+          if (impCheck.rowCount && impCheck.rowCount > 0) {
+            token.impersonated = true;
+            token.impersonator_id = token.id;
+            token.original_role = token.role;
+            token.hotel_id = updateData.hotelId;
+            token.role = 'Hotel Admin';
+            token.impersonated_user_id = updateData.targetUserId;
+            token.impersonated_hotel_name = updateData.hotelName;
+          }
+        } else if (updateData.action === 'exit_impersonate') {
+          token.id = token.impersonator_id;
+          token.role = token.original_role;
+          token.hotel_id = null;
+          delete token.impersonated;
+          delete token.impersonator_id;
+          delete token.original_role;
+          delete token.impersonated_user_id;
+          delete token.impersonated_hotel_name;
+        }
+      }
       return token;
     },
     async session({ session, token }) {
@@ -321,6 +379,14 @@ export const authOptions: AuthOptions = {
         (session as any).user.role = token.role;
         (session as any).user.hotel_id = token.hotel_id;
         (session as any).user.sessionToken = token.sessionToken;
+
+        // Impersonation variables
+        if (token.impersonated) {
+          (session as any).user.impersonated = true;
+          (session as any).user.impersonator_id = token.impersonator_id;
+          (session as any).user.original_role = token.original_role;
+          (session as any).user.impersonated_hotel_name = token.impersonated_hotel_name;
+        }
       }
       return session;
     }

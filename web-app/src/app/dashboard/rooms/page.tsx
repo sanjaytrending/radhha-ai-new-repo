@@ -141,29 +141,26 @@ export default function RoomGalleryPage() {
   // Current booking for room (for display)
   const [currentBookings, setCurrentBookings] = useState<Map<string, string>>(new Map());
 
-  const fetchAllocations = async (roomTypeId: string) => {
+  const fetchAllocationsAndBookings = async (roomTypeId: string) => {
     try {
       setAllocLoading(true);
-      const res = await fetch(`/api/rooms/allocations?room_type_id=${roomTypeId}`);
-      const data = await res.json();
-      if (data.success) {
-        setAllocations(data.allocations);
-      }
-    } catch (err) {
-      console.error('Failed to fetch allocations:', err);
-    } finally {
-      setAllocLoading(false);
-    }
-  };
+      const [allocRes, bookingsRes] = await Promise.all([
+        fetch(`/api/rooms/allocations?room_type_id=${roomTypeId}`),
+        fetch('/api/bookings')
+      ]);
 
-  const fetchCurrentBookings = async () => {
-    try {
-      const res = await fetch('/api/bookings');
-      const data = await res.json();
-      if (data.success) {
+      const [allocData, bookingsData] = await Promise.all([
+        allocRes.json(),
+        bookingsRes.json()
+      ]);
+
+      if (allocData.success) {
+        setAllocations(allocData.allocations);
+      }
+      if (bookingsData.success) {
         const today = new Date().toISOString().split('T')[0];
         const active = new Map<string, string>();
-        for (const b of data.bookings) {
+        for (const b of bookingsData.bookings) {
           if (b.status !== 'cancelled' && b.status !== 'checked_out' && b.check_in <= today && b.check_out > today) {
             active.set(b.room_number, b.guest_name);
           }
@@ -171,7 +168,9 @@ export default function RoomGalleryPage() {
         setCurrentBookings(active);
       }
     } catch (err) {
-      console.error('Failed to fetch current bookings:', err);
+      console.error('Failed to fetch allocations and bookings:', err);
+    } finally {
+      setAllocLoading(false);
     }
   };
 
@@ -257,7 +256,7 @@ export default function RoomGalleryPage() {
       if (data.success) {
         setSuccessMsg(editingAlloc ? 'Room updated successfully' : 'Room created successfully');
         setShowAllocModal(false);
-        fetchAllocations(selectedRoomType.id);
+        fetchAllocationsAndBookings(selectedRoomType.id);
       } else {
         setErrorMsg(data.error?.message || 'Failed to save room');
       }
@@ -274,7 +273,7 @@ export default function RoomGalleryPage() {
       const data = await res.json();
       if (data.success) {
         setSuccessMsg('Room deleted successfully');
-        if (selectedRoomType) fetchAllocations(selectedRoomType.id);
+        if (selectedRoomType) fetchAllocationsAndBookings(selectedRoomType.id);
       } else {
         setErrorMsg(data.error?.message || 'Delete failed');
       }
@@ -318,7 +317,7 @@ export default function RoomGalleryPage() {
       const data = await res.json();
       if (data.success) {
         setSuccessMsg('Room duplicated successfully');
-        fetchAllocations(selectedRoomType.id);
+        fetchAllocationsAndBookings(selectedRoomType.id);
       } else {
         setErrorMsg(data.error?.message || 'Duplicate failed');
       }
@@ -338,7 +337,7 @@ export default function RoomGalleryPage() {
       });
       const data = await res.json();
       if (data.success) {
-        fetchAllocations(selectedRoomType.id);
+        fetchAllocationsAndBookings(selectedRoomType.id);
       }
     } catch (err) {
       console.error('Reorder failed:', err);
@@ -422,13 +421,17 @@ export default function RoomGalleryPage() {
     fetchRoomsData();
   }, []);
 
+  useEffect(() => {
+    if (selectedRoomType?.id) {
+      fetchAllocationsAndBookings(selectedRoomType.id);
+    }
+  }, [selectedRoomType?.id]);
+
   const selectRoomType = (rt: RoomType) => {
     setSelectedRoomType(rt);
     setSelectedImages([]);
     setErrorMsg(null);
     setSuccessMsg(null);
-    fetchAllocations(rt.id);
-    fetchCurrentBookings();
   };
 
   const handleEditRoomType = (rt: RoomType) => {

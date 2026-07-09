@@ -24,7 +24,8 @@ import {
   Bot,
   BedDouble,
   Activity,
-  BookOpen
+  BookOpen,
+  ArrowRightLeft
 } from 'lucide-react';
 
 import { disconnectSocketClient } from '@/lib/socket/client';
@@ -42,9 +43,9 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Live Chats', path: '/dashboard/chats', icon: MessageSquare, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist', 'Staff'] },
     { name: 'Reservations', path: '/dashboard/bookings', icon: Calendar, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Rooms & Gallery', path: '/dashboard/rooms', icon: BedDouble, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
+    { name: 'Channel Manager', path: '/dashboard/channel-manager', icon: ArrowRightLeft, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
-    { name: 'AI Insights', path: '/dashboard/insights', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'AI Console', path: '/dashboard/ai-test', icon: Bot, roles: ['Super Admin', 'Hotel Admin'] },
     { name: 'Knowledge', path: '/dashboard/knowledge', icon: BookOpen, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'Settings', path: '/dashboard/settings', icon: Settings, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },

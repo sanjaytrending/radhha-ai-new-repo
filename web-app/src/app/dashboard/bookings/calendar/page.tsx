@@ -15,6 +15,7 @@ import {
   Search,
   Filter
 } from 'lucide-react';
+import { csrfFetch } from '@/lib/security/csrf-client';
 
 interface Room {
   id: string;
@@ -58,7 +59,8 @@ interface RoomBlock {
 
 // Date utility functions using local time to avoid timezone issues
 function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number);
+  const clean = dateStr.slice(0, 10);
+  const [year, month, day] = clean.split('-').map(Number);
   return new Date(year, month - 1, day);
 }
 
@@ -97,13 +99,286 @@ export default function BookingCalendar() {
   const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Zoom Level and Columns States
+  const [zoomLevel, setZoomLevel] = useState<'7d' | '15d' | '30d' | '90d'>('15d');
+
+  // Dragging Booking State
+  const [draggedBooking, setDraggedBooking] = useState<Booking | null>(null);
+  const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragCurrentPos, setDragCurrentPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [dragHoverCell, setDragHoverCell] = useState<{ roomIndex: number; dayIndex: number } | null>(null);
+
+  // Resizing Booking State
+  const [resizedBooking, setResizedBooking] = useState<Booking | null>(null);
+  const [resizeDirection, setResizeDirection] = useState<'left' | 'right' | null>(null);
+  const [resizeStartPos, setResizeStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [resizeCurrentPos, setResizeCurrentPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Context Menu State
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: Booking | RoomBlock; isBlock: boolean } | null>(null);
+
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
   // Calendar parameters
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     return today;
   });
-  const [viewDays, setViewDays] = useState<number>(15); // 15 or 30 days
+  const [viewDays, setViewDays] = useState<number>(15); // 7, 15, 30 or 90 days
+
+  // Sync zoom level with view days
+  useEffect(() => {
+    if (zoomLevel === '7d') setViewDays(7);
+    else if (zoomLevel === '15d') setViewDays(15);
+    else if (zoomLevel === '30d') setViewDays(30);
+    else if (zoomLevel === '90d') setViewDays(90);
+  }, [zoomLevel]);
+
+  const getColWidth = () => {
+    switch (zoomLevel) {
+      case '7d': return 130;
+      case '15d': return 90;
+      case '30d': return 55;
+      case '90d': return 28;
+      default: return 90;
+    }
+  };
+  const colWidth = getColWidth();
+  const sidebarWidth = 160;
+  const rowHeight = 60;
+  const headerHeight = 50;
+
+  // Rescheduling API function
+  const updateBookingDatesAndRoom = async (bookingId: string, roomId: string, checkIn: string, checkOut: string) => {
+    setIsSubmitting(true);
+    try {
+      const res = await csrfFetch(`/api/bookings/${bookingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hotel_id: hotelId,
+          room_id: roomId,
+          check_in: checkIn,
+          check_out: checkOut,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast('Booking rescheduled successfully!', 'success');
+        fetchCalendarData();
+      } else {
+        showToast(data.error || 'Failed to move booking.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Error occurred while moving booking.', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Pointer Down (Start Drag)
+  const handlePointerDown = (e: React.PointerEvent, item: Booking, isBlock: boolean) => {
+    if (isBlock) return;
+    if ((e.target as HTMLElement).closest('.resize-handle')) return;
+    
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setDraggedBooking(item);
+    setDragStartPos({ x: e.clientX, y: e.clientY });
+    setDragCurrentPos({ x: e.clientX, y: e.clientY });
+    setDragOffset({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+    
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  // Pointer Down on Resize Handle (Start Resize)
+  const handleResizeStart = (e: React.PointerEvent, item: Booking, direction: 'left' | 'right') => {
+    e.preventDefault();
+    e.stopPropagation();
+    setResizedBooking(item);
+    setResizeDirection(direction);
+    setResizeStartPos({ x: e.clientX, y: e.clientY });
+    setResizeCurrentPos({ x: e.clientX, y: e.clientY });
+    
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  // Pointer Move (During Drag/Resize)
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (draggedBooking && dragStartPos) {
+      setDragCurrentPos({ x: e.clientX, y: e.clientY });
+
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const relativeX = e.clientX - rect.left + containerRef.current.scrollLeft;
+        const relativeY = e.clientY - rect.top + containerRef.current.scrollTop;
+
+        const hoverRow = Math.floor((relativeY - headerHeight) / rowHeight);
+        const hoverCol = Math.floor((relativeX - sidebarWidth) / colWidth);
+
+        if (hoverRow >= 0 && hoverRow < filteredRooms.length && hoverCol >= 0 && hoverCol < dates.length) {
+          setDragHoverCell({ roomIndex: hoverRow, dayIndex: hoverCol });
+        } else {
+          setDragHoverCell(null);
+        }
+      }
+    } else if (resizedBooking && resizeStartPos) {
+      setResizeCurrentPos({ x: e.clientX, y: e.clientY });
+    }
+  };
+
+  // Pointer Up (End Drag/Resize)
+  const handlePointerUp = async (e: React.PointerEvent) => {
+    if (draggedBooking) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+      const booking = draggedBooking;
+      const hover = dragHoverCell;
+
+      setDraggedBooking(null);
+      setDragStartPos(null);
+      setDragCurrentPos(null);
+      setDragOffset(null);
+      setDragHoverCell(null);
+
+      if (hover) {
+        const targetRoom = filteredRooms[hover.roomIndex];
+        const targetDate = formatDateISO(dates[hover.dayIndex]);
+        const durationNights = getDaysBetween(booking.check_in, booking.check_out);
+        
+        const newCheckIn = targetDate;
+        const newCheckOutDate = new Date(dates[hover.dayIndex]);
+        newCheckOutDate.setDate(newCheckOutDate.getDate() + durationNights);
+        const newCheckOut = formatDateISO(newCheckOutDate);
+
+        const hasConflict = bookings.some(b => {
+          if (b.id === booking.id) return false;
+          if (b.status === 'cancelled') return false;
+          if (b.room_id !== targetRoom.id) return false;
+          return newCheckIn < b.check_out.slice(0, 10) && newCheckOut > b.check_in.slice(0, 10);
+        });
+
+        const hasBlockConflict = roomBlocks.some(blk => {
+          if (blk.room_id !== targetRoom.id) return false;
+          const blkStart = formatDateISO(new Date(blk.start_time));
+          const blkEnd = formatDateISO(new Date(blk.end_time));
+          return newCheckIn < blkEnd && newCheckOut > blkStart;
+        });
+
+        if (hasConflict || hasBlockConflict) {
+          showToast('Conflict detected: Target room is occupied or blocked.', 'error');
+          return;
+        }
+
+        await updateBookingDatesAndRoom(booking.id, targetRoom.id, newCheckIn, newCheckOut);
+      }
+    } else if (resizedBooking && resizeStartPos && resizeCurrentPos && resizeDirection) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+      const booking = resizedBooking;
+      const direction = resizeDirection;
+      const dx = resizeCurrentPos.x - resizeStartPos.x;
+
+      setResizedBooking(null);
+      setResizeDirection(null);
+      setResizeStartPos(null);
+      setResizeCurrentPos(null);
+
+      const daysShifted = Math.round(dx / colWidth);
+      if (daysShifted === 0) return;
+
+      let newCheckIn = booking.check_in;
+      let newCheckOut = booking.check_out;
+
+      if (direction === 'left') {
+        const d = parseLocalDate(booking.check_in);
+        d.setDate(d.getDate() + daysShifted);
+        newCheckIn = formatDateISO(d);
+      } else {
+        const d = parseLocalDate(booking.check_out);
+        d.setDate(d.getDate() + daysShifted);
+        newCheckOut = formatDateISO(d);
+      }
+
+      if (newCheckIn >= newCheckOut) {
+        showToast('Invalid dates: Check-in must be before check-out.', 'error');
+        return;
+      }
+
+      const hasConflict = bookings.some(b => {
+        if (b.id === booking.id) return false;
+        if (b.status === 'cancelled') return false;
+        if (b.room_id !== booking.room_id) return false;
+        return newCheckIn < b.check_out.slice(0, 10) && newCheckOut > b.check_in.slice(0, 10);
+      });
+
+      const hasBlockConflict = roomBlocks.some(blk => {
+        if (blk.room_id !== booking.room_id) return false;
+        const blkStart = formatDateISO(new Date(blk.start_time));
+        const blkEnd = formatDateISO(new Date(blk.end_time));
+        return newCheckIn < blkEnd && newCheckOut > blkStart;
+      });
+
+      if (hasConflict || hasBlockConflict) {
+        showToast('Conflict detected: Resized date overlaps with another booking or block.', 'error');
+        return;
+      }
+
+      await updateBookingDatesAndRoom(booking.id, booking.room_id, newCheckIn, newCheckOut);
+    }
+  };
+
+  // Custom Context Menu Actions
+  const handleContextMenu = (e: React.MouseEvent, item: Booking | RoomBlock, isBlock: boolean) => {
+    e.preventDefault();
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left + containerRef.current.scrollLeft;
+      const y = e.clientY - rect.top + containerRef.current.scrollTop;
+      setContextMenu({ x, y, item, isBlock });
+    }
+  };
+
+  // Close context menu on general click
+  useEffect(() => {
+    const handleCloseMenu = () => setContextMenu(null);
+    window.addEventListener('click', handleCloseMenu);
+    return () => window.removeEventListener('click', handleCloseMenu);
+  }, []);
+
+  const getDayOffset = (dateStr: string, startDate: Date) => {
+    const d = parseLocalDate(dateStr);
+    const start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+    const diffTime = d.getTime() - start.getTime();
+    return Math.round(diffTime / (1000 * 60 * 60 * 24));
+  };
+
+  const getDaysBetween = (checkInStr: string, checkOutStr: string) => {
+    const checkIn = parseLocalDate(checkInStr);
+    const checkOut = parseLocalDate(checkOutStr);
+    const diffTime = checkOut.getTime() - checkIn.getTime();
+    return Math.round(diffTime / (1000 * 60 * 60 * 24));
+  };
+
+  const isCellOccupied = (roomId: string, dateStr: string) => {
+    const hasBooking = bookings.some(b => 
+      b.room_id === roomId && 
+      b.status !== 'cancelled' && 
+      b.check_in.slice(0, 10) <= dateStr && 
+      b.check_out.slice(0, 10) > dateStr
+    );
+    if (hasBooking) return true;
+
+    const hasBlock = roomBlocks.some(blk => {
+      const blkStart = formatDateISO(new Date(blk.start_time));
+      const blkEnd = formatDateISO(new Date(blk.end_time));
+      return blk.room_id === roomId && blkStart <= dateStr && blkEnd > dateStr;
+    });
+    return hasBlock;
+  };
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,6 +407,19 @@ export default function BookingCalendar() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Toast notification state
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+  };
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => setToast(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toast]);
 
   // Booking edit states
   const [isEditing, setIsEditing] = useState(false);
@@ -199,7 +487,7 @@ export default function BookingCalendar() {
     }
 
     try {
-      const res = await fetch(`/api/bookings/${selectedBooking.id}`, {
+      const res = await csrfFetch(`/api/bookings/${selectedBooking.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -218,6 +506,7 @@ export default function BookingCalendar() {
         setIsEditing(false);
         setSelectedBooking(null);
         fetchCalendarData();
+        showToast('Booking updated successfully!', 'success');
       } else {
         setEditError(data.error || 'Failed to update booking.');
       }
@@ -317,7 +606,7 @@ export default function BookingCalendar() {
     }
 
     try {
-      const res = await fetch('/api/bookings', {
+      const res = await csrfFetch('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -340,6 +629,7 @@ export default function BookingCalendar() {
       if (res.ok) {
         setIsNewBookingModalOpen(false);
         fetchCalendarData();
+        showToast(`Booking created successfully! Ref: ${data.booking?.booking_reference || ''}`, 'success');
       } else {
         setFormError(data.error || 'Failed to create booking.');
       }
@@ -355,9 +645,9 @@ export default function BookingCalendar() {
   async function fetchCalendarData() {
     try {
       setLoading(true);
-      const roomsRes = await fetch(`/api/rooms?hotel_id=${hotelId}`);
-      const bookingsRes = await fetch(`/api/bookings?hotel_id=${hotelId}`);
-      const blocksRes = await fetch(`/api/bookings/blocks?hotel_id=${hotelId}`);
+      const roomsRes = await csrfFetch(`/api/rooms?hotel_id=${hotelId}`);
+      const bookingsRes = await csrfFetch(`/api/bookings?hotel_id=${hotelId}`);
+      const blocksRes = await csrfFetch(`/api/bookings/blocks?hotel_id=${hotelId}`);
 
       const roomsData = await roomsRes.json();
       const bookingsData = await bookingsRes.json();
@@ -468,7 +758,7 @@ export default function BookingCalendar() {
     setFormError(null);
 
     try {
-      const res = await fetch('/api/bookings', {
+      const res = await csrfFetch('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -491,8 +781,9 @@ export default function BookingCalendar() {
         throw new Error(data.error || 'Failed to create booking');
       }
 
-      await fetchCalendarData();
+      fetchCalendarData();
       setSelectedCell(null);
+      showToast(`Booking created successfully! Ref: ${data.booking?.booking_reference || ''}`, 'success');
     } catch (err: any) {
       setFormError(err.message || 'Error occurred');
     } finally {
@@ -507,7 +798,7 @@ export default function BookingCalendar() {
     setFormError(null);
 
     try {
-      const res = await fetch('/api/bookings/blocks', {
+      const res = await csrfFetch('/api/bookings/blocks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -525,8 +816,9 @@ export default function BookingCalendar() {
         throw new Error(data.error || 'Failed to create block');
       }
 
-      await fetchCalendarData();
+      fetchCalendarData();
       setSelectedCell(null);
+      showToast('Room block hold created successfully!', 'success');
     } catch (err: any) {
       setFormError(err.message || 'Error occurred');
     } finally {
@@ -536,7 +828,7 @@ export default function BookingCalendar() {
 
   const handleStatusTransition = async (bookingId: string, newStatus: string) => {
     try {
-      const res = await fetch(`/api/bookings/${bookingId}`, {
+      const res = await csrfFetch(`/api/bookings/${bookingId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -549,6 +841,7 @@ export default function BookingCalendar() {
 
       await fetchCalendarData();
       setSelectedBooking(null);
+      showToast(`Booking status updated to ${newStatus}!`, 'success');
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     }
@@ -614,28 +907,22 @@ export default function BookingCalendar() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Day View Toggle */}
+          {/* Zoom Levels */}
           <div className="inline-flex rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-1">
-            <button
-              onClick={() => setViewDays(15)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-                viewDays === 15
-                  ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
-                  : 'text-neutral-500 hover:text-neutral-950 dark:hover:text-white'
-              }`}
-            >
-              15 Days
-            </button>
-            <button
-              onClick={() => setViewDays(30)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-                viewDays === 30
-                  ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
-                  : 'text-neutral-500 hover:text-neutral-950 dark:hover:text-white'
-              }`}
-            >
-              30 Days
-            </button>
+            {(['7d', '15d', '30d', '90d'] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                onClick={() => setZoomLevel(z)}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                  zoomLevel === z
+                    ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-950 dark:hover:text-white'
+                }`}
+              >
+                {z.toUpperCase()}
+              </button>
+            ))}
           </div>
 
           {/* Nav Controls */}
@@ -700,29 +987,46 @@ export default function BookingCalendar() {
       </div>
 
       {/* Grid Table Container */}
-      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+      <div 
+        ref={containerRef}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        className="w-full overflow-x-auto border border-neutral-200 dark:border-neutral-800 rounded-xl bg-white dark:bg-neutral-950 relative select-none"
+        style={{ maxHeight: '70vh' }}
+      >
+        {/* Relative wrapper size matches grid metrics */}
+        <div 
+          className="relative" 
+          style={{ 
+            width: `${sidebarWidth + dates.length * colWidth}px`,
+            height: `${headerHeight + filteredRooms.length * rowHeight}px` 
+          }}
+        >
+          {/* Background Grid Table */}
           <table className="w-full border-collapse table-fixed text-xs select-none">
             <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/30">
-                {/* Sticky Corner Room Column */}
-                <th className="sticky left-0 z-20 w-32 min-w-[128px] border-r border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-3 text-left font-semibold text-neutral-600 dark:text-neutral-300">
-                  Room
+              <tr className="bg-neutral-50/50 dark:bg-neutral-900/30 border-b border-neutral-200 dark:border-neutral-800" style={{ height: `${headerHeight}px` }}>
+                {/* Fixed Room Sidebar Header */}
+                <th 
+                  className="sticky left-0 top-0 z-30 border-r border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 text-left font-bold text-neutral-700 dark:text-neutral-300"
+                  style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
+                >
+                  <div className="px-3">Room</div>
                 </th>
-                
-                {/* Dynamic Dates Columns */}
                 {dates.map((date) => {
                   const isToday = formatDateISO(date) === formatDateISO(new Date());
                   return (
-                    <th 
+                    <th
                       key={date.toISOString()}
-                      className={`p-2 border-r border-neutral-200 dark:border-neutral-800 font-medium text-center min-w-[70px] ${
-                        isToday ? 'bg-neutral-100/80 dark:bg-neutral-900/60 font-bold text-neutral-950 dark:text-white' : 'text-neutral-500'
+                      className={`sticky top-0 z-20 border-r border-neutral-200 dark:border-neutral-800 font-medium text-center ${
+                        isToday 
+                          ? 'bg-neutral-250 dark:bg-neutral-800/80 font-bold text-neutral-950 dark:text-white' 
+                          : 'bg-neutral-50 dark:bg-neutral-950 text-neutral-500'
                       }`}
+                      style={{ width: `${colWidth}px` }}
                     >
                       <div className="text-[10px] uppercase tracking-wider">{getDayName(date)}</div>
                       <div className="text-sm mt-0.5">{getDayNumber(date)}</div>
-                      <div className="text-[9px] font-mono text-neutral-400">{getMonthName(date)}</div>
                     </th>
                   );
                 })}
@@ -742,162 +1046,292 @@ export default function BookingCalendar() {
                   </td>
                 </tr>
               ) : (
-                filteredRooms.map((room) => {
-                  // Build timeline cells with row overlap support
-                  const cells = [];
-                  let skipDays = 0;
-
-                  for (let i = 0; i < viewDays; i++) {
-                    if (skipDays > 0) {
-                      skipDays--;
-                      continue;
-                    }
-
-                    const currentDate = dates[i];
-                    const dateStr = formatDateISO(currentDate);
-
-                    // 1. Boundary checking for booking overlaps
-                    let booking: Booking | undefined;
-                    if (i === 0) {
-                      // First column: catch booking overlaps starting on or before dateStr
-                      booking = bookings.find(b => 
-                        b.room_id === room.id && 
-                        b.check_in <= dateStr && 
-                        b.check_out > dateStr && 
-                        b.status !== 'cancelled'
-                      );
-                    } else {
-                      // Standard columns: catch booking starting exactly on dateStr
-                      booking = bookings.find(b => 
-                        b.room_id === room.id && 
-                        b.check_in === dateStr && 
-                        b.status !== 'cancelled'
-                      );
-                    }
-
-                    if (booking) {
-                      const checkOutLocalDate = parseLocalDate(booking.check_out);
-                      const checkInLocalDate = parseLocalDate(booking.check_in);
-                      
-                      // Compute night spans remaining
-                      let nights = 1;
-                      if (i === 0) {
-                        const startFrom = parseLocalDate(dateStr);
-                        const diffTime = checkOutLocalDate.getTime() - startFrom.getTime();
-                        nights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-                      } else {
-                        const diffTime = checkOutLocalDate.getTime() - checkInLocalDate.getTime();
-                        nights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-                      }
-
-                      const span = Math.min(nights, viewDays - i);
-                      skipDays = span - 1;
-
-                      const activeB = booking; // closure reference
-                      cells.push(
-                        <td key={dateStr} colSpan={span} className="p-1 border-r border-neutral-200 dark:border-neutral-800 align-middle">
-                          <button
-                            onClick={() => setSelectedBooking(activeB)}
-                            className={`w-full text-left rounded-lg border p-2 text-xs font-semibold cursor-pointer shadow-xs transition-transform hover:scale-[1.01] overflow-hidden truncate ${getStatusColor(booking.status)}`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="truncate">{booking.guest_name}</span>
-                              <span className="text-[9px] font-mono opacity-80 shrink-0">{booking.booking_reference}</span>
-                            </div>
-                            <div className="text-[9px] font-mono opacity-70 mt-0.5">
-                              {booking.check_in} to {booking.check_out}
-                            </div>
-                          </button>
-                        </td>
-                      );
-                      continue;
-                    }
-
-                    // 2. Boundary checking for room blocks
-                    let block: RoomBlock | undefined;
-                    if (i === 0) {
-                      // Catch blocks overlapping starting on or before dateStr
-                      block = roomBlocks.find(b => {
-                        const bStart = formatDateISO(new Date(b.start_time));
-                        const bEnd = formatDateISO(new Date(b.end_time));
-                        return b.room_id === room.id && bStart <= dateStr && bEnd > dateStr;
-                      });
-                    } else {
-                      // Catch blocks starting exactly on dateStr
-                      block = roomBlocks.find(b => {
-                        const bStart = formatDateISO(new Date(b.start_time));
-                        return b.room_id === room.id && bStart === dateStr;
-                      });
-                    }
-
-                    if (block) {
-                      const blockEndLocalDate = new Date(block.end_time);
-                      const blockStartLocalDate = new Date(block.start_time);
-                      
-                      let blockNights = 1;
-                      if (i === 0) {
-                        const startFrom = parseLocalDate(dateStr);
-                        const diffTime = blockEndLocalDate.getTime() - startFrom.getTime();
-                        blockNights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-                      } else {
-                        const diffTime = blockEndLocalDate.getTime() - blockStartLocalDate.getTime();
-                        blockNights = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-                      }
-
-                      const span = Math.min(blockNights, viewDays - i);
-                      skipDays = span - 1;
-
-                      const activeBlk = block; // closure reference
-                      cells.push(
-                        <td key={dateStr} colSpan={span} className="p-1 border-r border-neutral-200 dark:border-neutral-800 align-middle">
-                          <button
-                            onClick={() => setSelectedBlock(activeBlk)}
-                            className={`w-full text-left rounded-lg border p-2 text-xs font-semibold cursor-pointer shadow-xs transition-transform hover:scale-[1.01] overflow-hidden truncate ${getBlockColor(block.block_type)}`}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              {block.block_type === 'maintenance' && <Hammer className="h-3 w-3 shrink-0" />}
-                              <span className="capitalize truncate">{block.block_type.replace('_', ' ')}</span>
-                            </div>
-                            <div className="text-[9px] opacity-70 mt-0.5 truncate">
-                              {block.reason || 'No reason provided'}
-                            </div>
-                          </button>
-                        </td>
-                      );
-                      continue;
-                    }
-
-                    // 3. Render empty cell
-                    const activeDateStr = dateStr;
-                    cells.push(
-                      <td 
-                        key={dateStr}
-                        onClick={() => handleCellClick(room, activeDateStr)}
-                        className="h-10 border-r border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900/40 cursor-pointer transition-colors relative"
-                      >
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                          <Plus className="h-4 w-4 text-neutral-400" />
-                        </div>
-                      </td>
-                    );
-                  }
-
-                  return (
-                    <tr key={room.id} className="hover:bg-neutral-50/20 dark:hover:bg-neutral-900/5">
-                      {/* Room Details Column */}
-                      <td className="sticky left-0 z-10 border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-2 py-1 text-left font-semibold">
-                        <div className="text-xs">{room.room_number}</div>
-                        <div className="text-[9px] text-neutral-400 font-normal truncate max-w-[110px]" title={room.room_type_name}>
+                filteredRooms.map((room, rowIndex) => (
+                  <tr 
+                    key={room.id} 
+                    className="hover:bg-neutral-50/20 dark:hover:bg-neutral-900/5"
+                    style={{ height: `${rowHeight}px` }}
+                  >
+                    {/* Fixed Room Sidebar Item */}
+                    <td 
+                      className="sticky left-0 z-20 border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-left font-semibold"
+                      style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
+                    >
+                      <div className="px-3 py-1.5">
+                        <div className="text-xs font-bold">{room.room_number}</div>
+                        <div className="text-[9px] text-neutral-400 font-normal truncate max-w-[130px]" title={room.room_type_name}>
                           {room.room_type_name}
                         </div>
-                      </td>
-                      {cells}
-                    </tr>
-                  );
-                })
+                      </div>
+                    </td>
+                    {dates.map((date, dayIndex) => {
+                      const dateStr = formatDateISO(date);
+                      const isOccupied = isCellOccupied(room.id, dateStr);
+                      const isHovered = dragHoverCell && dragHoverCell.roomIndex === rowIndex && dragHoverCell.dayIndex === dayIndex;
+                      return (
+                        <td
+                          key={dateStr}
+                          onClick={isOccupied ? undefined : () => handleCellClick(room, dateStr)}
+                          className={`border-r border-neutral-200 dark:border-neutral-800 transition-colors relative ${
+                            isOccupied 
+                              ? 'bg-neutral-50/10 dark:bg-neutral-900/5' 
+                              : `hover:bg-neutral-50 dark:hover:bg-neutral-900/40 cursor-pointer ${isHovered ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : ''}`
+                          }`}
+                          style={{ width: `${colWidth}px` }}
+                        >
+                          {!isOccupied && (
+                            <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+                              <Plus className="h-4 w-4 text-neutral-400" />
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
+
+          {/* OVERLAY RESERVATION AND BLOCK PILLS */}
+          {!loading && filteredRooms.length > 0 && (
+            <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-10 overflow-hidden">
+              {/* Absolute Positioned Booking Pills */}
+              {bookings.map((booking) => {
+                if (booking.status === 'cancelled') return null;
+                const rowIndex = filteredRooms.findIndex(r => r.id === booking.room_id);
+                if (rowIndex === -1) return null;
+
+                const leftDays = getDayOffset(booking.check_in, anchorDate);
+                const durationNights = getDaysBetween(booking.check_in, booking.check_out);
+
+                // Bounds checking
+                if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
+
+                const visibleStart = Math.max(0, leftDays);
+                const visibleEnd = Math.min(viewDays, leftDays + durationNights);
+                const pillLeft = sidebarWidth + visibleStart * colWidth;
+                const pillWidth = (visibleEnd - visibleStart) * colWidth;
+
+                const pillHeight = 44;
+                const pillTop = headerHeight + rowIndex * rowHeight + (rowHeight - pillHeight) / 2;
+
+                const isDragged = draggedBooking?.id === booking.id;
+
+                const customStyle: React.CSSProperties = {
+                  position: 'absolute',
+                  left: `${pillLeft}px`,
+                  width: `${pillWidth}px`,
+                  top: `${pillTop}px`,
+                  height: `${pillHeight}px`,
+                  pointerEvents: 'auto',
+                };
+
+                if (isDragged && dragStartPos && dragCurrentPos && dragOffset) {
+                  const dx = dragCurrentPos.x - dragStartPos.x;
+                  const dy = dragCurrentPos.y - dragStartPos.y;
+                  customStyle.transform = `translate(${dx}px, ${dy}px)`;
+                  customStyle.opacity = 0.7;
+                  customStyle.zIndex = 100;
+                }
+
+                const startsBefore = leftDays < 0;
+                const endsAfter = leftDays + durationNights > viewDays;
+
+                return (
+                  <div
+                    key={booking.id}
+                    onPointerDown={(e) => handlePointerDown(e, booking, false)}
+                    onContextMenu={(e) => handleContextMenu(e, booking, false)}
+                    onClick={() => setSelectedBooking(booking)}
+                    className={`group rounded-lg border p-1 text-xs font-semibold cursor-grab select-none shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center relative ${getStatusColor(booking.status)} ${
+                      startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
+                    } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
+                    style={customStyle}
+                  >
+                    {startsBefore && (
+                      <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
+                    )}
+                    {endsAfter && (
+                      <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-1 pl-1.5 pr-1.5">
+                      <span className="truncate">{booking.guest_name}</span>
+                      <span className="text-[8px] font-mono opacity-80 shrink-0">{booking.booking_reference}</span>
+                    </div>
+                    <div className="text-[8px] font-mono opacity-70 pl-1.5">
+                      {booking.check_in.slice(5)} to {booking.check_out.slice(5)} ({durationNights}n)
+                    </div>
+
+                    {/* Drag Resizer Handles */}
+                    {!startsBefore && (
+                      <div
+                        onPointerDown={(e) => handleResizeStart(e, booking, 'left')}
+                        className="resize-handle absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-l-lg z-10"
+                        title="Drag to resize check-in date"
+                      />
+                    )}
+                    {!endsAfter && (
+                      <div
+                        onPointerDown={(e) => handleResizeStart(e, booking, 'right')}
+                        className="resize-handle absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-r-lg z-10"
+                        title="Drag to resize check-out date"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Absolute Positioned Room Block Pills */}
+              {roomBlocks.map((block) => {
+                const rowIndex = filteredRooms.findIndex(r => r.id === block.room_id);
+                if (rowIndex === -1) return null;
+
+                const blockStartStr = formatDateISO(new Date(block.start_time));
+                const blockEndStr = formatDateISO(new Date(block.end_time));
+
+                const leftDays = getDayOffset(blockStartStr, anchorDate);
+                const durationNights = getDaysBetween(blockStartStr, blockEndStr);
+
+                // Bounds checking
+                if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
+
+                const visibleStart = Math.max(0, leftDays);
+                const visibleEnd = Math.min(viewDays, leftDays + durationNights);
+                const pillLeft = sidebarWidth + visibleStart * colWidth;
+                const pillWidth = (visibleEnd - visibleStart) * colWidth;
+
+                const pillHeight = 44;
+                const pillTop = headerHeight + rowIndex * rowHeight + (rowHeight - pillHeight) / 2;
+
+                const customStyle: React.CSSProperties = {
+                  position: 'absolute',
+                  left: `${pillLeft}px`,
+                  width: `${pillWidth}px`,
+                  top: `${pillTop}px`,
+                  height: `${pillHeight}px`,
+                  pointerEvents: 'auto',
+                };
+
+                const startsBefore = leftDays < 0;
+                const endsAfter = leftDays + durationNights > viewDays;
+
+                return (
+                  <div
+                    key={block.id}
+                    onContextMenu={(e) => handleContextMenu(e, block, true)}
+                    onClick={() => setSelectedBlock(block)}
+                    className={`group rounded-lg border p-1.5 text-xs font-semibold cursor-pointer shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center relative ${getBlockColor(block.block_type)} ${
+                      startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
+                    } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
+                    style={customStyle}
+                  >
+                    {startsBefore && (
+                      <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
+                    )}
+                    {endsAfter && (
+                      <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
+                    )}
+
+                    <div className="flex items-center gap-1">
+                      {block.block_type === 'maintenance' && <Hammer className="h-3 w-3 shrink-0" />}
+                      <span className="capitalize truncate">{block.block_type.replace('_', ' ')}</span>
+                    </div>
+                    <div className="text-[8px] opacity-75 mt-0.5 truncate">
+                      {block.reason || 'Blocked'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Right-click Context Menu */}
+          {contextMenu && (
+            <div
+              className="absolute z-50 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg shadow-lg py-1 text-xs text-neutral-850 dark:text-neutral-200 pointer-events-auto"
+              style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px`, minWidth: '130px' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {contextMenu.isBlock ? (
+                <>
+                  <button
+                    onClick={() => { setSelectedBlock(contextMenu.item as RoomBlock); setContextMenu(null); }}
+                    className="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium"
+                  >
+                    View Details
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const block = contextMenu.item as RoomBlock;
+                      if (confirm('Are you sure you want to delete this block hold?')) {
+                        setLoading(true);
+                        try {
+                          const res = await csrfFetch('/api/bookings/blocks', {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ block_id: block.id, hotel_id: hotelId }),
+                          });
+                          if (res.ok) {
+                            showToast('Room block hold deleted.', 'success');
+                            fetchCalendarData();
+                          } else {
+                            const data = await res.json();
+                            showToast(data.error || 'Failed to delete block.', 'error');
+                          }
+                        } catch (err: any) {
+                          showToast(err.message || 'Error occurred.', 'error');
+                        } finally {
+                          setLoading(false);
+                        }
+                      }
+                      setContextMenu(null);
+                    }}
+                    className="w-full text-left px-3 py-2 text-rose-600 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium border-t border-neutral-100 dark:border-neutral-800"
+                  >
+                    Delete Hold
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => { setSelectedBooking(contextMenu.item as Booking); setIsEditing(false); setContextMenu(null); }}
+                    className="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium"
+                  >
+                    View Details
+                  </button>
+                  <button
+                    onClick={() => { setSelectedBooking(contextMenu.item as Booking); setIsEditing(true); startEditingBooking(contextMenu.item as Booking); setContextMenu(null); }}
+                    className="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium"
+                  >
+                    Edit Details
+                  </button>
+                  <button
+                    onClick={() => { handleStatusTransition((contextMenu.item as Booking).id, 'checked_in'); setContextMenu(null); }}
+                    disabled={(contextMenu.item as Booking).status !== 'confirmed'}
+                    className="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium disabled:opacity-40"
+                  >
+                    Check In
+                  </button>
+                  <button
+                    onClick={() => { handleStatusTransition((contextMenu.item as Booking).id, 'checked_out'); setContextMenu(null); }}
+                    disabled={(contextMenu.item as Booking).status !== 'checked_in'}
+                    className="w-full text-left px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium disabled:opacity-40"
+                  >
+                    Check Out
+                  </button>
+                  <button
+                    onClick={() => { handleStatusTransition((contextMenu.item as Booking).id, 'cancelled'); setContextMenu(null); }}
+                    disabled={['cancelled', 'checked_out'].includes((contextMenu.item as Booking).status)}
+                    className="w-full text-left px-3 py-2 text-rose-600 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-medium disabled:opacity-40 border-t border-neutral-100 dark:border-neutral-800"
+                  >
+                    Cancel Booking
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1226,7 +1660,7 @@ export default function BookingCalendar() {
                   onClick={async () => {
                     if (confirm('Cancel and remove this room block hold?')) {
                       try {
-                        const res = await fetch(`/api/bookings/blocks`, {
+                        const res = await csrfFetch(`/api/bookings/blocks`, {
                           method: 'DELETE',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ block_id: selectedBlock.id, hotel_id: hotelId }),
@@ -1672,6 +2106,36 @@ export default function BookingCalendar() {
               </form>
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* Premium Toast Notification (Orange & White style) */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.95 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
+            className={`fixed bottom-6 right-6 z-[9999] flex items-center gap-3 bg-white dark:bg-neutral-900 border-l-4 ${
+              toast.type === 'success' ? 'border-orange-500' : 'border-red-500'
+            } shadow-xl rounded-r-lg px-4 py-3 min-w-[320px] max-w-[420px] border border-neutral-100 dark:border-neutral-800`}
+          >
+            <div className="flex-1">
+              <p className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                {toast.type === 'success' ? 'Success' : 'Error'}
+              </p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 font-medium">
+                {toast.message}
+              </p>
+            </div>
+            <button
+              onClick={() => setToast(null)}
+              className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

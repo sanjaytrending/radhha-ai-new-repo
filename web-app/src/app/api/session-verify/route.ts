@@ -50,6 +50,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ valid: false, reason: 'Session expired' });
     }
 
+    // Check if hotel is suspended or archived
+    if (session.hotel_id) {
+      const hotelRes = await db.query(
+        `SELECT status FROM hotels WHERE id = $1 LIMIT 1`,
+        [session.hotel_id]
+      );
+      if (hotelRes.rowCount && hotelRes.rowCount > 0) {
+        const hStatus = hotelRes.rows[0].status;
+        if (hStatus === 'suspended' || hStatus === 'archived') {
+          return NextResponse.json({ 
+            valid: false, 
+            reason: `hotel_${hStatus}`, 
+            hotelStatus: hStatus 
+          });
+        }
+      }
+    }
+
     return NextResponse.json({
       valid: true,
       userId: session.user_id,

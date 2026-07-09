@@ -21,7 +21,9 @@ export type DashboardRelayEvent =
   | 'typing_indicator'
   | 'delivery_receipt'
   | 'security_alert'
-  | 'pipeline';
+  | 'pipeline'
+  | 'channel_sync_completed'
+  | 'channel_sync_failed';
 
 
 /**
