@@ -28,7 +28,8 @@ import {
   HardDrive,
   LifeBuoy,
   Megaphone,
-  Flag
+  Flag,
+  Workflow
 } from 'lucide-react';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider'; // Fallback / use existing
 
@@ -83,6 +84,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     { name: 'API Usage', href: '/super-admin/api-usage', icon: Activity },
     { name: 'Support Tickets', href: '/super-admin/support', icon: LifeBuoy },
     { name: 'Broadcasts', href: '/super-admin/broadcasts', icon: Megaphone },
+    { name: 'Automation Platform', href: '/super-admin/automation', icon: Workflow },
     { name: 'Feature Flags', href: '/super-admin/feature-flags', icon: Flag },
   ];
 

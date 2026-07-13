@@ -93,7 +93,7 @@ export default function FeatureFlagsPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-neutral-900 dark:text-white">{flag.name}</span>
                     <code className="text-[10px] font-mono bg-neutral-100 dark:bg-neutral-900 px-1.5 py-0.5 rounded">{flag.key}</code>
-                    {flag.is_global && <Globe className="h-3 w-3 text-blue-400" title="Global" />}
+                    {flag.is_global && <Globe className="h-3 w-3 text-blue-400" />}
                     {flag.override_count > 0 && <span className="text-[10px] text-neutral-400">{flag.override_count} overrides</span>}
                   </div>
                   <p className="text-xs text-neutral-500 mt-0.5">{flag.description}</p>

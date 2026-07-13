@@ -175,7 +175,7 @@ export default function SupportPage() {
                       <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400">{ticket.hotel_name}</td>
                       <td className="px-4 py-3"><span className="rounded-full bg-neutral-100 dark:bg-neutral-900 px-2 py-0.5 text-[10px] font-medium">{ticket.category}</span></td>
                       <td className="px-4 py-3"><span className={`font-semibold text-[11px] ${PRIORITY_COLORS[ticket.priority] || ''}`}>{ticket.priority}</span></td>
-                      <td className="px-4 py-3"><StatusBadge status={ticket.status} variant={STATUS_VARIANTS[ticket.status]} /></td>
+                      <td className="px-4 py-3"><StatusBadge variant={STATUS_VARIANTS[ticket.status]}>{ticket.status}</StatusBadge></td>
                       <td className="px-4 py-3 text-neutral-500">{ticket.assigned_email || '—'}</td>
                       <td className="px-4 py-3 text-neutral-500 font-mono text-[11px]">{new Date(ticket.created_at).toLocaleDateString()}</td>
                       <td className="px-4 py-3">
