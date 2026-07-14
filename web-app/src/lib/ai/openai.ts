@@ -21,6 +21,7 @@ export interface AIResponse {
   provider?: 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
   model?: string;
   responseTimeMs?: number;
+  ttftMs?: number;
   fallbackCount?: number;
 }
 
@@ -39,6 +40,7 @@ export async function callOpenAI(
     targetModel = 'openai/gpt-4o';
   }
 
+  const startTime = Date.now();
   const response = await openai.chat.completions.create({
     model: targetModel,
     messages: messages.map(m => ({
@@ -49,6 +51,7 @@ export async function callOpenAI(
     tool_choice: tools ? 'auto' : undefined,
     max_tokens: isOpenRouter ? 2048 : undefined
   });
+  const ttftMs = Date.now() - startTime;
 
   const choice = response.choices[0];
   const text = choice.message.content || '';
@@ -78,5 +81,6 @@ export async function callOpenAI(
       completionTokens: usage.completion_tokens,
     },
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+    ttftMs,
   };
 }

@@ -1,7 +1,13 @@
 import { db } from '../db/client';
 import { logger } from '../logger';
 import crypto from 'crypto';
-import { slugify } from '../utils/crypto';
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\w ]+/g, '')
+    .replace(/ +/g, '-');
+}
 
 export class AgencyService {
   static async createAgency(data: {

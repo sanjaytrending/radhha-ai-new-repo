@@ -1,0 +1,56 @@
+{
+  "test": "AI Hallucination Rate Assessment",
+  "timestamp": "2026-07-13T09:18:27.359Z",
+  "results": [
+    {
+      "category": "Hallucination Prevention",
+      "check": "Confidence/uncertainty detection in agent",
+      "passed": true,
+      "details": "Confidence and uncertainty patterns found in agent.ts (buildSystemPrompt instructs honesty, evaluation.confidence in response)",
+      "score": 95
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "RAG chunker creates source-attributed chunks",
+      "passed": true,
+      "details": "RAG chunker.ts splits documents with heading/section/page metadata; retrieval.ts returns sourceAttribution",
+      "score": 95
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "RAG chunker tracks page/heading/section metadata",
+      "passed": true,
+      "details": "Chunker produces Chunk objects with pageNumber, heading, and section for source attribution",
+      "score": 90
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "Citation/source tracking in RAG retrieval",
+      "passed": true,
+      "details": "SearchResult includes sourceAttribution field built from document name, version, chunk index, and page number",
+      "score": 95
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "AI evaluation includes confidence scores and hallucination risk",
+      "passed": true,
+      "details": "evaluation.ts computes confidence and hallucinationRisk metrics per response",
+      "score": 95
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "System prompt instructs honesty/uncertainty",
+      "passed": true,
+      "details": "System prompt contains 'never hallucinate', 'do not invent', 'honestly state', and 'I am not quite sure' instructions",
+      "score": 100
+    },
+    {
+      "category": "Hallucination Prevention",
+      "check": "AI response confidence/usage tracking",
+      "passed": true,
+      "details": "AIResponse includes usage metrics (promptTokens, completionTokens) enabling confidence estimation per call",
+      "score": 85
+    }
+  ],
+  "totalScore": 93.57142857142857
+}

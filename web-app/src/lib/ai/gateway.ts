@@ -2,6 +2,7 @@ import { callOpenAI, ChatMessage, AIResponse } from './openai';
 import { callGemini } from './gemini';
 import { callXAI } from './xai';
 import { callGroq } from './groq';
+import { logger } from '@/lib/logger';
 
 // Pricing table (Cost per token in USD)
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
@@ -58,7 +59,7 @@ export function calculateAICost(
   const cleanModelName = model.toLowerCase().trim();
   const pricing = MODEL_PRICING[cleanModelName];
   if (!pricing) {
-    console.warn(`[calculateAICost] No pricing entry for model "${model}"; reporting cost 0. Add it to MODEL_PRICING to track spend.`);
+    logger.warn({ type: 'ai_cost_no_pricing', model }, `No pricing entry for model "${model}"`);
     return 0;
   }
 
@@ -139,7 +140,7 @@ export async function executeAIAgent(
         apiKey: grokApiKey
       });
     } else if (cleanProv === 'openai' && openaiApiKey && isPlaceholderKey(openaiApiKey)) {
-      console.warn(`[AI Gateway] OpenAI key detected as placeholder — skipping. Set a valid OPENAI_API_KEY to enable.`);
+      logger.warn({ type: 'ai_gateway_placeholder_key', provider: 'openai' }, 'OpenAI key detected as placeholder — skipping.');
     }
   }
 
@@ -169,13 +170,13 @@ export async function executeAIAgent(
   let lastError: any = null;
   
   if (uniqueQueue.length > 0) {
-    console.log('[AI-TRACE] [STEP 11] Gateway selected provider queue:', uniqueQueue.map(q => q.provider).join(' -> '));
+    logger.info({ type: 'ai_gateway_queue', queue: uniqueQueue.map(q => q.provider).join(' -> ') }, 'Provider queue selected');
   }
 
   for (const item of uniqueQueue) {
     try {
       let result: AIResponse;
-      console.log(`[AI-TRACE] [STEP 12] Provider request sent to: ${item.provider} (${item.model})`);
+      logger.info({ type: 'ai_gateway_request', provider: item.provider, model: item.model }, `Sending request to ${item.provider}`);
       if (item.provider === 'openai') {
         result = await callOpenAI(item.apiKey, item.model, messages, tools);
       } else if (item.provider === 'gemini') {
@@ -188,16 +189,30 @@ export async function executeAIAgent(
         throw new Error(`Unsupported AI Provider: ${item.provider}`);
       }
 
-      console.log(`[AI-TRACE] [STEP 13] Provider response received from: ${item.provider} in ${Date.now() - startTime}ms`);
+      const totalLatency = Date.now() - startTime;
 
-      // Attach the successfully used provider and model details
       result.provider = item.provider === 'xai' ? 'grok' : item.provider;
       result.model = item.model;
-      result.responseTimeMs = Date.now() - startTime;
+      result.responseTimeMs = totalLatency;
+      if (!result.ttftMs) {
+        result.ttftMs = totalLatency;
+      }
       result.fallbackCount = fallbackCount;
+
+      logger.info({
+        type: 'ai_gateway_result',
+        provider: result.provider,
+        model: result.model,
+        totalLatencyMs: totalLatency,
+        ttftMs: result.ttftMs,
+        fallbackCount,
+        promptTokens: result.usage?.promptTokens,
+        completionTokens: result.usage?.completionTokens,
+      }, `AI gateway success: ${result.provider}/${result.model} in ${totalLatency}ms`);
+
       return result;
     } catch (err: any) {
-      console.error(`[AI Gateway Fallback] Provider ${item.provider} failed:`, err.message || err);
+      logger.error({ type: 'ai_gateway_fallback', provider: item.provider, error: err.message || String(err) }, `Provider ${item.provider} failed, fallback #${fallbackCount + 1}`);
       lastError = err;
       fallbackCount++;
     }
@@ -215,17 +230,19 @@ export async function executeAIAgent(
     throw lastError || new Error('All AI providers failed and mock fallback is disabled outside development.');
   }
 
-  console.log('[AI-TRACE] [Mock Mode] All AI providers failed. Falling back to Mock Mode (development only).');
+  logger.warn({ type: 'ai_gateway_mock_fallback' }, 'All AI providers failed. Falling back to Mock Mode (development only).');
 
   // Realistic mock response matching the hotel context
   const mockResponse = `Running in Mock Mode.\n\nHello! I am Radha AI. I'm currently running in offline mock mode, so I cannot check live availability or make real bookings right now. However, I can help answer general questions about the hotel, our room types (like Deluxe, Suite), and our policies.\n\nHow can I assist you today?`;
 
+  const mockLatency = Date.now() - startTime;
   return {
     text: mockResponse,
     usage: { promptTokens: 10, completionTokens: 50 },
     provider: 'mock' as any,
     model: 'mock-fallback',
-    responseTimeMs: Date.now() - startTime,
+    responseTimeMs: mockLatency,
+    ttftMs: mockLatency,
     fallbackCount
   };
 }

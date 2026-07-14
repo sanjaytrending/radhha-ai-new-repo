@@ -1262,7 +1262,6 @@ CREATE POLICY agency_usage_isolation ON agency_usage_records
 -- Hotel-scoped RLS with agency fallback
 CREATE POLICY provisioning_templates_isolation ON provisioning_templates
     FOR ALL USING (
-        hotel_id = get_current_hotel_id() OR
         agency_id = get_current_agency_id() OR
         is_global = TRUE
     );

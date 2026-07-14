@@ -1,0 +1,56 @@
+{
+  "test": "AI Golden Answer Regression",
+  "timestamp": "2026-07-13T09:19:49.029Z",
+  "results": [
+    {
+      "category": "AI Quality",
+      "check": "AI evaluation framework exists",
+      "passed": true,
+      "details": "Evaluation framework found at src/lib/ai/evaluation.ts",
+      "score": 100
+    },
+    {
+      "category": "AI Quality",
+      "check": "Hallucination detection (confidence/uncertainty)",
+      "passed": true,
+      "details": "Confidence/uncertainty patterns found in agent",
+      "score": 90
+    },
+    {
+      "category": "AI Quality",
+      "check": "Human handoff capability",
+      "passed": true,
+      "details": "Human handoff patterns found in agent",
+      "score": 100
+    },
+    {
+      "category": "AI Quality",
+      "check": "Citation/source tracking in RAG",
+      "passed": true,
+      "details": "Source tracking found in RAG pipeline",
+      "score": 85
+    },
+    {
+      "category": "AI Quality",
+      "check": "Model cost tracking (MODEL_PRICING)",
+      "passed": true,
+      "details": "Pricing table with 10+ model entries found",
+      "score": 95
+    },
+    {
+      "category": "AI Quality",
+      "check": "TTFT (Time-to-First-Token) tracking",
+      "passed": true,
+      "details": "TTFT tracking found in AI gateway",
+      "score": 90
+    },
+    {
+      "category": "AI Quality",
+      "check": "Golden answer test framework",
+      "passed": true,
+      "details": "3 golden questions defined with required/disallowed terms",
+      "score": 80
+    }
+  ],
+  "totalScore": 91.42857142857143
+}

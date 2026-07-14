@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
 
     const item = await MarketplaceService.publishItem({
       name, slug, description, category, item_type, version, price, currency, is_free,
-      permissions_required, icon_url, documentation_url, metadata, publisher_id: session.user?.id, publisher_name: session.user?.name,
+      permissions_required, icon_url: icon_url || undefined, documentation_url: documentation_url || undefined, metadata, publisher_id: (session.user as any)?.id, publisher_name: (session.user as any)?.name || undefined,
     });
 
     return NextResponse.json({ success: true, data: item }, { status: 201 });

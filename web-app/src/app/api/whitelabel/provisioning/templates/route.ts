@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'name, category, and config are required' }, { status: 400 });
     }
 
-    const template = await ProvisioningService.createTemplate({ agency_id, name, description, category, config, created_by: session.user?.id });
+    const template = await ProvisioningService.createTemplate({ agency_id, name, description, category, config, created_by: (session.user as any)?.id });
     return NextResponse.json({ success: true, data: template }, { status: 201 });
   } catch (error) {
     console.error('[Template Create Error]:', error);

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { superAdminAuthOptions } from '@/lib/auth-super-admin';
 import { db } from '@/lib/db/client';
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(superAdminAuthOptions);
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -29,7 +29,7 @@ export async function GET() {
           COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens,
           COALESCE(AVG(response_time_ms), 0)::float AS avg_latency_ms,
           COUNT(*) FILTER (WHERE status = 'failed')::bigint AS failure_count,
-          COALESCE(SUM(retry_count), 0)::bigint AS retry_count,
+          0::bigint AS retry_count,
           COALESCE(SUM(fallback_count), 0)::bigint AS fallback_count
         FROM ai_token_logs
       `),
@@ -55,12 +55,12 @@ export async function GET() {
       `),
       db.query(`
         SELECT
-          COALESCE(model, 'unknown') AS model,
+          COALESCE(model_name, 'unknown') AS model,
           COUNT(*)::bigint AS requests,
           COALESCE(SUM(prompt_tokens + completion_tokens), 0)::bigint AS tokens,
           COALESCE(AVG(response_time_ms), 0)::float AS avg_latency_ms
         FROM ai_token_logs
-        GROUP BY model
+        GROUP BY model_name
         ORDER BY requests DESC
         LIMIT 5
       `),

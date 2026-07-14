@@ -45,8 +45,7 @@ import {
   AlertTriangle,
   Package,
   Building2,
-  ChevronDown,
-  DollarSign
+  ChevronDown
 } from 'lucide-react';
 
 import { disconnectSocketClient } from '@/lib/socket/client';
@@ -65,7 +64,6 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Reservations', path: '/dashboard/bookings', icon: Calendar, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Rooms & Gallery', path: '/dashboard/rooms', icon: BedDouble, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Channel Manager', path: '/dashboard/channel-manager', icon: ArrowRightLeft, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
-    { name: 'Revenue', path: '/dashboard/revenue', icon: DollarSign, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'AI Console', path: '/dashboard/ai-test', icon: Bot, roles: ['Super Admin', 'Hotel Admin'] },

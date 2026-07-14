@@ -1,0 +1,49 @@
+{
+  "test": "AI Model Benchmark Configuration",
+  "timestamp": "2026-07-13T09:18:01.306Z",
+  "results": [
+    {
+      "category": "Model Benchmark",
+      "check": "MODEL_PRICING table with cost/latency info",
+      "passed": true,
+      "details": "MODEL_PRICING table found with 11 model entries covering 4 providers",
+      "score": 88
+    },
+    {
+      "category": "Model Benchmark",
+      "check": "Multiple providers configured (OpenAI, Gemini, Groq, Grok)",
+      "passed": true,
+      "details": "4/4 providers configured: OpenAI, Gemini, Groq, Grok",
+      "score": 100
+    },
+    {
+      "category": "Model Benchmark",
+      "check": "Provider fallback chain is cost-ordered (groq -> gemini -> openai -> grok)",
+      "passed": true,
+      "details": "Fallback chain defined via defaultOrder (groq cheapest -> gemini -> openai -> grok most expensive) with per-hotel priorityOrder override",
+      "score": 100
+    },
+    {
+      "category": "Model Benchmark",
+      "check": "Model selection logic per hotel",
+      "passed": true,
+      "details": "Hotel-specific model_config (provider + model) and provider_priority for per-hotel model selection and fallback ordering",
+      "score": 95
+    },
+    {
+      "category": "Model Benchmark",
+      "check": "Provider-specific configuration (token budgets, context limits)",
+      "passed": true,
+      "details": "Token budget constants (MAX_CONTEXT_TOKENS, RESERVED_OUTPUT_TOKENS, MAX_HISTORY_TOKENS, MAX_RAG_TOKENS, MAX_SYSTEM_TOKENS) configured in agent.ts",
+      "score": 90
+    },
+    {
+      "category": "Model Benchmark",
+      "check": "Per-provider cost tracking capability",
+      "passed": true,
+      "details": "monitoring.ts provides getProviderCostMultiplier() and getHotelAIUsageSnapshot() for per-provider cost tracking with avg_latency_ms and avg_ttft_ms",
+      "score": 90
+    }
+  ],
+  "totalScore": 93.83333333333333
+}

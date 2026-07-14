@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     }
 
     const asset = await BrandingService.uploadAsset(hotelId, agencyId, {
-      asset_type, file_url, file_type, file_size, width, height, alt_text, created_by: session.user?.id,
+      asset_type, file_url, file_type, file_size, width, height, alt_text, created_by: (session.user as any)?.id,
     });
 
     return NextResponse.json({ success: true, data: asset }, { status: 201 });

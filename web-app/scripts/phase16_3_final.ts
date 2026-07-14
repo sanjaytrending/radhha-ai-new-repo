@@ -83,7 +83,6 @@ const RA = 'aa000000-3333-0000-0000-000000000080';
 async function s1() {
   console.log('\n\x1b[36m══════ SECTION 1: DATABASE VALIDATION ══════\x1b[0m\n');
 
-  // 1.1 Tables
   try {
     const res = await superQ(`SELECT table_name FROM information_schema.tables WHERE table_schema='public'`);
     const have = res.rows.map((r: any) => r.table_name);
@@ -105,7 +104,6 @@ async function s1() {
       miss.length ? `MISSING: ${miss.join(', ')}` : `Confirmed: ${need.join(', ')}`,
       `SELECT indexname FROM pg_indexes WHERE schemaname='public'`);
   } catch (e: any) { record('DB', '1.2 Indexes', 'FAIL', e.message); }
-
   // 1.3 RLS on all tables
   try {
     const res = await superQ(`SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public'`);

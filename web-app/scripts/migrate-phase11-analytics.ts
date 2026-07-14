@@ -25,10 +25,15 @@ function loadEnv() {
 
 loadEnv();
 
-const connectionString = process.env.DATABASE_URL;
+let connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error('[Migration Error] DATABASE_URL is not set.');
   process.exit(1);
+}
+
+if (connectionString.includes('localhost') || connectionString.includes('127.0.0.1')) {
+  console.log('Connecting as postgres superuser for local migration...');
+  connectionString = 'postgresql://postgres:password@localhost:5432/radha_ai';
 }
 
 const pool = new Pool({ connectionString });

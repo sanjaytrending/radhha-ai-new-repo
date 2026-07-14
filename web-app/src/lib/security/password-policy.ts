@@ -126,11 +126,11 @@ export async function addPasswordHistory(userId: string, passwordHash: string): 
   );
 }
 
-export async function checkPasswordExpiry(userId: string): Promise<{ expired: boolean; daysRemaining: number }> {
-  const result = await db.query(
-    `SELECT password_changed_at FROM users WHERE id = $1`,
-    [userId]
-  );
+export async function checkPasswordExpiry(userId: string, hotelId?: string | null): Promise<{ expired: boolean; daysRemaining: number }> {
+  const query = `SELECT password_changed_at, created_at FROM users WHERE id = $1`;
+  const result = hotelId
+    ? await db.tenantQuery(hotelId, query, [userId])
+    : await db.query(query, [userId]);
 
   if (result.rowCount === 0) {
     return { expired: true, daysRemaining: 0 };

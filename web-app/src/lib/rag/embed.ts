@@ -28,6 +28,20 @@ export async function generateEmbedding(
   let cleanModel = model.toLowerCase().trim();
   let cleanApiKey = apiKey;
 
+  const mockAllowed =
+    process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false';
+
+  const hasNoKeys = !cleanApiKey || cleanApiKey.trim() === '' || cleanApiKey === 'mock-key' || cleanApiKey.includes('placeholder') || cleanApiKey.includes('real-supabase-project-id');
+
+  if (mockAllowed && hasNoKeys) {
+    const mockEmbedding = Array.from({ length: dim }, () => Math.random() * 0.1);
+    return {
+      embedding: mockEmbedding,
+      tokens: Math.ceil(text.length / 4),
+      cost: 0,
+    };
+  }
+
   if (cleanProvider === 'xai' || cleanProvider === 'groq' || cleanProvider === 'grok') {
     if (process.env.GEMINI_API_KEY) {
       cleanProvider = 'gemini';

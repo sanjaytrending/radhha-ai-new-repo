@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'itemId is required' }, { status: 400 });
     }
 
-    const installation = await MarketplaceService.install(hotelId, undefined, itemId, version, session.user?.id);
+    const installation = await MarketplaceService.install(hotelId, undefined, itemId, version, (session.user as any)?.id);
     return NextResponse.json({ success: true, data: installation }, { status: 201 });
   } catch (error: any) {
     console.error('[Marketplace Install Error]:', error);

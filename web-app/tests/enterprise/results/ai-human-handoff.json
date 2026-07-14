@@ -1,0 +1,42 @@
+{
+  "test": "AI Human Handoff Capability",
+  "timestamp": "2026-07-13T09:18:01.722Z",
+  "results": [
+    {
+      "category": "Human Handoff",
+      "check": "Handoff/escalation logic in agent code",
+      "passed": true,
+      "details": "escalate_to_human tool defined with trigger conditions (frustrated/angry/complains) in system prompt instructions",
+      "score": 100
+    },
+    {
+      "category": "Human Handoff",
+      "check": "Hotel staff assignment for handoffs",
+      "passed": true,
+      "details": "assignHumanEscalation() assigns online staff with workload balancing (active_conversation_count), updates assigned_staff_id, and creates takeover notification",
+      "score": 100
+    },
+    {
+      "category": "Human Handoff",
+      "check": "Real-time notification mechanism (WebSocket)",
+      "passed": true,
+      "details": "notifyEscalation() and relaySocketEvent() broadcast 'takeover' and 'escalation' events on handoff",
+      "score": 95
+    },
+    {
+      "category": "Human Handoff",
+      "check": "Audit logging for handoffs",
+      "passed": true,
+      "details": "writeAuditLog() called with AI_TOOL_ESCALATE_TO_HUMAN event on every escalation for full audit trail",
+      "score": 95
+    },
+    {
+      "category": "Human Handoff",
+      "check": "Handoff timeout/escalation policy (confidence-based)",
+      "passed": true,
+      "details": "RAG_CONFIDENCE_FLOOR (default 0.75) threshold triggers isLowConfidence() which escalates to human when RAG similarity is below floor",
+      "score": 90
+    }
+  ],
+  "totalScore": 96
+}

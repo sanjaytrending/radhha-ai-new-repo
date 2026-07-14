@@ -68,10 +68,25 @@ async function createUserSession(
   return sessionToken;
 }
 
-export const authOptions: AuthOptions = {
+/**
+ * Radha AI — Hotel Portal Authentication Configuration
+ * 
+ * This handles authentication for Hotel Portal users ONLY:
+ *   Hotel Admin, Manager, Receptionist, Housekeeping, Staff
+ * 
+ * Uses cookie prefix 'hotel' to produce:
+ *   hotel.session-token
+ *   hotel.csrf-token
+ *   hotel.callback-url
+ * 
+ * Super Admin users are REJECTED from this auth provider.
+ * Super Admin uses a completely separate NextAuth instance at /api/auth/super-admin/[...nextauth].
+ */
+export const hotelAuthOptions: AuthOptions = {
   providers: [
     CredentialsProvider({
-      name: 'Credentials',
+      id: 'hotel-credentials',
+      name: 'Hotel Credentials',
       credentials: {
         email: { label: 'Email', type: 'text' },
         password: { label: 'Password', type: 'password' },
@@ -141,6 +156,11 @@ export const authOptions: AuthOptions = {
           }
 
           const user = userRes.rows[0];
+
+          // ── CRITICAL: Reject Super Admin from hotel portal ──
+          if (user.role === 'Super Admin') {
+            throw new Error('Invalid credentials.');
+          }
 
           // Check if hotel is suspended or archived
           if (user.hotel_id) {
@@ -245,6 +265,16 @@ export const authOptions: AuthOptions = {
 
         const user = userRes.rows[0];
 
+        // ── CRITICAL: Reject Super Admin from hotel portal ──
+        if (user.role === 'Super Admin') {
+          logSecurityEvent(null, user.id, 'failed_login', 'medium', ipAddress, {
+            email: credentials.email,
+            reason: 'Super Admin attempted hotel portal login',
+            portal: 'hotel',
+          });
+          throw new Error('Invalid credentials.');
+        }
+
         // Check if hotel is suspended or archived
         if (user.hotel_id) {
           const hotelRes = await db.query('SELECT status FROM hotels WHERE id = $1', [user.hotel_id]);
@@ -271,7 +301,7 @@ export const authOptions: AuthOptions = {
         }
 
         // Check password expiry
-        const expiryCheck = await checkPasswordExpiry(user.id);
+        const expiryCheck = await checkPasswordExpiry(user.id, user.hotel_id);
         if (expiryCheck.expired) {
           throw new Error('PASSWORD_EXPIRED');
         }
@@ -343,15 +373,48 @@ export const authOptions: AuthOptions = {
       }
     })
   ],
+
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days max (controlled per-session via jwt callback)
   },
+
   jwt: {
     secret: process.env.NEXTAUTH_SECRET,
   },
+
+  cookies: {
+    sessionToken: {
+      name: 'hotel.session-token',
+      options: {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        secure: process.env.NODE_ENV === 'production',
+      },
+    },
+    csrfToken: {
+      name: 'hotel.csrf-token',
+      options: {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        secure: process.env.NODE_ENV === 'production',
+      },
+    },
+    callbackUrl: {
+      name: 'hotel.callback-url',
+      options: {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        secure: process.env.NODE_ENV === 'production',
+      },
+    },
+  },
+
   callbacks: {
-    async jwt({ token, user, trigger, session: updateData }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = (user as any).role;
@@ -363,36 +426,8 @@ export const authOptions: AuthOptions = {
           (token as any).maxAge = 24 * 60 * 60;
         }
       }
-
-      // Impersonation trigger updates
-      if (trigger === 'update' && updateData) {
-        if (updateData.action === 'impersonate') {
-          const impCheck = await db.query(
-            `SELECT id FROM impersonation_sessions 
-             WHERE impersonator_id = $1 AND hotel_id = $2 AND active = true AND expires_at > NOW() 
-             LIMIT 1`,
-            [token.id, updateData.hotelId]
-          );
-          if (impCheck.rowCount && impCheck.rowCount > 0) {
-            token.impersonated = true;
-            token.impersonator_id = token.id;
-            token.original_role = token.role;
-            token.hotel_id = updateData.hotelId;
-            token.role = 'Hotel Admin';
-            token.impersonated_user_id = updateData.targetUserId;
-            token.impersonated_hotel_name = updateData.hotelName;
-          }
-        } else if (updateData.action === 'exit_impersonate') {
-          token.id = token.impersonator_id;
-          token.role = token.original_role;
-          token.hotel_id = null;
-          delete token.impersonated;
-          delete token.impersonator_id;
-          delete token.original_role;
-          delete token.impersonated_user_id;
-          delete token.impersonated_hotel_name;
-        }
-      }
+      // ── NOTE: Impersonation is no longer handled via JWT mutation ──
+      // Impersonation now creates a separate hotel session cookie from the super-admin portal.
       return token;
     },
     async session({ session, token }) {
@@ -401,20 +436,21 @@ export const authOptions: AuthOptions = {
         (session as any).user.role = token.role;
         (session as any).user.hotel_id = token.hotel_id;
         (session as any).user.sessionToken = token.sessionToken;
-
-        // Impersonation variables
-        if (token.impersonated) {
-          (session as any).user.impersonated = true;
-          (session as any).user.impersonator_id = token.impersonator_id;
-          (session as any).user.original_role = token.original_role;
-          (session as any).user.impersonated_hotel_name = token.impersonated_hotel_name;
-        }
       }
       return session;
     }
   },
+
   pages: {
     signIn: '/login',
     error: '/login',
   }
 };
+
+/**
+ * Backward-compatible export.
+ * 
+ * All existing hotel API routes import { authOptions } from '@/lib/auth'.
+ * This alias ensures they continue to work without modification.
+ */
+export const authOptions = hotelAuthOptions;

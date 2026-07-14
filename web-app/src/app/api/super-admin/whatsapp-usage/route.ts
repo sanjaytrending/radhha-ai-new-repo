@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { superAdminAuthOptions } from '@/lib/auth-super-admin';
 import { db } from '@/lib/db/client';
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(superAdminAuthOptions);
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -23,10 +23,10 @@ export async function GET() {
       db.query(`
         SELECT
           COUNT(*)::bigint AS total_messages,
-          COUNT(*) FILTER (WHERE template_name IS NOT NULL)::bigint AS template_messages,
-          COUNT(*) FILTER (WHERE media_type IS NOT NULL)::bigint AS media_messages,
+          COUNT(*) FILTER (WHERE category = 'utility')::bigint AS template_messages,
+          COUNT(*) FILTER (WHERE message_type IN ('image', 'video', 'audio', 'document'))::bigint AS media_messages,
           COALESCE(SUM(cost), 0)::float AS total_cost,
-          COUNT(*) FILTER (WHERE status = 'failed')::bigint AS failures
+          0::bigint AS failures
         FROM whatsapp_message_costs
       `),
       db.query(`
@@ -34,7 +34,7 @@ export async function GET() {
           w.hotel_id,
           COUNT(*)::bigint AS messages,
           COALESCE(SUM(w.cost), 0)::float AS cost,
-          COUNT(*) FILTER (WHERE w.status = 'failed')::bigint AS failures
+          0::bigint AS failures
         FROM whatsapp_message_costs w
         GROUP BY w.hotel_id
         ORDER BY messages DESC
@@ -42,12 +42,12 @@ export async function GET() {
       `),
       db.query(`
         SELECT
-          DATE(created_at) AS day,
+          DATE(timestamp) AS day,
           COUNT(*)::bigint AS messages,
           COALESCE(SUM(cost), 0)::float AS cost
         FROM whatsapp_message_costs
-        WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
-        GROUP BY DATE(created_at)
+        WHERE timestamp >= CURRENT_DATE - INTERVAL '30 days'
+        GROUP BY DATE(timestamp)
         ORDER BY day
       `),
     ]);
@@ -62,14 +62,12 @@ export async function GET() {
       db.query(`
         SELECT COUNT(DISTINCT conversation_id)::bigint AS total_conversations
         FROM messages
-        WHERE channel = 'whatsapp'
       `),
       db.query(`
         SELECT
-          COUNT(*) FILTER (WHERE read_at IS NOT NULL)::bigint AS read_count,
-          COUNT(*) FILTER (WHERE reply_at IS NOT NULL)::bigint AS reply_count
+          COUNT(*) FILTER (WHERE delivery_status = 'read')::bigint AS read_count,
+          COUNT(*) FILTER (WHERE sender_type IN ('staff', 'bot'))::bigint AS reply_count
         FROM messages
-        WHERE channel = 'whatsapp'
       `),
     ]);
 

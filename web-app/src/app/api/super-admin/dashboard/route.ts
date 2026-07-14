@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { superAdminAuthOptions } from '@/lib/auth-super-admin';
 import { db } from '@/lib/db/client';
 import os from 'os';
 
 export async function GET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession(superAdminAuthOptions);
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -52,7 +52,7 @@ export async function GET(req: Request) {
             END
           ) * 12, 0)::float AS arr
         FROM subscriptions s
-        JOIN plans p ON p.id = s.plan_id
+        JOIN billing_plans p ON p.id = s.plan_id
         WHERE s.status = 'active'
       `),
       db.query(`
@@ -106,7 +106,7 @@ export async function GET(req: Request) {
           COALESCE(p.name, 'Unknown') AS plan_name,
           COUNT(*)::int AS count
         FROM subscriptions s
-        JOIN plans p ON p.id = s.plan_id
+        JOIN billing_plans p ON p.id = s.plan_id
         WHERE s.status = 'active'
         GROUP BY p.name
         ORDER BY count DESC

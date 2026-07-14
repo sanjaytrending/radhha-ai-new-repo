@@ -1,0 +1,153 @@
+# Radha AI — Staging Environment
+# Isolated staging with separate databases for pre-production validation.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: radha-staging-postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-radha_staging}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-radha_ai_staging}
+    volumes:
+      - staging_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radha_staging} -d ${POSTGRES_DB:-radha_ai_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: radha-staging-redis
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - staging_redis_data:/data
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:stable
+    container_name: radha-staging-clamav
+    expose:
+      - "3310"
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 3 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  websocket-server-1:
+    build: ./websocket-server
+    container_name: radha-staging-ws-1
+    expose:
+      - "4000"
+    environment:
+      PORT: 4000
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_staging}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai_staging}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      RELAY_SECRET: ${RELAY_SECRET:?Set RELAY_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  websocket-server-2:
+    build: ./websocket-server
+    container_name: radha-staging-ws-2
+    expose:
+      - "4000"
+    environment:
+      PORT: 4000
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_staging}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai_staging}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      RELAY_SECRET: ${RELAY_SECRET:?Set RELAY_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  web-app:
+    build: ./web-app
+    container_name: radha-staging-webapp
+    ports:
+      - "127.0.0.1:3001:3000"
+    env_file:
+      - .env.staging
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_staging}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai_staging}?schema=public
+      REDIS_URL: redis://redis:6379
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
+      NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      websocket-server-1:
+        condition: service_started
+      websocket-server-2:
+        condition: service_started
+      clamav:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: radha-staging-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - web-app
+      - websocket-server-1
+      - websocket-server-2
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  staging_postgres_data:
+  staging_redis_data:

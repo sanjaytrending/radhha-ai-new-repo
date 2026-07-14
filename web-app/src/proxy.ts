@@ -280,24 +280,24 @@ export async function proxy(req: NextRequest) {
 
     const uaResult = analyzeUserAgent(req.headers.get('user-agent') || '');
     if (uaResult.isBot) {
-      await updateReputation(clientIp, true, true, token?.hotel_id as string || null);
+      await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
       return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     }
 
     const pathCheck = checkRequestPattern(clientIp, pathname, method);
     if (pathCheck.isAbusive) {
       logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'api_abuse_detected', 'high', clientIp, { path: pathname, reason: pathCheck.reason });
-      await updateReputation(clientIp, true, true, token?.hotel_id as string || null);
+      await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
       return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     }
 
-    const rep = await checkReputation(clientIp, token?.hotel_id as string || null);
+    const rep = await checkReputation(clientIp, token?.hotel_id as string || undefined);
     if (rep.isBlocked) {
       return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     }
 
     if (uaResult.isSuspicious) {
-      await updateReputation(clientIp, false, true, token?.hotel_id as string || null);
+      await updateReputation(clientIp, false, true, token?.hotel_id as string || undefined);
     }
   }
 

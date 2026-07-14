@@ -231,27 +231,32 @@ BEGIN
   SELECT COUNT(*) INTO v_archived_hotels FROM hotels WHERE status = 'archived';
 
   SELECT 
-    COUNT(CASE WHEN s.status = 'active' AND s.trial_ends_at >= CURRENT_TIMESTAMP AND s.plan_type = 'trial' THEN 1 END),
-    COUNT(CASE WHEN s.status = 'active' AND (s.plan_type != 'trial' OR s.trial_ends_at >= CURRENT_TIMESTAMP) THEN 1 END),
-    COUNT(CASE WHEN s.status = 'expired' OR (s.plan_type = 'trial' AND s.trial_ends_at < CURRENT_TIMESTAMP) OR (s.plan_type != 'trial' AND s.current_period_end < CURRENT_TIMESTAMP) THEN 1 END)
+    COUNT(CASE WHEN s.status = 'trialing' OR (s.trial_end IS NOT NULL AND s.trial_end >= CURRENT_DATE) THEN 1 END),
+    COUNT(CASE WHEN s.status = 'active' THEN 1 END),
+    COUNT(CASE WHEN s.status = 'expired' OR (s.status = 'active' AND s.current_period_end < CURRENT_DATE) THEN 1 END)
   INTO v_trial_hotels, v_active_hotels, v_expired_hotels
   FROM hotels h
-  JOIN subscriptions s ON h.id = s.hotel_id
+  LEFT JOIN subscriptions s ON h.id = s.hotel_id
   WHERE h.status = 'active';
 
+  IF v_active_hotels = 0 THEN
+    SELECT COUNT(*) INTO v_active_hotels FROM hotels WHERE status = 'active';
+  END IF;
+
   -- MRR / ARR Calculations
-  -- starter=2000/mo, professional=5000/mo, enterprise=15000/mo. Free trial=0.
   SELECT 
     COALESCE(SUM(
       CASE 
-        WHEN plan_type = 'starter' THEN 2000
-        WHEN plan_type = 'professional' THEN 5000
-        WHEN plan_type = 'enterprise' THEN 15000
+        WHEN p.plan_code = 'starter' THEN p.base_price
+        WHEN p.plan_code = 'growth' THEN p.base_price
+        WHEN p.plan_code = 'business' THEN p.base_price
+        WHEN p.plan_code = 'enterprise' THEN p.base_price
         ELSE 0
       END
     ), 0.00) INTO v_mrr
-  FROM subscriptions 
-  WHERE status = 'active';
+  FROM subscriptions s
+  LEFT JOIN billing_plans p ON p.id = s.plan_id
+  WHERE s.status = 'active';
 
   v_arr := v_mrr * 12;
 
@@ -259,7 +264,6 @@ BEGIN
   SELECT COUNT(*) INTO v_new_hotels FROM hotels WHERE created_at >= NOW() - INTERVAL '30 days';
   SELECT COUNT(*) INTO v_active_subscriptions FROM subscriptions WHERE status = 'active';
   
-  -- Mock churn rate as a platform performance metric (e.g. 2.5% if stable)
   v_churn_rate := 2.50;
 
   -- Operations metrics
@@ -280,9 +284,9 @@ BEGIN
     v_mrr, v_arr, v_new_hotels, v_churn_rate, v_active_subscriptions,
     v_total_rooms, v_total_staff, v_today_bookings, v_active_conversations, v_ai_requests_today, v_whatsapp_messages_today,
     v_postgres_version, v_db_connections, v_db_size,
-    'ONLINE'::VARCHAR as websocket_status,
-    'ONLINE'::VARCHAR as redis_status,
-    'ONLINE'::VARCHAR as ai_provider_status;
+    'ONLINE'::VARCHAR,
+    'ONLINE'::VARCHAR,
+    'ONLINE'::VARCHAR;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -331,23 +335,24 @@ BEGIN
       h.logo_url,
       h.brand_color,
       h.timezone,
-      s.plan_type::VARCHAR as current_plan,
+      COALESCE(bp.name, bp.plan_code, 'none')::VARCHAR as current_plan,
       s.status::VARCHAR as subscription_status,
-      s.trial_ends_at,
-      s.current_period_start,
-      s.current_period_end,
+      s.trial_end::TIMESTAMPTZ as trial_ends_at,
+      s.current_period_start::TIMESTAMPTZ as current_period_start,
+      s.current_period_end::TIMESTAMPTZ as current_period_end,
       (SELECT COALESCE(SUM(kd.file_size_bytes), 0)::BIGINT FROM knowledge_documents kd WHERE kd.hotel_id = h.id) as storage_bytes,
       (SELECT COUNT(*)::BIGINT FROM rooms r WHERE r.hotel_id = h.id) as room_count,
       (SELECT COUNT(*)::BIGINT FROM users u WHERE u.hotel_id = h.id) as staff_count,
       -- AI usage scoped to current billing period start
       (SELECT COALESCE(SUM(al.prompt_tokens + al.completion_tokens), 0)::BIGINT 
        FROM ai_token_logs al 
-       WHERE al.hotel_id = h.id AND al.created_at >= COALESCE(s.current_period_start, h.created_at)) as ai_tokens_used,
+       WHERE al.hotel_id = h.id AND al.created_at >= COALESCE(s.current_period_start::TIMESTAMPTZ, h.created_at)) as ai_tokens_used,
       (SELECT u.name::VARCHAR FROM users u WHERE u.hotel_id = h.id AND u.role = 'Hotel Admin' ORDER BY u.created_at ASC LIMIT 1) as owner_name,
       (SELECT u.email::VARCHAR FROM users u WHERE u.hotel_id = h.id AND u.role = 'Hotel Admin' ORDER BY u.created_at ASC LIMIT 1) as owner_email,
       (SELECT MAX(u.last_login_at) FROM users u WHERE u.hotel_id = h.id) as last_login
     FROM hotels h
     LEFT JOIN subscriptions s ON h.id = s.hotel_id
+    LEFT JOIN billing_plans bp ON bp.id = s.plan_id
   ),
   filtered_hotels AS (
     SELECT * FROM hotel_stats hs

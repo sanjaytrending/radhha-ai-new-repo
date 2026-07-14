@@ -11,9 +11,9 @@
 GRANT EXECUTE ON FUNCTION lookup_user_by_email(TEXT) TO radha_app;
 
 -- Also grant EXECUTE on lookup_user_by_id for consistency (used in MFA flow)
-GRANT EXECUTE ON FUNCTION lookup_user_by_id(TEXT) TO radha_app;
+GRANT EXECUTE ON FUNCTION lookup_user_by_id(UUID) TO radha_app;
 
 -- Grant EXECUTE on helper functions used throughout the app
-GRANT EXECUTE ON FUNCTION get_conversation_hotel_id(TEXT) TO radha_app;
-GRANT EXECUTE ON FUNCTION get_message_hotel_id(TEXT) TO radha_app;
-GRANT EXECUTE ON FUNCTION get_staff_hotel_id(TEXT) TO radha_app;
+GRANT EXECUTE ON FUNCTION get_conversation_hotel_id(UUID) TO radha_app;
+GRANT EXECUTE ON FUNCTION get_message_hotel_id(UUID) TO radha_app;
+GRANT EXECUTE ON FUNCTION get_staff_hotel_id(UUID) TO radha_app;

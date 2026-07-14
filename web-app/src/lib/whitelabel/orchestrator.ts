@@ -258,7 +258,7 @@ export class WhiteLabelOrchestrator {
     await db.query('UPDATE hotels SET agency_id = $1 WHERE id = $2', [targetAgencyId, hotelId]);
     await db.query('UPDATE users SET agency_id = $1 WHERE hotel_id = $2', [targetAgencyId, hotelId]);
 
-    await AgencyService.logAudit(targetAgencyId, null, 'hotel_migrated', 'hotels', hotelId, { targetAgencyId });
+    await AgencyService.logAudit(targetAgencyId, undefined, 'hotel_migrated', 'hotels', hotelId, { targetAgencyId });
 
     return { hotelId, targetAgencyId };
   }

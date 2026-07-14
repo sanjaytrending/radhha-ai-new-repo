@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'name is required' }, { status: 400 });
     }
 
-    const persona = await AIPersonaService.createPersona(hotelId, agencyId, { ...personaData, created_by: session.user?.id });
+    const persona = await AIPersonaService.createPersona(hotelId, agencyId, { ...personaData, created_by: (session.user as any)?.id });
     return NextResponse.json({ success: true, data: persona }, { status: 201 });
   } catch (error) {
     console.error('[AI Persona Create Error]:', error);

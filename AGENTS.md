@@ -1,3 +1,32 @@
+<!-- RADHA AI CONTEXT SYSTEM START -->
+# Radha AI — Repository Context
+
+This repository uses a structured context system. Before modifying any code, read the relevant files:
+
+## Architecture Source of Truth
+- `context/PROJECT.md` — Project overview, vision, tech stack
+- `context/ARCHITECTURE.md` — System topology, data flow, security architecture
+- `context/CODE_STANDARDS.md` — TypeScript, SQL, naming, testing, git conventions
+- `context/AI_WORKFLOW.md` — AI agent rules, pre-change checklist, review gates
+- `context/UI_DESIGN_SYSTEM.md` — Component architecture, layout, theme, accessibility
+- `context/PROGRESS.md` — Progress tracker and changelog
+
+## Agent Skills Library
+See `skills/*.SKILL.md` for domain-specific guides covering:
+API development, Database migrations, RLS implementation, UI components,
+AI integrations, WhatsApp workflows, PMS workflows, Testing, Deployment, Documentation
+
+## Workflow Standards
+- `docs/ai-workflow-standards.md` — Mandatory rules for all AI coding agents
+- `docs/developer-handbook.md` — Compiled developer guide (auto-generated)
+
+## Code Review
+- `.github/PULL_REQUEST_TEMPLATE.md` — PR template with architecture validation
+- `scripts/validate-architecture.mjs` — Automated architecture validation script
+- `npm run validate:arch` — Run architecture validation
+
+<!-- RADHA AI CONTEXT SYSTEM END -->
+
 <!-- TRIGGER.DEV basic START -->
 # Trigger.dev Basic Tasks (v4)
 

@@ -136,6 +136,13 @@ async function runMigration() {
       USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID)
     `);
 
+    // 8. Ensure password_changed_at exists on users table
+    console.log('8. Ensuring password_changed_at column exists on users table...');
+    await client.query(`
+      ALTER TABLE users 
+      ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+    `);
+
     await client.query('COMMIT');
     console.log('[Migration Completed] Successfully applied all updates.');
   } catch (err) {

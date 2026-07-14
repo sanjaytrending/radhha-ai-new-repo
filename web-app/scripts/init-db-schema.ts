@@ -25,10 +25,15 @@ function loadEnv() {
 
 loadEnv();
 
-const connectionString = process.env.DATABASE_URL;
+let connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error('[Error] DATABASE_URL is not set.');
   process.exit(1);
+}
+
+if (connectionString.includes('localhost') || connectionString.includes('127.0.0.1')) {
+  console.log('Connecting as postgres superuser for local database schema initialization...');
+  connectionString = 'postgresql://postgres:password@localhost:5432/radha_ai';
 }
 
 const pool = new Pool({ connectionString });
@@ -70,9 +75,14 @@ async function initSchema() {
     await client.query(`
       DROP OPERATOR IF EXISTS <=> (vector, vector) CASCADE;
       DROP FUNCTION IF EXISTS cosine_distance(vector, vector) CASCADE;
-      DROP DOMAIN IF EXISTS vector CASCADE;
-      
       CREATE DOMAIN vector AS float8[];
+      
+      CREATE OR REPLACE FUNCTION vector_dims(v vector)
+      RETURNS integer AS $$
+      BEGIN
+        RETURN COALESCE(array_length(v::float8[], 1), 1536);
+      END;
+      $$ LANGUAGE plpgsql IMMUTABLE STRICT;
       
       CREATE OR REPLACE FUNCTION cosine_distance(a vector, b vector)
       RETURNS float8 AS $$

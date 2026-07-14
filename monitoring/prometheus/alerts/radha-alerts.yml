@@ -1,0 +1,91 @@
+# Radha AI — Prometheus Alerting Rules
+groups:
+  - name: radha_availability
+    interval: 30s
+    rules:
+      - alert: WebSocketInstanceDown
+        expr: up{job="radha-websocket"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'WebSocket instance {{ $labels.instance }} is down'
+          description: 'WebSocket server {{ $labels.instance }} has been unreachable for 30s. Real-time messaging will be degraded.'
+
+      - alert: WebAppDown
+        expr: up{job="radha-webapp"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Web application is down'
+          description: 'Radha AI web app is unreachable. All hotel dashboards are affected.'
+
+      - alert: DatabaseDown
+        expr: up{job="radha-postgres"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'PostgreSQL is down'
+          description: 'Database connectivity lost. All services are degraded.'
+
+      - alert: RedisDown
+        expr: up{job="radha-redis"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Redis is down'
+          description: 'Redis connectivity lost. Rate limiting and WebSocket pub/sub are degraded.'
+
+  - name: radha_performance
+    interval: 60s
+    rules:
+      - alert: HighErrorRate
+        expr: rate(radha_http_requests_total{status=~"5.."}[5m]) / rate(radha_http_requests_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High HTTP 5xx error rate'
+          description: 'Error rate is {{ $value | humanizePercentage }} for the last 5 minutes.'
+
+      - alert: SlowAIResponses
+        expr: radha_ai_response_time_ms > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Slow AI responses'
+          description: 'Average AI response time is {{ $value }}ms (threshold: 10s).'
+
+      - alert: DatabaseConnectionExhaustion
+        expr: radha_db_connection_pool{type="active"} / radha_db_connection_pool{type="total"} > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Database connection pool near exhaustion'
+          description: 'Active connections > 80% of pool total.'
+
+      - alert: WebSocketConnectionSpike
+        expr: radha_websocket_connections > 500
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'High WebSocket connection count'
+          description: '{{ $value }} WebSocket connections active. May need to scale.'
+
+  - name: radha_security
+    interval: 120s
+    rules:
+      - alert: RateLimitViolationSpike
+        expr: rate(radha_security_events_total{event="rate_limit_violation"}[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Rate limit violations spike'
+          description: 'Rate limit violations at {{ $value }} events/s. Possible attack detected.'

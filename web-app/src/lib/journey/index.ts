@@ -3,6 +3,7 @@ import { sendWhatsAppMessage } from '../whatsapp/api';
 import { getChildLogger } from '../logger';
 import { saveMessage } from '../db';
 import { tasks } from "@trigger.dev/sdk";
+import { formatDateFriendly as formatDate } from '../utils/date';
 import type { Booking, Hotel } from '../../types';
 
 const logger = getChildLogger('guest-journey');
@@ -119,10 +120,7 @@ async function getOrCreateConversation(
   return { conversationId: createRes.rows[0].id, phone: guestPhone };
 }
 
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
-}
+
 
 function googleMapsLink(address: string): string {
   return `https://maps.google.com/?q=${encodeURIComponent(address)}`;

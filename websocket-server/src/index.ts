@@ -1,6 +1,8 @@
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { Redis } from 'ioredis';
 import 'dotenv/config';
 import cors from 'cors';
 import { registerSocketHandlers } from './socket-handlers';
@@ -27,6 +29,20 @@ const io = new Server(httpServer, {
     credentials: true
   }
 });
+
+// Redis adapter for multi-instance horizontal scaling
+// When REDIS_URL is set, enables pub/sub across multiple Socket.IO server replicas.
+// This allows any replica to broadcast events to all connected clients regardless
+// of which replica they are connected to.
+const REDIS_URL = process.env.REDIS_URL;
+if (REDIS_URL) {
+  const pubClient = new Redis(REDIS_URL);
+  const subClient = new Redis(REDIS_URL);
+  io.adapter(createAdapter(pubClient, subClient));
+  console.log('[WebSocket Server] Redis adapter enabled for multi-instance scaling.');
+} else {
+  console.log('[WebSocket Server] Running in single-instance mode. Set REDIS_URL for horizontal scaling.');
+}
 
 // Configure Shared Secret for API event relay
 const RELAY_SECRET = process.env.RELAY_SECRET;

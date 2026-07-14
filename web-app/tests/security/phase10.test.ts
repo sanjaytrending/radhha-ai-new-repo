@@ -6,7 +6,7 @@ import { validatePasswordStrength, estimatePasswordStrength, checkPasswordExpiry
 import { sanitizeFile, detectMimeFromMagic, sanitizeFileName, checkPathTraversal, checkExecutableContent, detectArchiveBomb, validatePdfStructure } from '@/lib/security/upload-sanitizer';
 import { evaluateRBAC, checkTenantIsolation, checkMassAssignment, checkPrivilegeEscalation, AccessContext } from '@/lib/security/abac';
 import { analyzeUserAgent, checkRequestPattern, generateCaptchaChallenge } from '@/lib/security/bot-detection';
-import { validateRequest, sanitizeForLogging } from '@/lib/security/api-validator';
+import { validateRequest, sanitizeForLogging, apiValidators } from '@/lib/security/api-validator';
 import { computeFingerprint, detectLoginAnomaly, LoginAnomalyResult } from '@/lib/security/device-recognition';
 import { RATE_LIMIT_RULES } from '@/lib/security/rate-limiter-config';
 
@@ -183,7 +183,7 @@ async function runTests() {
       source: 'website',
     };
     const result = validateRequest('POST', {
-      POST: [{ schema: (await import('@/lib/security/api-validator')).apiValidators.booking, source: 'body' }],
+      POST: [{ schema: apiValidators.booking, source: 'body' }],
     }, { body: validBooking });
     assert.ok(result.valid, result.errors.join(', '));
   });
@@ -191,7 +191,7 @@ async function runTests() {
   await test('api-validator rejects invalid booking data', () => {
     const invalidBooking = { source: 'invalid_source' };
     const result = validateRequest('POST', {
-      POST: [{ schema: (await import('@/lib/security/api-validator')).apiValidators.booking, source: 'body', required: true }],
+      POST: [{ schema: apiValidators.booking, source: 'body', required: true }],
     }, { body: invalidBooking });
     assert.ok(!result.valid);
   });

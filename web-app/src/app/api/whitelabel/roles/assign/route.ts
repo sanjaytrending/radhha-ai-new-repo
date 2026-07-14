@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const assignment = await RoleService.assignRole(userId, roleSlug, {
       hotel_id: hotelId,
       agency_id: agencyId,
-      granted_by: session.user?.id,
+      granted_by: (session.user as any)?.id,
     });
 
     return NextResponse.json({ success: true, data: assignment }, { status: 201 });

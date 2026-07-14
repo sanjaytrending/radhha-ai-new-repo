@@ -51,6 +51,12 @@ jobs:
           cd web-app
           npm ci
 
+      - name: Architecture Validation
+        run: node scripts/validate-architecture.mjs
+
+      - name: Documentation Check
+        run: node docs/generate-docs.mjs --check
+
       - name: Lint Web App
         run: |
           cd web-app
@@ -93,6 +99,24 @@ jobs:
           NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
           JWT_SECRET: generate_a_long_random_jwt_secret_string
           INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+
+      - name: Run Enterprise Certification Suite
+        run: |
+          cd web-app
+          npx tsx tests/enterprise/runner.ts
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/radha_ai?schema=public
+          REDIS_URL: redis://localhost:6379
+          ENCRYPTION_KEY: bc8e72db5a3e9c4c23f81e3d64cde893bfb1f20e49dcb582e1c9a62c5ee15ba3
+          RELAY_SECRET: generate_a_secure_shared_secret_hash_between_servers
+          NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
+          JWT_SECRET: generate_a_long_random_jwt_secret_string
+          INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+          TARGET_URL: http://localhost:3000
+          WEBSOCKET_URL: http://localhost:3001
+          LOAD_CONCURRENCY: "10"
+          LOAD_DURATION: "5"
+        continue-on-error: true
 
       - name: Run Dependency Security Audit
         run: |

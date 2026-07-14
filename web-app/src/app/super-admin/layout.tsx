@@ -43,7 +43,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession({
     required: true,
     onUnauthenticated() {
-      router.push('/login');
+      router.push('/login?portal=super-admin');
     },
   });
 
@@ -136,7 +136,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
               <p className="truncate text-[10px] text-neutral-400">{userEmail}</p>
             </div>
             <button
-              onClick={() => signOut({ callbackUrl: '/login' })}
+              onClick={() => signOut({ callbackUrl: '/login?portal=super-admin' })}
               title="Sign out"
               className="text-neutral-400 hover:text-red-500 transition-colors"
             >
@@ -188,7 +188,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
                 <UserIcon className="h-4 w-4 text-neutral-400" />
                 <p className="truncate text-xs font-semibold">{userName}</p>
                 <button
-                  onClick={() => signOut({ callbackUrl: '/login' })}
+                  onClick={() => signOut({ callbackUrl: '/login?portal=super-admin' })}
                   className="ml-auto text-neutral-400 hover:text-red-500"
                 >
                   <LogOut className="h-4 w-4" />
@@ -237,7 +237,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
 
 export default function SuperAdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <SessionProvider>
+    <SessionProvider basePath="/api/auth/super-admin">
       <ThemeProvider>
         <SuperAdminLayoutContent>{children}</SuperAdminLayoutContent>
       </ThemeProvider>

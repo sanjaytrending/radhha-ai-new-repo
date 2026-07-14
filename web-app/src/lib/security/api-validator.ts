@@ -73,7 +73,7 @@ export const apiValidators = {
   conversation: z.object({
     guest_id: commonValidators.uuid,
     source: z.enum(['web', 'whatsapp', 'line', 'facebook', 'email']),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
   }),
 
   message: z.object({
@@ -109,8 +109,8 @@ export const apiValidators = {
   campaign: z.object({
     name: commonValidators.safeString(255),
     type: z.enum(['email', 'whatsapp', 'sms', 'push']),
-    audience_filter: z.record(z.unknown()).optional(),
-    content: z.record(z.unknown()),
+    audience_filter: z.record(z.string(), z.unknown()).optional(),
+    content: z.record(z.string(), z.unknown()),
     schedule_at: commonValidators.dateTimeString.optional(),
     is_active: z.boolean().optional().default(true),
   }),
@@ -118,8 +118,8 @@ export const apiValidators = {
   automation: z.object({
     name: commonValidators.safeString(255),
     trigger_type: z.enum(['booking_created', 'booking_cancelled', 'check_in', 'check_out', 'guest_arrival', 'no_show', 'review_received', 'special_request', 'custom']),
-    conditions: z.record(z.unknown()).optional(),
-    actions: z.array(z.record(z.unknown())).min(1),
+    conditions: z.record(z.string(), z.unknown()).optional(),
+    actions: z.array(z.record(z.string(), z.unknown())).min(1),
     is_active: z.boolean().optional().default(true),
   }),
 };

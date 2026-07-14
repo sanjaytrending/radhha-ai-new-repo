@@ -1,20 +1,27 @@
-import { task } from "@trigger.dev/sdk";
-import * as cron from "@trigger.dev/cron";
+import { schedules } from "@trigger.dev/sdk";
 import { autoRenewSubscriptions, checkOverdueSubscriptions } from "./billingTasks";
 import { checkThresholds, runComplianceCheck, runRetentionJob, autoRenewCertificates } from "./monitoringTasks";
+import { BillingService } from "../lib/whitelabel/billing";
 
-export const hourlyMonitoring = task({
+/**
+ * REST API entry helper to process subscription lifecycle logic.
+ */
+export async function processSubscriptionLifecycle() {
+  const renew = await BillingService.autoRenewSubscriptions();
+  const overdue = await BillingService.checkOverdueSubscriptions();
+  return { ...renew, ...overdue };
+}
+
+export const hourlyMonitoring = schedules.task({
   id: "hourly-monitoring",
-  trigger: cron.CronTrigger,
   cron: "0 * * * *",
   run: async () => {
     await checkThresholds.trigger({});
   },
 });
 
-export const dailyBilling = task({
+export const dailyBilling = schedules.task({
   id: "daily-billing",
-  trigger: cron.CronTrigger,
   cron: "0 2 * * *",
   run: async () => {
     await autoRenewSubscriptions.trigger();
@@ -22,9 +29,8 @@ export const dailyBilling = task({
   },
 });
 
-export const dailyCompliance = task({
+export const dailyCompliance = schedules.task({
   id: "daily-compliance",
-  trigger: cron.CronTrigger,
   cron: "0 3 * * *",
   run: async () => {
     await runRetentionJob.trigger();
@@ -32,9 +38,8 @@ export const dailyCompliance = task({
   },
 });
 
-export const weeklyAudit = task({
+export const weeklyAudit = schedules.task({
   id: "weekly-audit",
-  trigger: cron.CronTrigger,
   cron: "0 4 * * 0",
   run: async () => {
     await runComplianceCheck.trigger({ framework: 'gdpr' });

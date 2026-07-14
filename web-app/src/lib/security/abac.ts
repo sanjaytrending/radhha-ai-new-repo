@@ -1,7 +1,7 @@
 import { db } from '../db/client';
 
 export type Effect = 'allow' | 'deny';
-export type Action = 'create' | 'read' | 'update' | 'delete' | 'manage' | 'export' | 'impersonate';
+export type Action = 'create' | 'read' | 'update' | 'delete' | 'manage' | 'export' | 'impersonate' | 'write';
 
 export interface PolicyCondition {
   field: string;

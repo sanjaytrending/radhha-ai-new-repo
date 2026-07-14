@@ -44,7 +44,7 @@ export class DomainService {
 
     if (data.agency_id) {
       await AgencyService.logAudit(
-        data.agency_id, null, 'domain_added', 'custom_domains', res.rows[0].id,
+        data.agency_id, undefined, 'domain_added', 'custom_domains', res.rows[0].id,
         { domain: normalizedDomain, domain_type: data.domain_type }
       );
     }

@@ -4,7 +4,7 @@ import { db } from '@/lib/db/client';
 
 export async function GET(req: NextRequest) {
   try {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: 'sa.session-token' });
     if (!token || (token as any).role !== 'Super Admin') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET, cookieName: 'sa.session-token' });
     if (!token || (token as any).role !== 'Super Admin') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

@@ -1,5 +1,6 @@
 import { Pool, PoolClient, QueryResult } from 'pg';
 import { logger } from '../logger';
+import { getTenantContext, setTenantSessionConfig } from './tenant-context';
 
 const connectionString = process.env.DATABASE_URL;
 const readConnectionString = process.env.DATABASE_READ_URL;
@@ -111,6 +112,7 @@ async function executeQuery<T extends QueryResult['rows'] = any[]>(
       type: 'db_query',
       pool: poolName,
       query: text.substring(0, 150),
+      params,
       durationMs: duration,
       rowCount: res.rowCount,
     }, 'Database query executed');
@@ -197,18 +199,14 @@ export const db = {
     hotelId: string,
     text: string,
     params?: any[],
-    userId?: string
+    userId?: string,
+    userRole?: string
   ): Promise<QueryResult<T extends any[] ? T[number] : T>> => {
     const client = await writerPool.connect();
     const start = Date.now();
     try {
       await client.query('BEGIN');
-      await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotelId]);
-      if (userId) {
-        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [userId]);
-      } else {
-        await client.query(`SELECT set_config('app.current_user_id', '', true)`);
-      }
+      await setTenantSessionConfig(client, hotelId, userId, userRole);
       const res = await client.query(text, params);
       await client.query('COMMIT');
 
@@ -258,17 +256,13 @@ export const db = {
   tenantTransaction: async <T>(
     hotelId: string,
     callback: (client: PoolClient) => Promise<T>,
-    userId?: string
+    userId?: string,
+    userRole?: string
   ): Promise<T> => {
     const client = await writerPool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotelId]);
-      if (userId) {
-        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [userId]);
-      } else {
-        await client.query(`SELECT set_config('app.current_user_id', '', true)`);
-      }
+      await setTenantSessionConfig(client, hotelId, userId, userRole);
       const result = await callback(client);
       await client.query('COMMIT');
       return result;

@@ -5,7 +5,15 @@
   "scripts": {
     "install:all": "npm install --prefix websocket-server && npm install --prefix web-app --legacy-peer-deps",
     "postinstall": "npm run install:all",
-    "dev": "npx concurrently --kill-others \"npm run dev --prefix websocket-server\" \"npm run dev --prefix web-app\""
+    "dev": "npx concurrently --kill-others \"npm run dev --prefix websocket-server\" \"npm run dev --prefix web-app\"",
+    "local": "npx tsx scripts/local-launch.ts",
+    "validate:arch": "node scripts/validate-architecture.mjs",
+    "validate:arch:fix": "node scripts/validate-architecture.mjs --fix",
+    "docs:generate": "node docs/generate-docs.mjs",
+    "docs:check": "node docs/generate-docs.mjs --check",
+    "lint:all": "npm run validate:arch && cd web-app && npm run lint",
+    "backup:verify": "node scripts/backup-verify.mjs",
+    "metrics:check": "curl -s http://localhost:3000/api/metrics | grep radha_"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",

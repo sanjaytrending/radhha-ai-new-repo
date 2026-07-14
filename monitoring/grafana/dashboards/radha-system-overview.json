@@ -1,0 +1,72 @@
+{
+  "title": "Radha AI — System Overview",
+  "uid": "radha-system-overview",
+  "version": 1,
+  "timezone": "browser",
+  "editable": true,
+  "panels": [
+    {
+      "title": "WebSocket Connections",
+      "type": "graph",
+      "targets": [{ "expr": "radha_websocket_connections", "legendFormat": "connections" }],
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 }
+    },
+    {
+      "title": "AI Token Usage by Provider",
+      "type": "graph",
+      "targets": [{ "expr": "sum by(provider) (radha_ai_tokens_total)", "legendFormat": "{{provider}}" }],
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 }
+    },
+    {
+      "title": "Database Connection Pool",
+      "type": "graph",
+      "targets": [
+        { "expr": "radha_db_connection_pool{type=\"active\"}", "legendFormat": "active" },
+        { "expr": "radha_db_connection_pool{type=\"idle\"}", "legendFormat": "idle" },
+        { "expr": "radha_db_connection_pool{type=\"total\"}", "legendFormat": "total" }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 }
+    },
+    {
+      "title": "HTTP Error Rate",
+      "type": "graph",
+      "targets": [{ "expr": "rate(radha_http_requests_total{status=~\"5..\"}[5m])", "legendFormat": "5xx rate" }],
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 }
+    },
+    {
+      "title": "AI Response Latency (p95)",
+      "type": "graph",
+      "targets": [{ "expr": "histogram_quantile(0.95, rate(radha_ai_response_time_ms_bucket[5m]))", "legendFormat": "p95" }],
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 }
+    },
+    {
+      "title": "Queue Depth",
+      "type": "graph",
+      "targets": [{ "expr": "radha_queue_depth", "legendFormat": "{{type}}" }],
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 }
+    },
+    {
+      "title": "Active Hotels & Guests",
+      "type": "stat",
+      "targets": [
+        { "expr": "radha_active_hotels", "legendFormat": "Hotels" },
+        { "expr": "radha_total_guests", "legendFormat": "Guests" }
+      ],
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 16 }
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "targets": [{ "expr": "radha_uptime_seconds", "legendFormat": "uptime" }],
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 16 }
+    },
+    {
+      "title": "Service Status",
+      "type": "table",
+      "targets": [{ "expr": "up", "legendFormat": "{{job}}" }],
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 }
+    }
+  ],
+  "tags": ["radha-ai", "production"],
+  "schemaVersion": 27
+}

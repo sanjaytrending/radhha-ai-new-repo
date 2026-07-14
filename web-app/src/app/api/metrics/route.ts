@@ -1,7 +1,18 @@
 import { db } from '@/lib/db/client';
 import { getRedisClient, isRedisAvailable } from '@/lib/redis/client';
+import { getActiveTenantCount, getGlobalQueueFairness } from '@/lib/queue/tenant-queue';
+import { logger } from '@/lib/logger';
 
+let requestCount = 0;
+let errorCount = 0;
+let totalResponseTimeMs = 0;
 const START_TIME = Date.now();
+
+function trackRequest(status: number, durationMs: number) {
+  requestCount++;
+  if (status >= 500) errorCount++;
+  totalResponseTimeMs += durationMs;
+}
 
 function fmt(label: string, value: string | number, help?: string, type?: string): string {
   let out = '';
@@ -21,6 +32,7 @@ function fmtLabeled(label: string, labels: Record<string, string>, value: string
 }
 
 export async function GET() {
+  const startTime = Date.now();
   const lines: string[] = [];
 
   let activeHotels = 0;
@@ -35,11 +47,15 @@ export async function GET() {
 
   const aiTokensByProvider: Record<string, number> = {};
   const aiCostByProvider: Record<string, number> = {};
+  const aiAvgLatencyByProvider: Record<string, number> = {};
+  const aiAvgTtftByProvider: Record<string, number> = {};
   const whatsappCounts: Record<string, number> = { sent: 0, delivered: 0, read: 0, failed: 0 };
   const campaignCounts: Record<string, number> = {};
   const workerCounts: Record<string, number> = { running: 0, completed: 0, failed: 0 };
   let retryPending = 0;
   let dlqPending = 0;
+  let tenantQueueActive = 0;
+  let tenantQueueFairness: any = null;
 
   try {
     const poolStats = db.getPoolStats();
@@ -73,11 +89,20 @@ export async function GET() {
 
   try {
     const aiRes = await db.query(
-      "SELECT provider, SUM(prompt_tokens + completion_tokens)::bigint as tokens, SUM(cost)::float as cost FROM ai_token_logs GROUP BY provider"
+      `SELECT provider,
+              SUM(prompt_tokens + completion_tokens)::bigint as tokens,
+              SUM(cost)::float as cost,
+              AVG(response_time_ms)::float as avg_latency,
+              AVG(ttft_ms)::float as avg_ttft
+       FROM ai_token_logs
+       WHERE created_at >= NOW() - INTERVAL '1 hour'
+       GROUP BY provider`
     );
     for (const row of aiRes.rows) {
       aiTokensByProvider[row.provider] = Number(row.tokens) || 0;
       aiCostByProvider[row.provider] = Number(row.cost) || 0;
+      aiAvgLatencyByProvider[row.provider] = Number(row.avg_latency) || 0;
+      aiAvgTtftByProvider[row.provider] = Number(row.avg_ttft) || 0;
     }
   } catch {}
 
@@ -122,10 +147,31 @@ export async function GET() {
     }
   } catch {}
 
-  lines.push(fmt(
-    'radha_http_requests_total', '0',
-    'Total HTTP requests',
+  try {
+    tenantQueueActive = getActiveTenantCount();
+  } catch {}
+
+  try {
+    tenantQueueFairness = await getGlobalQueueFairness();
+  } catch {}
+
+  lines.push(fmtLabeled(
+    'radha_http_requests_total', {}, requestCount,
+    'Total HTTP requests handled',
     'counter'
+  ));
+
+  lines.push(fmtLabeled(
+    'radha_http_errors_total', {}, errorCount,
+    'Total HTTP 5xx errors',
+    'counter'
+  ));
+
+  const avgResponseTime = requestCount > 0 ? (totalResponseTimeMs / requestCount) : 0;
+  lines.push(fmtLabeled(
+    'radha_http_response_time_ms', {}, avgResponseTime.toFixed(0),
+    'Average HTTP response time in ms',
+    'gauge'
   ));
 
   lines.push(fmtLabeled(
@@ -171,6 +217,22 @@ export async function GET() {
       'radha_ai_cost_total', { provider }, costStr,
       provider === Object.keys(aiCostByProvider)[0] ? 'Total AI cost in USD' : '',
       provider === Object.keys(aiCostByProvider)[0] ? 'counter' : ''
+    ));
+  }
+
+  for (const [provider, latency] of Object.entries(aiAvgLatencyByProvider)) {
+    lines.push(fmtLabeled(
+      'radha_ai_response_time_ms', { provider }, latency.toFixed(0),
+      provider === Object.keys(aiAvgLatencyByProvider)[0] ? 'Average AI response latency by provider (ms)' : '',
+      provider === Object.keys(aiAvgLatencyByProvider)[0] ? 'gauge' : ''
+    ));
+  }
+
+  for (const [provider, ttft] of Object.entries(aiAvgTtftByProvider)) {
+    lines.push(fmtLabeled(
+      'radha_ai_ttft_ms', { provider }, ttft.toFixed(0),
+      provider === Object.keys(aiAvgTtftByProvider)[0] ? 'Average AI time-to-first-token by provider (ms)' : '',
+      provider === Object.keys(aiAvgTtftByProvider)[0] ? 'gauge' : ''
     ));
   }
 
@@ -228,12 +290,33 @@ export async function GET() {
   }
 
   lines.push(fmtLabeled(
+    'radha_tenant_queue_active', {}, tenantQueueActive,
+    'Number of tenants with active queue jobs',
+    'gauge'
+  ));
+
+  if (tenantQueueFairness) {
+    lines.push(fmtLabeled(
+      'radha_tenant_queue_fairness_active', {}, tenantQueueFairness.activeTenants,
+      '',
+      ''
+    ));
+    lines.push(fmtLabeled(
+      'radha_tenant_queue_fairness_backlog', {}, tenantQueueFairness.tenantsWithBacklog,
+      '',
+      ''
+    ));
+  }
+
+  lines.push(fmtLabeled(
     'radha_uptime_seconds', {}, uptimeSeconds,
     'Application uptime',
     'gauge'
   ));
 
   const body = lines.join('');
+
+  trackRequest(200, Date.now() - startTime);
 
   return new Response(body, {
     status: 200,

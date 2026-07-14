@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { 
   Building, 
-  DollarSign, 
   Calendar, 
   MessageSquare, 
   Server,
@@ -110,9 +109,18 @@ export default function DashboardOverview() {
   const [activeTab, setActiveTab] = useState<'builder' | 'kb' | 'tools' | 'orchestrator'>('kb');
 
   const hotelId = (session?.user as any)?.hotel_id;
+  const userRole = (session?.user as any)?.role;
 
   useEffect(() => {
-    if (!hotelId) return;
+    if (session && userRole === 'Super Admin') {
+      router.push('/super-admin');
+      return;
+    }
+
+    if (!hotelId) {
+      setLoading(false);
+      return;
+    }
 
     async function loadDashboardData() {
       try {
@@ -141,7 +149,7 @@ export default function DashboardOverview() {
     loadDashboardData();
     const interval = setInterval(loadDashboardData, 15000);
     return () => clearInterval(interval);
-  }, [hotelId]);
+  }, [hotelId, userRole, session, router]);
 
   if (loading) {
     return (
@@ -268,27 +276,6 @@ export default function DashboardOverview() {
                 className="mt-6 w-full py-2.5 text-xs font-bold text-center border border-neutral-200 dark:border-neutral-800 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
               >
                 Configure Rooms
-              </button>
-            </div>
-
-            {/* General Settings */}
-            <div className="p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">PMS Finance</span>
-                  <DollarSign className="h-5 w-5 text-orange-500" />
-                </div>
-                <h3 className="text-lg font-bold text-neutral-800 dark:text-white">Active Revenue</h3>
-                <p className="text-3xl font-black text-neutral-900 dark:text-white mt-2">
-                  ₹{stats?.revenue.amount_30_days != null ? Number(stats.revenue.amount_30_days).toLocaleString('en-IN') : '0'}
-                </p>
-                <p className="text-[10px] text-neutral-500 mt-2">Rolling 30 days transactions log checkouts</p>
-              </div>
-              <button 
-                onClick={() => router.push('/dashboard/bookings')}
-                className="mt-6 w-full py-2.5 text-xs font-bold text-center border border-neutral-200 dark:border-neutral-800 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
-              >
-                View Bookings
               </button>
             </div>
 

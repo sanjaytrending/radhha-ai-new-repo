@@ -1,0 +1,42 @@
+{
+  "test": "AI Prompt Regression Protection",
+  "timestamp": "2026-07-13T09:18:00.754Z",
+  "results": [
+    {
+      "category": "Prompt Management",
+      "check": "System prompts are versioned/configurable via env vars",
+      "passed": true,
+      "details": "System prompt token budgets (MAX_CONTEXT_TOKENS, MAX_SYSTEM_TOKENS, MAX_RAG_TOKENS, MAX_HISTORY_TOKENS) are configurable via environment variables",
+      "score": 95
+    },
+    {
+      "category": "Prompt Management",
+      "check": "Hotel-specific prompt configuration",
+      "passed": true,
+      "details": "Agent uses hotel-specific model_config (provider/model), settings (provider_priority), and name to customize prompts per hotel",
+      "score": 90
+    },
+    {
+      "category": "Prompt Management",
+      "check": "Provider-specific prompt differences handled",
+      "passed": true,
+      "details": "4/4 provider implementations routed (OpenAI, Gemini, Groq, xAI) with provider-specific model/config",
+      "score": 100
+    },
+    {
+      "category": "Prompt Management",
+      "check": "Central prompt management (buildSystemPrompt)",
+      "passed": true,
+      "details": "Central buildSystemPrompt() function in agent.ts manages system prompt construction with hotel context, RAG context, and conversation memory",
+      "score": 95
+    },
+    {
+      "category": "Prompt Management",
+      "check": "Prompt override capability for testing",
+      "passed": true,
+      "details": "Token budgets and dev mode are environment-overridable, enabling prompt configuration changes for testing without code changes",
+      "score": 85
+    }
+  ],
+  "totalScore": 93
+}

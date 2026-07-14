@@ -25,7 +25,6 @@ const PROVISIONING_STEPS = [
   { name: 'setup_knowledge_base', group: 'ai', weight: 5 },
   { name: 'setup_whatsapp', group: 'channels', weight: 10 },
   { name: 'setup_branding', group: 'branding', weight: 5 },
-  { name: 'setup_revenue_rules', group: 'revenue', weight: 5 },
   { name: 'setup_crm', group: 'crm', weight: 3 },
   { name: 'setup_campaigns', group: 'marketing', weight: 2 },
 ];
@@ -54,7 +53,7 @@ export class ProvisioningService {
 
     if (config.agency_id) {
       await AgencyService.logAudit(
-        config.agency_id, null, 'hotel_provisioning_started', 'provisioning_jobs', jobId,
+        config.agency_id, undefined, 'hotel_provisioning_started', 'provisioning_jobs', jobId,
         { hotelId, hotelName: config.name }
       );
     }
@@ -190,8 +189,8 @@ export class ProvisioningService {
 
       case 'create_admin_user':
         if (config.admin_email) {
-          const { hashPassword } = await import('../../lib/auth');
-          const hashed = crypto.createHash('sha256').update(config.admin_password || 'changeme123').digest('hex');
+          const bcrypt = await import('bcryptjs');
+          const hashed = bcrypt.hashSync(config.admin_password || 'changeme123', 12);
           await db.query(
             `INSERT INTO users (email, password_hash, role, hotel_id, name, agency_id)
              VALUES ($1, $2, 'Hotel Admin', $3, $4, $5)`,
@@ -266,9 +265,6 @@ export class ProvisioningService {
            VALUES ($1, 'Default', TRUE, TRUE)`,
           [hotelId]
         );
-        break;
-
-      case 'setup_revenue_rules':
         break;
 
       case 'setup_crm':

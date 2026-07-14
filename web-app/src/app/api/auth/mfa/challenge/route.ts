@@ -14,16 +14,37 @@ export async function POST(req: Request) {
     }
 
     // Lookup user
-    const userRes = await db.query(
-      'SELECT * FROM lookup_user_by_email($1) LIMIT 1',
-      [email]
-    );
+    let userRes;
+    try {
+      userRes = await db.query(
+        'SELECT * FROM lookup_user_by_email($1) LIMIT 1',
+        [email]
+      );
+    } catch (dbErr: any) {
+      console.error('[MFA Challenge DB Error]:', dbErr);
+      return NextResponse.json({ error: 'Database Unavailable' }, { status: 500 });
+    }
 
     if (userRes.rowCount === 0) {
-      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
+      return NextResponse.json({ error: 'Invalid Email' }, { status: 401 });
     }
 
     const user = userRes.rows[0];
+
+    // Check if hotel is suspended or archived
+    if (user.hotel_id) {
+      try {
+        const hotelRes = await db.query('SELECT status FROM hotels WHERE id = $1', [user.hotel_id]);
+        if (hotelRes.rowCount && hotelRes.rowCount > 0) {
+          const hStatus = hotelRes.rows[0].status;
+          if (hStatus === 'suspended' || hStatus === 'archived') {
+            return NextResponse.json({ error: 'Account Disabled' }, { status: 403 });
+          }
+        }
+      } catch (dbErr) {
+        return NextResponse.json({ error: 'Database Unavailable' }, { status: 500 });
+      }
+    }
 
     // Check account lockout
     const now = new Date();
@@ -47,9 +68,13 @@ export async function POST(req: Request) {
         lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
       }
 
-      await db.tenantQuery(user.hotel_id, 'UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3', [attempts, lockedUntil, user.id]);
+      try {
+        await db.tenantQuery(user.hotel_id, 'UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3', [attempts, lockedUntil, user.id]);
+      } catch (dbErr) {
+        return NextResponse.json({ error: 'Database Unavailable' }, { status: 500 });
+      }
 
-      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
+      return NextResponse.json({ error: 'Incorrect Password' }, { status: 401 });
     }
 
     if (user.mfa_enabled) {

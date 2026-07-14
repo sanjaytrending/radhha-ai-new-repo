@@ -153,7 +153,7 @@ export class BrandingService {
     const auditTargetType = hotelId ? 'hotel' : 'agency';
     if (auditTarget) {
       await AgencyService.logAudit(
-        agencyId || '', null, 'brand_asset_uploaded', 'brand_assets', res.rows[0].id,
+        agencyId || '', undefined, 'brand_asset_uploaded', 'brand_assets', res.rows[0].id,
         { asset_type: data.asset_type, [auditTargetType]: auditTarget }
       );
     }

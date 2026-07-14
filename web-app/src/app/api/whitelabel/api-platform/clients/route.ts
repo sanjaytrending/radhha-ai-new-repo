@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
 
     const client = await ApiPlatformService.createClient({
       hotel_id: hotelId, agency_id: agencyId, name, type, scopes, permissions,
-      rate_limit, rate_limit_interval, redirect_uris, allowed_origins, webhook_url, created_by: session.user?.id,
+      rate_limit, rate_limit_interval, redirect_uris, allowed_origins, webhook_url, created_by: (session.user as any)?.id,
     });
 
     return NextResponse.json({ success: true, data: client }, { status: 201 });
