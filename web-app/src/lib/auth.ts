@@ -8,6 +8,8 @@ import { decryptSecret } from './security/secrets';
 import { verifyTOTP } from './security/totp';
 import { logSecurityEvent } from './security/audit';
 import { rateLimiter } from './security/rate-limiter';
+import { validatePasswordStrength, checkPasswordHistory, addPasswordHistory, checkPasswordExpiry } from './security/password-policy';
+import { computeFingerprint, extractFingerprintFromHeaders, registerDevice, detectLoginAnomaly } from './security/device-recognition';
 
 /** Private helper: creates a user_sessions row and returns the plain-text session token. */
 async function createUserSession(
@@ -27,14 +29,27 @@ async function createUserSession(
 
   const country = headers['x-vercel-ip-country'] || 'Local';
   const city = headers['x-vercel-ip-city'] || 'Local';
-  const deviceName = userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop Browser';
+
+  // Device fingerprinting
+  const fingerprintComponents = extractFingerprintFromHeaders(headers);
+  const fingerprintHash = computeFingerprint(fingerprintComponents);
+  const deviceName = userAgent.includes('Mobile') ? 'Mobile Device' : userAgent.includes('Tablet') ? 'Tablet' : 'Desktop Browser';
+
+  // Register device and detect anomaly
+  if (userId && hotelId) {
+    const { isNew } = await registerDevice(userId, fingerprintHash, headers, ipAddress).catch(() => ({ isNew: false, isTrusted: false }));
+    const anomaly = await detectLoginAnomaly(userId, fingerprintHash, ipAddress, userAgent).catch(() => ({ isAnomaly: false, reasons: [], riskScore: 0 }));
+    if (anomaly.isAnomaly) {
+      logSecurityEvent(hotelId, userId, 'suspicious_login', 'medium', ipAddress, { reasons: anomaly.reasons, riskScore: anomaly.riskScore });
+    }
+  }
 
   const insertSessionQuery = `
     INSERT INTO user_sessions (
       user_id, hotel_id, session_token_hash, refresh_token_hash,
-      ip_address, user_agent, device_name, country, city, expires_at
+      ip_address, user_agent, device_name, device_fingerprint_hash, country, city, expires_at
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
   `;
   await db.tenantQuery(hotelId, insertSessionQuery, [
     userId,
@@ -44,6 +59,7 @@ async function createUserSession(
     ipAddress,
     userAgent,
     deviceName,
+    fingerprintHash,
     country,
     city,
     expiresAt,
@@ -252,6 +268,12 @@ export const authOptions: AuthOptions = {
             locked_until: user.locked_until
           });
           throw new Error(`Account is locked. Please try again after ${new Date(user.locked_until).toLocaleTimeString()}.`);
+        }
+
+        // Check password expiry
+        const expiryCheck = await checkPasswordExpiry(user.id);
+        if (expiryCheck.expired) {
+          throw new Error('PASSWORD_EXPIRED');
         }
 
         // Verify password hash

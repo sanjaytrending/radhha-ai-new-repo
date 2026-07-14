@@ -10,7 +10,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "security:audit": "npx tsx scripts/security-audit.ts --report",
+    "security:audit:ci": "npx tsx scripts/security-audit.ts --ci",
+    "security:test": "npx tsx tests/security/run.ts",
+    "security:test:phase10": "npx tsx tests/security/phase10.test.ts",
+    "security:sbom": "npx tsx scripts/generate-sbom.ts",
+    "security:zap": "npx tsx scripts/run-zap-scan.ts",
+    "security:gitleaks": "gitleaks detect --source . --report-path security-reports/gitleaks-report.json",
+    "security:all": "npm run security:audit && npm run security:test && npm run security:test:phase10 && npm run security:sbom"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

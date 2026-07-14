@@ -1,6 +1,31 @@
 import { test, expect } from '@playwright/test';
+import { Pool } from 'pg';
 
 test.describe('Calendar Booking UI E2E Test', () => {
+  let pool: Pool;
+  const hotelId = 'cc000000-1111-0000-0000-000000000001';
+
+  test.beforeAll(async () => {
+    pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotelId]);
+      await client.query(`DELETE FROM bookings WHERE hotel_id = $1`, [hotelId]);
+      await client.query(`DELETE FROM room_blocks WHERE hotel_id = $1`, [hotelId]);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      console.error('Failed to clean bookings for calendar test:', e);
+    } finally {
+      client.release();
+    }
+  });
+
+  test.afterAll(async () => {
+    await pool.end();
+  });
+
   test('should create a booking via the calendar cell click modal', async ({ page }) => {
     // 1. Login
     await page.goto('/login');

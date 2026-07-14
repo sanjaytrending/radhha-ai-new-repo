@@ -1,23 +1,23 @@
 {
-  "timestamp": "2026-07-06T12:52:38.358Z",
+  "timestamp": "2026-07-10T10:23:05.159Z",
   "pass": 73,
   "fail": 0,
   "notVerified": 4,
   "total": 77,
   "goNoGo": "GO",
   "perfMetrics": {
-    "app_home_latency_ms": "2813",
-    "health_latency_ms": "1385",
-    "ws_health_latency_ms": "2",
+    "app_home_latency_ms": "47",
+    "health_latency_ms": "1019",
+    "ws_health_latency_ms": "6",
     "concurrent_booking_success": "5/5",
     "db_avg_ping_ms": "2",
     "db_max_ping_ms": "3",
-    "api_health_avg_ms": "686",
-    "concurrent_20_db_ms": "52",
+    "api_health_avg_ms": "534",
+    "concurrent_20_db_ms": "28",
     "complex_query_ms": "5",
     "db_pool_max": "20",
     "query_bookings_by_hotel_ms": "4",
-    "query_messages_by_conv_ms": "4",
+    "query_messages_by_conv_ms": "3",
     "query_guests_by_hotel_ms": "3"
   },
   "securityFindings": [],
@@ -27,25 +27,25 @@
       "section": "APP",
       "test": "A.1 Web-app (port 3000) responding",
       "status": "PASS",
-      "evidence": "HTTP 200 in 2813ms — body preview: \"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable ge\"",
+      "evidence": "HTTP 200 in 47ms — body preview: \"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable ge\"",
       "command": "curl http://localhost:3000",
-      "ms": 2813
+      "ms": 47
     },
     {
       "section": "APP",
       "test": "A.2 /api/health returns 200+healthy status",
       "status": "PASS",
-      "evidence": "HTTP 200 1385ms body={\"status\":\"UP\",\"timestamp\":\"2026-07-06T12:52:27.514Z\",\"components\":{\"db\":{\"status\":\"UP\",\"pool\":{\"writer\":{\"totalCount\":0,\"idleCount\":0,\"waitingCount\":0},\"reader\":{\"totalCount\":0,\"idleCount\":0,\"waiting",
+      "evidence": "HTTP 200 1019ms body={\"status\":\"UP\",\"timestamp\":\"2026-07-10T10:22:57.987Z\",\"components\":{\"db\":{\"status\":\"UP\",\"pool\":{\"writer\":{\"totalCount\":0,\"idleCount\":0,\"waitingCount\":0},\"reader\":{\"totalCount\":0,\"idleCount\":0,\"waiting",
       "command": "curl http://localhost:3000/api/health",
-      "ms": 1385
+      "ms": 1019
     },
     {
       "section": "APP",
       "test": "A.3 WebSocket server /health (port 4000)",
       "status": "PASS",
-      "evidence": "HTTP 200 2ms body=\"{\"status\":\"OK\",\"uptime\":51.02971,\"clientsCount\":0,\"roomsCount\":0}\"",
+      "evidence": "HTTP 200 6ms body=\"{\"status\":\"OK\",\"uptime\":17078.3144394,\"clientsCount\":0,\"roomsCount\":0}\"",
       "command": "curl http://localhost:4000/health",
-      "ms": 2
+      "ms": 6
     },
     {
       "section": "APP",
@@ -65,7 +65,7 @@
       "section": "DB",
       "test": "B.1 PostgreSQL running and accepting connections",
       "status": "PASS",
-      "evidence": "PostgreSQL 16.14 (Debian 16.14-1.pgdg12+1) on x86_64-pc-linu | time=Mon Jul 06 2026 18:22:31 GMT+0530 (India Standard Time)",
+      "evidence": "PostgreSQL 16.14 (Debian 16.14-1.pgdg12+1) on x86_64-pc-linu | time=Fri Jul 10 2026 15:53:01 GMT+0530 (India Standard Time)",
       "command": "SELECT version()"
     },
     {
@@ -93,7 +93,7 @@
       "section": "DB",
       "test": "B.5 RLS enabled on all non-exempt tables",
       "status": "PASS",
-      "evidence": "46 tables have RLS=ON",
+      "evidence": "71 tables have RLS=ON",
       "command": "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public'"
     },
     {
@@ -121,24 +121,24 @@
       "section": "DB",
       "test": "B.7 All 13 required tables present (migrations applied)",
       "status": "PASS",
-      "evidence": "All found. Total=50 tables: [ai_corrections, ai_token_logs, analytics, analytics_events, audit_logs, background_jobs, booking_history, bookings, code_scan_findings, code_scans, conversations, daily_pms_metrics, daily_staff_metrics, dashboard_config, email_logs, email_verification_tokens, embeddings, guest_feedback, guests, handover_logs, hotel_kpis, hotels, knowledge_document_reviews, knowledge_document_versions, knowledge_documents, knowledge_search_log, messages, notifications, password_reset_tokens, payment_webhook_events, payments, pms_reports, rate_limits, room_allocations, room_blocks, room_images, room_types, rooms, scheduled_tasks, search_log, security_events, staff, subscriptions, user_sessions, users, whatsapp_accounts, whatsapp_message_costs, whatsapp_rate_limits, whatsapp_templates, whatsapp_webhook_replay]",
+      "evidence": "All found. Total=75 tables: [ai_corrections, ai_token_logs, analytics, analytics_events, audit_logs, background_jobs, billing_transactions, booking_history, bookings, channel_bookings, channel_connections, channel_logs, channel_rate_plans, channel_sync_jobs, channel_webhook_events, code_scan_findings, code_scans, competitor_pricing, competitor_profiles, competitor_room_categories, conversations, daily_pms_metrics, daily_staff_metrics, dashboard_config, demand_factors, demand_forecasts, dynamic_pricing_rules, email_logs, email_verification_tokens, embeddings, guest_feedback, guests, handover_logs, hotel_kpis, hotels, impersonation_sessions, inventory_allocations, invoices, knowledge_document_reviews, knowledge_document_versions, knowledge_documents, knowledge_search_log, messages, notifications, password_reset_tokens, payment_webhook_events, payments, pickup_analysis, plans, pms_reports, pricing_rule_schedules, rate_limits, rate_recommendations, revenue_advisor_recommendations, revenue_metrics, revenue_reports, rms_events, room_allocations, room_blocks, room_images, room_types, rooms, scheduled_reports, scheduled_tasks, search_log, security_events, staff, subscriptions, user_sessions, users, whatsapp_accounts, whatsapp_message_costs, whatsapp_rate_limits, whatsapp_templates, whatsapp_webhook_replay]",
       "command": "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
     },
     {
       "section": "APP",
       "test": "C.1 NextAuth login endpoint reachable",
       "status": "PASS",
-      "evidence": "HTTP 302 1425ms — endpoint live. body=\"\"",
+      "evidence": "HTTP 302 14ms — endpoint live. body=\"\"",
       "command": "POST /api/auth/callback/credentials",
-      "ms": 1425
+      "ms": 14
     },
     {
       "section": "APP",
       "test": "C.2 /api/auth/signin endpoint responsive",
       "status": "PASS",
-      "evidence": "HTTP 302 32ms body=\"\"",
+      "evidence": "HTTP 302 7ms body=\"\"",
       "command": "POST /api/auth/signin",
-      "ms": 32
+      "ms": 7
     },
     {
       "section": "AUTH",
@@ -186,16 +186,16 @@
       "section": "AUTH",
       "test": "C.9 Account lockout: locked_until > NOW() after 5 failed attempts",
       "status": "PASS",
-      "evidence": "locked_until=Mon Jul 06 2026 18:37:33 GMT+0530 (India Standard Time) attempts=5",
+      "evidence": "locked_until=Fri Jul 10 2026 16:08:01 GMT+0530 (India Standard Time) attempts=5",
       "command": "UPDATE users SET failed_login_attempts=5, locked_until=NOW()+15min; SELECT WHERE locked_until>NOW()"
     },
     {
       "section": "WIDGET",
       "test": "D.1 /widget page accessible",
       "status": "PASS",
-      "evidence": "HTTP 200 557ms body=\"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-mo\"",
+      "evidence": "HTTP 200 16ms body=\"<!DOCTYPE html><html lang=\"en\" class=\"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-mo\"",
       "command": "GET /widget",
-      "ms": 557
+      "ms": 16
     },
     {
       "section": "WIDGET",
@@ -215,7 +215,7 @@
       "section": "WIDGET",
       "test": "D.4 Guest conversations persisted in DB",
       "status": "PASS",
-      "evidence": "1 conversations for hotel HA found in DB. Top: id=cc000000-111",
+      "evidence": "5 conversations for hotel HA found in DB. Top: id=5c79cd1b-951",
       "command": "SELECT FROM conversations WHERE hotel_id=HA LIMIT 5"
     },
     {
@@ -271,7 +271,7 @@
       "section": "WS",
       "test": "E.6 Invalid JWT rejected by WS server (HTTP probe)",
       "status": "NOT_VERIFIED",
-      "evidence": "HTTP 200 body=\"0{\"sid\":\"Gu6GJ0nVjD27MJD2AAAA\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000,\"maxPayload\":1000000}\"",
+      "evidence": "HTTP 200 body=\"0{\"sid\":\"LCk78l2-31NKABC6AAAD\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000,\"maxPayload\":1000000}\"",
       "command": "GET /socket.io/?transport=polling&token=INVALID_JWT"
     },
     {
@@ -327,7 +327,7 @@
       "section": "BOOKING",
       "test": "G.1 Create booking",
       "status": "PASS",
-      "evidence": "id=75d0918d-adc... ref=RDH-20260706-AD69 status=pending",
+      "evidence": "id=b2cbbadd-d92... ref=RDH-20260710-S71F status=pending",
       "command": "INSERT INTO bookings RETURNING id"
     },
     {
@@ -369,25 +369,25 @@
       "section": "PERF",
       "test": "H.1 DB ping latency: avg=2ms max=3ms (10 runs)",
       "status": "PASS",
-      "evidence": "Runs: [3, 1, 2, 1, 1, 2, 2, 1, 2, 1]ms avg=2ms max=3ms threshold=<100ms",
+      "evidence": "Runs: [2, 3, 1, 1, 2, 2, 2, 1, 1, 1]ms avg=2ms max=3ms threshold=<100ms",
       "command": "SELECT 1 (×10)",
       "ms": 2
     },
     {
       "section": "PERF",
-      "test": "H.2 API /api/health latency: avg=686ms (5 runs)",
+      "test": "H.2 API /api/health latency: avg=534ms (5 runs)",
       "status": "NOT_VERIFIED",
-      "evidence": "Runs: [796, 683, 664, 596, 689]ms avg=686ms",
+      "evidence": "Runs: [506, 556, 565, 537, 508]ms avg=534ms",
       "command": "GET /api/health (×5)",
-      "ms": 686
+      "ms": 534
     },
     {
       "section": "PERF",
-      "test": "H.3 20 concurrent DB queries: 52ms total",
+      "test": "H.3 20 concurrent DB queries: 28ms total",
       "status": "PASS",
-      "evidence": "52ms for 20 parallel SELECT NOW() threshold=<2000ms",
+      "evidence": "28ms for 20 parallel SELECT NOW() threshold=<2000ms",
       "command": "Promise.all(20× SELECT NOW())",
-      "ms": 52
+      "ms": 28
     },
     {
       "section": "PERF",
@@ -415,21 +415,21 @@
       "section": "PERF",
       "test": "H.7 Slow query identification: 0 slow (>200ms) out of 3",
       "status": "PASS",
-      "evidence": "bookings by hotel=4ms, messages by conv=4ms, guests by hotel=3ms",
+      "evidence": "bookings by hotel=4ms, messages by conv=3ms, guests by hotel=3ms",
       "command": "3 representative queries measured"
     },
     {
       "section": "SEC",
       "test": "I.1 SQL injection (DROP TABLE) blocked by parameterized query",
       "status": "PASS",
-      "evidence": "payload=\"'; DROP TABLE users; --\" → 0 rows. users table intact (3 rows)",
+      "evidence": "payload=\"'; DROP TABLE users; --\" → 0 rows. users table intact (23 rows)",
       "command": "SELECT WHERE email=$1 [param: '; DROP TABLE users; --]"
     },
     {
       "section": "SEC",
       "test": "I.2 XSS payload stored as literal string (no execution)",
       "status": "PASS",
-      "evidence": "XSS payload: 0 rows matched. guests count intact (16)",
+      "evidence": "XSS payload: 0 rows matched. guests count intact (47)",
       "command": "SELECT WHERE name=$1 [param: <script>alert('xss')</script>]"
     },
     {
@@ -485,7 +485,7 @@
       "section": "SEC",
       "test": "I.10 security_events log write succeeds (audit trail active)",
       "status": "PASS",
-      "evidence": "Inserted id=a5de6d37-4937-4042-8035-9056660e4e6f",
+      "evidence": "Inserted id=012ba88e-600b-467c-8ac5-2d61a64865a0",
       "command": "INSERT INTO security_events(event_type='failed_login') RETURNING id"
     },
     {

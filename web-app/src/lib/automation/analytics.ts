@@ -96,7 +96,7 @@ export async function getAutomationAnalytics(hotelId?: string): Promise<Automati
       failed_1h: Number(row(evCounts).failed_1h) || 0,
       dlq_depth: Number(row(evCounts).dlq_depth) || 0,
       subscriptions: Number(row(evCounts).subscriptions) || 0,
-      by_type: Object.fromEntries(eventTypes.map((e: any) => [e.event_type, Number(e.cnt)])),
+      by_type: Object.fromEntries((eventTypes.rows || []).map((e: any) => [e.event_type, Number(e.cnt)])),
     },
     notifications: {
       sent_24h: Number(row(notifCounts).sent_24h) || 0,

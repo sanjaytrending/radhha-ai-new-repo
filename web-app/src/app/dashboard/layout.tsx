@@ -33,7 +33,20 @@ import {
   Gauge,
   Puzzle,
   Zap,
-  Clock
+  Clock,
+  Shirt,
+  Search,
+  UtensilsCrossed,
+  Sparkles,
+  Plane,
+  Car,
+  CheckSquare,
+  CalendarRange,
+  AlertTriangle,
+  Package,
+  Building2,
+  ChevronDown,
+  DollarSign
 } from 'lucide-react';
 
 import { disconnectSocketClient } from '@/lib/socket/client';
@@ -52,6 +65,7 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Reservations', path: '/dashboard/bookings', icon: Calendar, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Rooms & Gallery', path: '/dashboard/rooms', icon: BedDouble, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Channel Manager', path: '/dashboard/channel-manager', icon: ArrowRightLeft, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
+    { name: 'Revenue', path: '/dashboard/revenue', icon: DollarSign, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'Guest CRM', path: '/dashboard/guests', icon: Users, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Receptionist'] },
     { name: 'Analytics', path: '/dashboard/analytics', icon: BarChart3, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
     { name: 'AI Console', path: '/dashboard/ai-test', icon: Bot, roles: ['Super Admin', 'Hotel Admin'] },
@@ -60,12 +74,28 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
     { name: 'Settings', path: '/dashboard/settings', icon: Settings, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
   ];
 
+  const opsNavItems = [
+    { name: 'Operations Hub', path: '/dashboard/operations', icon: Zap, roles: ['Super Admin', 'Hotel Admin', 'Manager'] },
+    { name: 'Housekeeping', path: '/dashboard/housekeeping', icon: Building2, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Laundry', path: '/dashboard/operations/laundry', icon: Shirt, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Lost & Found', path: '/dashboard/operations/lost-found', icon: Search, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Restaurant POS', path: '/dashboard/operations/restaurant', icon: UtensilsCrossed, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Spa & Wellness', path: '/dashboard/operations/spa', icon: Sparkles, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Transfers', path: '/dashboard/operations/transfers', icon: Plane, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Vehicles', path: '/dashboard/operations/vehicles', icon: Car, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Tasks', path: '/dashboard/operations/tasks', icon: CheckSquare, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Scheduling', path: '/dashboard/operations/scheduling', icon: CalendarRange, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Incidents', path: '/dashboard/operations/incidents', icon: AlertTriangle, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+    { name: 'Assets', path: '/dashboard/operations/assets', icon: Package, roles: ['Super Admin', 'Hotel Admin', 'Manager', 'Staff'] },
+  ];
+
+  const [opsExpanded, setOpsExpanded] = useState(true);
+
   return (
-    <nav className="flex-1 space-y-1 px-2 py-4">
+    <nav className="flex-1 space-y-1 px-2 py-4 overflow-y-auto">
       {navItems.map((item) => {
         if (!isRoleAuthorized(item.roles)) return null;
 
-        // Use startsWith for parent routes so sub-pages remain highlighted
         const isActive = item.path === '/dashboard'
           ? pathname === '/dashboard'
           : pathname.startsWith(item.path);
@@ -87,6 +117,46 @@ function SidebarNavigation({ userRole, onNavigate }: { userRole: string; onNavig
           </button>
         );
       })}
+
+      {/* Operations Section */}
+      {opsNavItems.some(item => isRoleAuthorized(item.roles)) && (
+        <>
+          <div className="pt-3 pb-1">
+            <button
+              onClick={() => setOpsExpanded(!opsExpanded)}
+              className="flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <Zap className="h-3 w-3" />
+                Operations
+              </span>
+              <ChevronDown className={`h-3 w-3 transition-transform ${opsExpanded ? 'rotate-0' : '-rotate-90'}`} />
+            </button>
+          </div>
+          {opsExpanded && opsNavItems.map((item) => {
+            if (!isRoleAuthorized(item.roles)) return null;
+
+            const isActive = pathname.startsWith(item.path);
+            return (
+              <button
+                key={item.name}
+                onClick={() => {
+                  router.push(item.path);
+                  onNavigate?.();
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-white'
+                    : 'text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900/50 dark:hover:text-white'
+                }`}
+              >
+                <item.icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
+        </>
+      )}
     </nav>
   );
 }

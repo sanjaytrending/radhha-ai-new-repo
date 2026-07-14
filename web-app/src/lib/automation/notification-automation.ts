@@ -25,7 +25,7 @@ export async function createNotificationRule(params: {
   templateId?: string; priority?: number; rateLimit?: number;
   quietHours?: Record<string, any>; cooldownSeconds?: number; createdBy?: string;
 }): Promise<any> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     params.hotelId,
     `INSERT INTO notification_rules (hotel_id, name, description, event_type, conditions, channels, template_id, priority, rate_limit, quiet_hours, cooldown_seconds, created_by)
      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10::jsonb, $11, $12) RETURNING *`,
@@ -37,10 +37,12 @@ export async function createNotificationRule(params: {
       params.cooldownSeconds || 0, params.createdBy || null,
     ]
   );
+  return result.rows[0];
 }
 
 export async function getNotificationRules(hotelId: string): Promise<NotificationRule[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_rules ORDER BY priority DESC, created_at DESC');
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_rules ORDER BY priority DESC, created_at DESC');
+  return result.rows;
 }
 
 export async function updateNotificationRule(hotelId: string, id: string, updates: any): Promise<void> {
@@ -67,7 +69,7 @@ export async function createNotificationTemplate(params: {
   subject?: string; bodyTemplate: string; variables?: string[];
   mimeType?: string; createdBy?: string;
 }): Promise<any> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     params.hotelId,
     `INSERT INTO notification_templates (hotel_id, name, description, channel, subject, body_template, variables, mime_type, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) RETURNING *`,
@@ -78,11 +80,16 @@ export async function createNotificationTemplate(params: {
       params.createdBy || null,
     ]
   );
+  return result.rows[0];
 }
 
 export async function getNotificationTemplates(hotelId: string, channel?: NotificationChannel): Promise<any[]> {
-  if (channel) return db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_templates WHERE hotel_id = $1 AND channel = $2 ORDER BY created_at DESC', [hotelId, channel]);
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_templates ORDER BY created_at DESC');
+  if (channel) {
+    const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_templates WHERE hotel_id = $1 AND channel = $2 ORDER BY created_at DESC', [hotelId, channel]);
+    return res.rows;
+  }
+  const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM notification_templates ORDER BY created_at DESC');
+  return res.rows;
 }
 
 export async function renderTemplate(template: string, variables: Record<string, any>): Promise<string> {
@@ -107,7 +114,7 @@ export async function sendNotification(params: {
       params.correlationId || generateCorrelationId(),
     ]
   );
-  const deliveryId = delivery[0].id;
+  const deliveryId = delivery.rows[0].id;
 
   // Attempt delivery
   try {
@@ -115,7 +122,7 @@ export async function sendNotification(params: {
     await db.tenantQuery(
       params.hotelId,
       `UPDATE notification_delivery_log SET status = $1, provider_message_id = $2, sent_at = NOW(), delivered_at = $3 WHERE id = $4`,
-      [result.success ? 'sent' : 'failed', result.messageId || null, result.success ? NOW() : null, deliveryId]
+      [result.success ? 'sent' : 'failed', result.messageId || null, result.success ? new Date().toISOString() : null, deliveryId]
     );
   } catch (err: any) {
     await db.tenantQuery(
@@ -149,5 +156,6 @@ export async function getDeliveryLog(hotelId: string, opts?: { status?: string; 
   let idx = 2;
   if (opts?.status) { conditions.push(`status = $${idx++}`); params.push(opts.status); }
   if (opts?.channel) { conditions.push(`channel = $${idx++}`); params.push(opts.channel); }
-  return db.tenantQuery<any>(hotelId, `SELECT * FROM notification_delivery_log WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`, [...params, opts?.limit || 100]);
+  const result = await db.tenantQuery<any>(hotelId, `SELECT * FROM notification_delivery_log WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`, [...params, opts?.limit || 100]);
+  return result.rows;
 }

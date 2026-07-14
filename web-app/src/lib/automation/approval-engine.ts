@@ -28,7 +28,7 @@ export async function createApprovalRequest(params: {
       totalSteps, params.requestedBy, params.correlationId || generateCorrelationId(),
     ]
   );
-  const approvalId = request[0].id;
+  const approvalId = request.rows[0].id;
 
   // Create assignee records
   for (const assignee of params.assignees) {
@@ -39,7 +39,7 @@ export async function createApprovalRequest(params: {
     );
   }
 
-  return request[0];
+  return request.rows[0];
 }
 
 export async function getApprovalRequests(hotelId: string, opts?: { status?: string; entityType?: string; limit?: number }): Promise<any[]> {
@@ -48,7 +48,8 @@ export async function getApprovalRequests(hotelId: string, opts?: { status?: str
   let idx = 2;
   if (opts?.status) { conditions.push(`status = $${idx++}`); params.push(opts.status); }
   if (opts?.entityType) { conditions.push(`entity_type = $${idx++}`); params.push(opts.entityType); }
-  return db.tenantQuery<any>(hotelId, `SELECT * FROM approval_requests WHERE ${conditions.join(' AND ')} ORDER BY requested_at DESC LIMIT $${idx}`, [...params, opts?.limit || 50]);
+  const result = await db.tenantQuery<any>(hotelId, `SELECT * FROM approval_requests WHERE ${conditions.join(' AND ')} ORDER BY requested_at DESC LIMIT $${idx}`, [...params, opts?.limit || 50]);
+  return result.rows;
 }
 
 export async function getApprovalById(hotelId: string, id: string): Promise<any> {
@@ -56,14 +57,15 @@ export async function getApprovalById(hotelId: string, id: string): Promise<any>
     db.tenantQuery<any>(hotelId, 'SELECT * FROM approval_requests WHERE id = $1', [id]),
     db.tenantQuery<any>(hotelId, 'SELECT * FROM approval_assignees WHERE approval_id = $1 ORDER BY step ASC', [id]),
   ]);
-  return { ...request[0], assignees };
+  return { ...request.rows[0], assignees: assignees.rows };
 }
 
 export async function approveOrReject(params: {
   hotelId: string; approvalId: string; userId: string;
   decision: 'approved' | 'rejected'; comment?: string;
 }): Promise<{ status: ApprovalStatus; updated: boolean }> {
-  const approval = (await db.tenantQuery<any>(params.hotelId, 'SELECT * FROM approval_requests WHERE id = $1', [params.approvalId]))[0];
+  const approvalRes = await db.tenantQuery<any>(params.hotelId, 'SELECT * FROM approval_requests WHERE id = $1', [params.approvalId]);
+  const approval = approvalRes.rows[0];
   if (!approval || approval.status !== 'pending') return { status: approval?.status, updated: false };
 
   await db.tenantQuery(
@@ -80,8 +82,8 @@ export async function approveOrReject(params: {
     [params.approvalId, approval.current_step]
   );
 
-  const hasRejection = allDecisions.some((d: any) => d.status === 'rejected');
-  const allApproved = allDecisions.every((d: any) => d.status === 'approved');
+  const hasRejection = (allDecisions.rows || []).some((d: any) => d.status === 'rejected');
+  const allApproved = (allDecisions.rows || []).every((d: any) => d.status === 'approved');
 
   let newStatus: ApprovalStatus = 'pending';
 
@@ -108,7 +110,7 @@ export async function approveOrReject(params: {
   }
 
   if (newStatus !== 'pending') {
-    const decisions = allDecisions.map((d: any) => d.status);
+    const decisions = (allDecisions.rows || []).map((d: any) => d.status);
     await db.tenantQuery(
       params.hotelId,
       `UPDATE approval_requests SET status = $1, completed_at = NOW(), decisions = $2::jsonb WHERE id = $3`,
@@ -143,11 +145,12 @@ export async function delegateApproval(params: {
   );
 
   // Create new assignee for the delegate
-  const assignee = (await db.tenantQuery<any>(
+  const assigneeRes = await db.tenantQuery<any>(
     params.hotelId,
     'SELECT step FROM approval_assignees WHERE approval_id = $1 AND user_id = $2',
     [params.approvalId, params.fromUserId]
-  ))[0];
+  );
+  const assignee = assigneeRes.rows[0];
 
   await db.tenantQuery(
     params.hotelId,

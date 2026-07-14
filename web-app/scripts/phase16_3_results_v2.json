@@ -1,14 +1,14 @@
 {
-  "timestamp": "2026-06-21T05:41:25.701Z",
-  "passes": 43,
-  "fails": 4,
-  "notVerified": 3,
+  "timestamp": "2026-07-10T10:10:16.984Z",
+  "passes": 49,
+  "fails": 1,
+  "notVerified": 1,
   "results": [
     {
       "section": "DB",
       "test": "1.1 All 14 required tables exist",
       "status": "PASS",
-      "evidence": "All found. Total 36 tables in schema",
+      "evidence": "All found. Total 75 tables in schema",
       "command": "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
     },
     {
@@ -22,7 +22,7 @@
       "section": "DB",
       "test": "1.3 RLS enabled on all protected tables",
       "status": "PASS",
-      "evidence": "All 32 protected tables have RLS=true",
+      "evidence": "All 71 protected tables have RLS=true",
       "command": "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public'"
     },
     {
@@ -36,7 +36,7 @@
       "section": "DB",
       "test": "1.5 Test fixtures seeded (Hotel A&B, Users A&B, Convs A&B, Room A)",
       "status": "PASS",
-      "evidence": "Hotels: aa000000... (Alpha) + bb000000... (Beta) created"
+      "evidence": "Hotels: aa000000... (Alpha) + bb000000... (Beta) created with RLS-aware context"
     },
     {
       "section": "AUTHZ",
@@ -75,9 +75,16 @@
     },
     {
       "section": "AUTHZ",
-      "test": "2.6 Cross-hotel booking read blocked by RLS",
-      "status": "FAIL",
-      "evidence": "null value in column \"booking_reference\" of relation \"bookings\" violates not-null constraint",
+      "test": "2.6 Cross-hotel booking read blocked by RLS (radha_app role)",
+      "status": "PASS",
+      "evidence": "Hotel A booking id=fdc89ca9... returned 0 rows in Hotel B context",
+      "command": "Executed as radha_app role (subject to RLS) with SET LOCAL ROLE radha_app"
+    },
+    {
+      "section": "AUTHZ",
+      "test": "2.7 Cross-tenant booking cancel blocked by RLS (radha_app role)",
+      "status": "PASS",
+      "evidence": "UPDATE in Hotel B context had no effect on Hotel A booking (status=confirmed)",
       "command": "Executed as radha_app role (subject to RLS) with SET LOCAL ROLE radha_app"
     },
     {
@@ -119,14 +126,14 @@
       "section": "SEC",
       "test": "4.1 SQL injection via parameterized query is neutralized",
       "status": "PASS",
-      "evidence": "Injected: \"'; DROP TABLE users; --\" → 0 rows. users table intact (4 rows)",
+      "evidence": "Injected: \"'; DROP TABLE users; --\" â†’ 0 rows. users table intact (1 rows)",
       "command": "SELECT id FROM users WHERE email=$1 [param: \"'; DROP TABLE users; --\"]"
     },
     {
       "section": "SEC",
       "test": "4.2 XSS payload stored safely as literal string (no match expected)",
       "status": "PASS",
-      "evidence": "XSS payload \"<script>alert('xss')</script>\" treated as literal — 0 rows matched (expected 0)",
+      "evidence": "XSS payload \"<script>alert('xss')</script>\" treated as literal â€” 0 rows matched (expected 0)",
       "command": "SELECT id FROM guests WHERE name=$1 [param: <script>alert('xss')</script>]"
     },
     {
@@ -140,14 +147,14 @@
       "section": "SEC",
       "test": "4.4 X-Forwarded-For spoofing rejected when peer is not trusted",
       "status": "PASS",
-      "evidence": "Untrusted peer 5.5.5.5 with XFF \"1.2.3.4, 10.0.0.1\" → resolved=5.5.5.5 (expect 5.5.5.5). Trusted proxy 10.0.0.1 XFF \"203.0.113.5\" → 203.0.113.5",
+      "evidence": "Untrusted peer 5.5.5.5 with XFF \"1.2.3.4, 10.0.0.1\" â†’ resolved=5.5.5.5 (expect 5.5.5.5). Trusted proxy 10.0.0.1 XFF \"203.0.113.5\" â†’ 203.0.113.5",
       "command": "getClientIp() from src/lib/security/proxy.ts (logic validated in-process)"
     },
     {
       "section": "SEC",
       "test": "4.5 security_events write succeeds with valid event_type=failed_login",
       "status": "PASS",
-      "evidence": "Inserted event id=8ce9ddb2-1f1e-4fcc-b2b1-19671d8f6c8b",
+      "evidence": "Inserted event id=7df7d71d-3ae3-4e32-8902-85ceb31c1927",
       "command": "INSERT INTO security_events (event_type='failed_login') RETURNING id"
     },
     {
@@ -162,27 +169,27 @@
       "test": "4.7 CSP nonce generated and injected in middleware",
       "status": "PASS",
       "evidence": "randomUUID=true x-nonce-header=true CSP-header=true nonce-in-CSP=true",
-      "command": "Read src/middleware.ts and check for crypto.randomUUID(), x-nonce, CSP header"
+      "command": "Read src/proxy.ts and check for crypto.randomUUID(), x-nonce, CSP header"
     },
     {
       "section": "SEC",
       "test": "4.8 Security headers: HSTS, X-Frame-Options, X-Content-Type-Options set",
       "status": "PASS",
       "evidence": "HSTS=true X-Frame-Options=DENY: true nosniff=true",
-      "command": "Read src/middleware.ts for security header assignments"
+      "command": "Read src/proxy.ts for security header assignments"
     },
     {
       "section": "WS",
-      "test": "5.1 Token-bucket rate limiter: 20 rapid events → 15 allowed, 5 denied",
+      "test": "5.1 Token-bucket rate limiter: 20 rapid events â†’ 15 allowed, 5 denied",
       "status": "PASS",
       "evidence": "20 rapid events: allowed=15 denied=5 (MAX_TOKENS=15)",
       "command": "In-process token-bucket simulation matching websocket-server/src/socket-handlers.ts logic"
     },
     {
       "section": "WS",
-      "test": "5.2 WebSocket server on port 4000",
-      "status": "NOT_VERIFIED",
-      "evidence": "netstat check failed: Command failed: netstat -ano | findstr :4000",
+      "test": "5.2 WebSocket server listening on port 4000",
+      "status": "PASS",
+      "evidence": "Port 4000 LISTENING detected via netstat",
       "command": "netstat -ano | findstr :4000"
     },
     {
@@ -194,58 +201,58 @@
     },
     {
       "section": "WS",
-      "test": "5.4 WebSocket server requires auth token; disconnects on missing/invalid token",
-      "status": "FAIL",
-      "evidence": "tokenCheck=true disconnect=false",
-      "command": "grep 'auth.token\\|socket.disconnect' websocket-server/src/socket-handlers.ts"
+      "test": "5.4 WebSocket server requires auth token; rejects on missing/invalid token",
+      "status": "PASS",
+      "evidence": "tokenCheck=true rejection=true",
+      "command": "grep 'auth.token|next(new Error' websocket-server/src/socket-handlers.ts"
     },
     {
       "section": "PERF",
-      "test": "6.1 DB ping latency (SELECT 1) avg=0ms over 5 runs",
+      "test": "6.1 DB ping latency (SELECT 1) avg=2ms over 5 runs",
       "status": "PASS",
-      "evidence": "Runs: [0, 0, 0, 0, 1]ms avg=0ms (threshold <100ms)",
+      "evidence": "Runs: [3, 1, 1, 2, 3]ms avg=2ms (threshold <100ms)",
       "command": "SELECT 1 (5 iterations)"
     },
     {
       "section": "PERF",
-      "test": "6.2 Conversations ORDER BY updated_at DESC LIMIT 10: 0ms",
+      "test": "6.2 Conversations ORDER BY updated_at DESC LIMIT 10: 7ms",
       "status": "PASS",
-      "evidence": "0ms (threshold <200ms)",
+      "evidence": "7ms (threshold <200ms)",
       "command": "SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 10"
     },
     {
       "section": "PERF",
       "test": "6.3 Query planner uses idx_conversations_updated_at",
       "status": "FAIL",
-      "evidence": "EXPLAIN shows Seq Scan — index not used (possibly small table — ANALYZE to update stats)",
+      "evidence": "EXPLAIN shows Seq Scan â€” index not used (possibly small table â€” ANALYZE to update stats)",
       "command": "EXPLAIN (ANALYZE) SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 10"
     },
     {
       "section": "PERF",
-      "test": "6.3b After ANALYZE — index used for ORDER BY updated_at",
+      "test": "6.3b After ANALYZE â€” index used for ORDER BY updated_at",
       "status": "NOT_VERIFIED",
-      "evidence": "Still Seq Scan — table too small (< 100 rows) for planner to prefer index; expected in production with real data",
+      "evidence": "Still Seq Scan â€” table too small (< 100 rows) for planner to prefer index; expected in production with real data",
       "command": "ANALYZE conversations; EXPLAIN ANALYZE ..."
     },
     {
       "section": "PERF",
-      "test": "6.4 20 concurrent queries completed in 157ms",
+      "test": "6.4 20 concurrent queries completed in 48ms",
       "status": "PASS",
-      "evidence": "20 parallel SELECT NOW() queries done in 157ms (threshold <2000ms)",
+      "evidence": "20 parallel SELECT NOW() queries done in 48ms (threshold <2000ms)",
       "command": "Promise.all(20x SELECT NOW())"
     },
     {
       "section": "PERF",
-      "test": "6.5 DB pool settings: max=20 idle=30000ms connTimeout=2000ms",
+      "test": "6.5 DB pool settings: max=20 idle=10000ms connTimeout=15000ms",
       "status": "PASS",
-      "evidence": "Extracted from db/client.ts: max=20 idleTimeout=30000ms connTimeout=2000ms",
+      "evidence": "Extracted from db/client.ts: max=20 idleTimeout=10000ms connTimeout=15000ms",
       "command": "grep max/idleTimeoutMillis/connectionTimeoutMillis src/lib/db/client.ts"
     },
     {
       "section": "BACKUP",
-      "test": "7.1 Backup files found: 3 files, latest: backup-2026-06-21T05-26-37-672Z.dump",
+      "test": "7.1 Backup files found: 4 files, latest: backup-2026-06-21T18-19-22-494Z.dump",
       "status": "PASS",
-      "evidence": "Latest: backup-2026-06-21T05-26-37-672Z.dump (141.2 KB)",
+      "evidence": "Latest: backup-2026-06-21T18-19-22-494Z.dump (146.1 KB)",
       "command": "ls backups/*.dump"
     },
     {
@@ -264,10 +271,10 @@
     },
     {
       "section": "FAIL",
-      "test": "8.1 Redis unavailable — ECONNREFUSED confirmed (tested at suite start)",
+      "test": "8.1 Redis unavailable â€” ECONNREFUSED confirmed (tested at suite start)",
       "status": "PASS",
       "evidence": "Redis ECONNREFUSED on port 6379 confirmed. getRedisClient() returns null via null-safe code path.",
-      "command": "node -e \"new Redis(6379).ping()\" → ECONNREFUSED"
+      "command": "node -e \"new Redis(6379).ping()\" â†’ ECONNREFUSED"
     },
     {
       "section": "FAIL",
@@ -306,9 +313,10 @@
     },
     {
       "section": "AI",
-      "test": "9.2 Cross-tenant booking cancel blocked by RLS",
-      "status": "NOT_VERIFIED",
-      "evidence": "Could not create booking: null value in column \"booking_reference\" of relation \"bookings\" violates not-null constraint"
+      "test": "9.2 Cross-tenant booking cancel blocked by RLS (radha_app role)",
+      "status": "PASS",
+      "evidence": "UPDATE in Hotel B context had no effect on Hotel A booking (status remains: confirmed)",
+      "command": "UPDATE bookings SET status=cancelled WHERE id=? [role=radha_app, hotel_id=HOTEL_B]"
     },
     {
       "section": "AI",
@@ -321,14 +329,14 @@
       "section": "AI",
       "test": "9.4 isValidDateRange rejects malformed/reversed/injected dates",
       "status": "PASS",
-      "evidence": "[2026-07-01→2026-07-05]: got=true want=true | [2026-07-05→2026-07-01]: got=false want=false | [not-a-date→2026-07-01]: got=false want=false | ['; DROP TABLE; --→2026-07-01]: got=false want=false | [2026-07-01→2026-07-01]: got=false want=false",
+      "evidence": "[2026-07-01â†’2026-07-05]: got=true want=true | [2026-07-05â†’2026-07-01]: got=false want=false | [not-a-dateâ†’2026-07-01]: got=false want=false | ['; DROP TABLE; --â†’2026-07-01]: got=false want=false | [2026-07-01â†’2026-07-01]: got=false want=false",
       "command": "isValidDateRange() from src/lib/ai/tool-executor.ts (logic replicated in-process)"
     },
     {
       "section": "INFRA",
       "test": "10.1 Log rotation configured: 5x max-size:10m, 5x max-file:3",
       "status": "PASS",
-      "evidence": "Found 5 max-size and 5 max-file directives (need ≥5 each for 5 services)",
+      "evidence": "Found 5 max-size and 5 max-file directives (need â‰¥5 each for 5 services)",
       "command": "grep max-size docker-compose.yml | wc -l"
     },
     {
@@ -341,15 +349,15 @@
     {
       "section": "INFRA",
       "test": "10.3 PostgreSQL port 5432 binding on host",
-      "status": "FAIL",
-      "evidence": "0.0.0.0:5432=true 127.0.0.1:5432=true. Full: TCP    0.0.0.0:5432           0.0.0.0:0              LISTENING       11244\r\n  TCP    [::]:5432              [::]:0                 LISTENING       11244\r\n  TCP    [::1]:5432             [::1]:57858   ",
+      "status": "PASS",
+      "evidence": "0.0.0.0:5432=false 127.0.0.1:5432=true. Full: TCP    127.0.0.1:5432         0.0.0.0:0              LISTENING       25192\r\n  TCP    127.0.0.1:5432         127.0.0.1:57461        ESTABLISHED     25192\r\n  TCP    127.0.0.1:5432         127.0.0.1:5746",
       "command": "netstat -ano | findstr :5432"
     },
     {
       "section": "INFRA",
       "test": "10.4 Docker compose: 5 healthcheck configurations",
       "status": "PASS",
-      "evidence": "5 healthcheck: blocks found (expect ≥4 for postgres, redis, clamav, web-app, websocket)",
+      "evidence": "5 healthcheck: blocks found (expect â‰¥4 for postgres, redis, clamav, web-app, websocket)",
       "command": "grep healthcheck docker-compose.yml | wc -l"
     }
   ]

@@ -3,7 +3,7 @@
  * Forwards backend/database events from Next.js serverless APIs to the standalone Socket.IO server.
  */
 
-const SOCKET_SERVER_URL = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
+const SOCKET_SERVER_URL = process.env.RELAY_SOCKET_SERVER_URL || process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
 const RELAY_SECRET = process.env.RELAY_SECRET;
 if (!RELAY_SECRET) {
   throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing.');
@@ -23,7 +23,8 @@ export type DashboardRelayEvent =
   | 'security_alert'
   | 'pipeline'
   | 'channel_sync_completed'
-  | 'channel_sync_failed';
+  | 'channel_sync_failed'
+  | 'automation_event';
 
 
 /**

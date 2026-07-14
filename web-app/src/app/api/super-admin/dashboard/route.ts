@@ -33,10 +33,26 @@ export async function GET(req: Request) {
     const [mrrArrRes, signupsRes, churnRes, aiUsageRes, waUsageRes, storageRes, bookingsRes, forecastRes, plansRes, queueRes] = await Promise.all([
       db.query(`
         SELECT
-          COALESCE(SUM(sp.price_amount), 0)::float AS mrr,
-          COALESCE(SUM(sp.price_amount) * 12, 0)::float AS arr
+          COALESCE(SUM(
+            CASE 
+              WHEN p.name = 'starter' THEN 4999.00
+              WHEN p.name = 'professional' THEN 12999.00
+              WHEN p.name = 'enterprise' THEN 49999.00
+              WHEN p.name = 'custom' THEN 24999.00
+              ELSE 0.00
+            END
+          ), 0)::float AS mrr,
+          COALESCE(SUM(
+            CASE 
+              WHEN p.name = 'starter' THEN 4999.00
+              WHEN p.name = 'professional' THEN 12999.00
+              WHEN p.name = 'enterprise' THEN 49999.00
+              WHEN p.name = 'custom' THEN 24999.00
+              ELSE 0.00
+            END
+          ) * 12, 0)::float AS arr
         FROM subscriptions s
-        JOIN subscription_plans sp ON sp.id = s.plan_id
+        JOIN plans p ON p.id = s.plan_id
         WHERE s.status = 'active'
       `),
       db.query(`
@@ -49,7 +65,7 @@ export async function GET(req: Request) {
       db.query(`
         SELECT DATE(created_at) AS day, COUNT(*)::int AS count
         FROM hotels
-        WHERE status = 'expired' AND updated_at >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE status = 'expired' AND created_at >= CURRENT_DATE - INTERVAL '30 days'
         GROUP BY DATE(created_at)
         ORDER BY day
       `),
@@ -65,12 +81,12 @@ export async function GET(req: Request) {
       `),
       db.query(`
         SELECT
-          COALESCE(SUM(file_size), 0)::bigint AS documents_size,
+          COALESCE(SUM(file_size_bytes), 0)::bigint AS documents_size,
           COUNT(*)::bigint AS document_count
         FROM knowledge_documents
         UNION ALL
         SELECT
-          COALESCE(SUM(octet_length(embedding)::bigint), 0)::bigint AS embeddings_size,
+          COALESCE(SUM(vector_dims(embedding) * 4), 0)::bigint AS embeddings_size,
           COUNT(*)::bigint AS embedding_count
         FROM embeddings
       `),
@@ -87,19 +103,19 @@ export async function GET(req: Request) {
       `),
       db.query(`
         SELECT
-          COALESCE(sp.name, 'Unknown') AS plan_name,
+          COALESCE(p.name, 'Unknown') AS plan_name,
           COUNT(*)::int AS count
         FROM subscriptions s
-        JOIN subscription_plans sp ON sp.id = s.plan_id
+        JOIN plans p ON p.id = s.plan_id
         WHERE s.status = 'active'
-        GROUP BY sp.name
+        GROUP BY p.name
         ORDER BY count DESC
       `),
       db.query(`
         SELECT
-          COUNT(*) FILTER (WHERE status = 'retrying')::int AS retry_count,
+          COUNT(*) FILTER (WHERE status = 'queued' AND attempts > 0)::int AS retry_count,
           COUNT(*) FILTER (WHERE status = 'failed')::int AS dead_letter_count
-        FROM job_queue
+        FROM background_jobs
       `),
     ]);
 

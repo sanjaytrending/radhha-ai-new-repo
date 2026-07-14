@@ -17,6 +17,7 @@ interface CircuitBreaker {
   last_failure_at: string;
   last_success_at: string;
   last_state_change_at: string;
+  last_error?: string;
 }
 
 export default function CircuitBreakersPage() {

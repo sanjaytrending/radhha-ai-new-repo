@@ -7,7 +7,7 @@ export async function getCircuitState(hotelId: string, circuitName: string): Pro
     hotelId,
     'SELECT * FROM circuit_breaker_states WHERE hotel_id = $1 AND circuit_name = $2',
     [hotelId, circuitName]
-  ))[0];
+  )).rows[0];
 
   if (!cb) {
     cb = await createCircuitBreaker(hotelId, circuitName);
@@ -30,7 +30,7 @@ export async function getCircuitState(hotelId: string, circuitName: string): Pro
        WHERE e.hotel_id = $1 AND l.created_at > NOW() - INTERVAL '5 minutes' AND l.status = 'success'`,
       [hotelId]
     );
-    if (Number(recent[0]?.cnt || 0) >= (cb.half_open_max_requests || 3)) {
+    if (Number(recent.rows[0]?.cnt || 0) >= (cb.half_open_max_requests || 3)) {
       await transitionTo(hotelId, circuitName, 'closed');
     }
   }
@@ -43,7 +43,7 @@ export async function recordFailure(hotelId: string, circuitName: string): Promi
     hotelId,
     'SELECT * FROM circuit_breaker_states WHERE hotel_id = $1 AND circuit_name = $2',
     [hotelId, circuitName]
-  ))[0];
+  )).rows[0];
 
   if (!cb) return;
 
@@ -68,7 +68,7 @@ export async function recordSuccess(hotelId: string, circuitName: string): Promi
     hotelId,
     'SELECT * FROM circuit_breaker_states WHERE hotel_id = $1 AND circuit_name = $2',
     [hotelId, circuitName]
-  ))[0];
+  )).rows[0];
 
   if (!cb) return;
 
@@ -80,7 +80,8 @@ export async function recordSuccess(hotelId: string, circuitName: string): Promi
 }
 
 export async function getCircuitBreakers(hotelId: string): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM circuit_breaker_states WHERE hotel_id = $1 ORDER BY updated_at DESC', [hotelId]);
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM circuit_breaker_states WHERE hotel_id = $1 ORDER BY updated_at DESC', [hotelId]);
+  return result.rows;
 }
 
 async function createCircuitBreaker(hotelId: string, circuitName: string): Promise<any> {
@@ -89,7 +90,7 @@ async function createCircuitBreaker(hotelId: string, circuitName: string): Promi
     `INSERT INTO circuit_breaker_states (hotel_id, circuit_name) VALUES ($1, $2) RETURNING *`,
     [hotelId, circuitName]
   );
-  return result[0];
+  return result.rows[0];
 }
 
 async function transitionTo(hotelId: string, circuitName: string, newState: CircuitState): Promise<void> {

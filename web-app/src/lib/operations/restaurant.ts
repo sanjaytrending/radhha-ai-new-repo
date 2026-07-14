@@ -134,11 +134,11 @@ export const restaurantService = {
     const updates: string[] = [];
     const params: any[] = [];
     let idx = 1;
-    for (const [key, value] of Object.entries(data)) {
-      if (value !== undefined) {
-        if (key === 'items') value = JSON.stringify(value);
+    for (const [key, rawValue] of Object.entries(data)) {
+      if (rawValue !== undefined) {
+        const val = key === 'items' ? JSON.stringify(rawValue) : rawValue;
         updates.push(`${key} = $${idx++}`);
-        params.push(value);
+        params.push(val);
       }
     }
     if (updates.length === 0) throw new Error('No fields');

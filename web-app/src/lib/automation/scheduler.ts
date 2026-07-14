@@ -51,7 +51,7 @@ export async function createScheduledJob(params: {
       params.createdBy || null,
     ]
   );
-  return result[0];
+  return result.rows[0];
 }
 
 export async function getScheduledJobs(hotelId: string, opts?: { status?: string; jobType?: string }): Promise<ScheduledJob[]> {
@@ -60,12 +60,13 @@ export async function getScheduledJobs(hotelId: string, opts?: { status?: string
   let idx = 2;
   if (opts?.status) { conditions.push(`status = $${idx++}`); params.push(opts.status); }
   if (opts?.jobType) { conditions.push(`job_type = $${idx++}`); params.push(opts.jobType); }
-  return db.tenantQuery<any>(hotelId, `SELECT * FROM scheduled_jobs WHERE ${conditions.join(' AND ')} ORDER BY priority DESC, created_at DESC`, params);
+  const result = await db.tenantQuery<any>(hotelId, `SELECT * FROM scheduled_jobs WHERE ${conditions.join(' AND ')} ORDER BY priority DESC, created_at DESC`, params);
+  return result.rows;
 }
 
 export async function getScheduledJobById(hotelId: string, id: string): Promise<ScheduledJob | null> {
   const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM scheduled_jobs WHERE id = $1', [id]);
-  return result[0] || null;
+  return result.rows[0] || null;
 }
 
 export async function updateScheduledJob(hotelId: string, id: string, updates: Partial<ScheduledJob>): Promise<void> {
@@ -87,7 +88,8 @@ export async function updateJobStatus(hotelId: string, id: string, status: Sched
 }
 
 export async function getJobExecutions(hotelId: string, jobId: string, limit = 50): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM scheduled_job_executions WHERE job_id = $1 ORDER BY created_at DESC LIMIT $2', [jobId, limit]);
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM scheduled_job_executions WHERE job_id = $1 ORDER BY created_at DESC LIMIT $2', [jobId, limit]);
+  return result.rows;
 }
 
 export async function recordJobExecution(params: {

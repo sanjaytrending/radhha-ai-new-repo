@@ -66,7 +66,7 @@ export async function createWorkflow(params: {
      VALUES ($1, $2, $3, $4, $5) RETURNING *`,
     [params.hotelId, params.name, params.description || null, params.category || 'general', params.createdBy]
   );
-  const definition = def[0];
+  const definition = def.rows[0];
   await createWorkflowVersion(definition.id, 1, params.steps, params.edges || [], params.variables || {}, params.config || {}, params.createdBy);
   return definition;
 }
@@ -80,7 +80,7 @@ export async function createWorkflowVersion(
      VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb, $7) RETURNING *`,
     [workflowId, version, JSON.stringify(steps), JSON.stringify(edges), JSON.stringify(variables), JSON.stringify(config), createdBy]
   );
-  return result[0];
+  return result.rows[0];
 }
 
 export async function getWorkflows(hotelId: string, opts?: { status?: string; category?: string }): Promise<WorkflowDefinition[]> {
@@ -89,21 +89,22 @@ export async function getWorkflows(hotelId: string, opts?: { status?: string; ca
   let idx = 2;
   if (opts?.status) { conditions.push(`status = $${idx++}`); params.push(opts.status); }
   if (opts?.category) { conditions.push(`category = $${idx++}`); params.push(opts.category); }
-  return db.tenantQuery<any>(hotelId, `SELECT * FROM workflow_definitions WHERE ${conditions.join(' AND ')} ORDER BY updated_at DESC`, params);
+  const result = await db.tenantQuery<any>(hotelId, `SELECT * FROM workflow_definitions WHERE ${conditions.join(' AND ')} ORDER BY updated_at DESC`, params);
+  return result.rows;
 }
 
 export async function getWorkflowById(hotelId: string, id: string): Promise<WorkflowDefinition | null> {
   const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM workflow_definitions WHERE id = $1', [id]);
-  return result[0] || null;
+  return result.rows[0] || null;
 }
 
 export async function getWorkflowVersion(workflowId: string, version?: number): Promise<WorkflowVersion | null> {
   if (version) {
     const result = await db.query<any>('SELECT * FROM workflow_versions WHERE workflow_id = $1 AND version = $2', [workflowId, version]);
-    return result[0] || null;
+    return result.rows[0] || null;
   }
   const result = await db.query<any>('SELECT * FROM workflow_versions WHERE workflow_id = $1 ORDER BY version DESC LIMIT 1', [workflowId]);
-  return result[0] || null;
+  return result.rows[0] || null;
 }
 
 export async function updateWorkflowStatus(hotelId: string, id: string, status: string): Promise<void> {
@@ -132,7 +133,7 @@ export async function executeWorkflow(params: {
       params.createdBy || null,
     ]
   );
-  const executionId = execution[0].id;
+  const executionId = execution.rows[0].id;
 
   // Process steps asynchronously (fire and forget in this context)
   processWorkflowSteps(executionId, version.steps, version.edges, params.hotelId).catch(console.error);
@@ -225,10 +226,10 @@ async function executeStep(executionId: string, step: WorkflowStep, attempt: num
 
     await db.query(
       `UPDATE workflow_step_attempts SET status = 'completed', output = $1::jsonb, completed_at = NOW(), duration_ms = EXTRACT(EPOCH FROM (NOW() - started_at))::INT * 1000 WHERE id = $2`,
-      [JSON.stringify(output), record[0].id]
+      [JSON.stringify(output), record.rows[0].id]
     );
 
-    return { ...record[0], status: 'completed', output };
+    return { ...record.rows[0], status: 'completed', output };
   } catch (err: any) {
     await db.query(
       `UPDATE workflow_step_attempts SET status = 'failed', error_message = $1, completed_at = NOW() WHERE execution_id = $2 AND step_id = $3 AND attempt_number = $4`,
@@ -243,15 +244,17 @@ export async function getExecutions(hotelId: string, workflowId?: string, limit 
   const params: any[] = [hotelId];
   let idx = 2;
   if (workflowId) { conditions.push(`workflow_id = $${idx++}`); params.push(workflowId); }
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     hotelId,
     `SELECT * FROM workflow_executions WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`,
     [...params, limit]
   );
+  return result.rows;
 }
 
 export async function getExecutionSteps(executionId: string): Promise<any[]> {
-  return db.query<any>('SELECT * FROM workflow_step_attempts WHERE execution_id = $1 ORDER BY attempt_number ASC, started_at ASC', [executionId]);
+  const result = await db.query<any>('SELECT * FROM workflow_step_attempts WHERE execution_id = $1 ORDER BY attempt_number ASC, started_at ASC', [executionId]);
+  return result.rows;
 }
 
 export async function cancelExecution(hotelId: string, executionId: string): Promise<void> {

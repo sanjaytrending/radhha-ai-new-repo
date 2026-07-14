@@ -15,13 +15,13 @@ export default function SpaPage() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ treatment_id: '', appointment_date: '', appointment_time: '', room_number: '', notes: '' });
 
-  const fetch = useCallback(async () => {
+  const fetchSpa = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
       const [aRes, tRes] = await Promise.all([
-        fetch(`/api/operations/spa/appointments?hotel_id=${hotelId}`),
-        fetch(`/api/operations/spa/treatments?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/spa/appointments?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/spa/treatments?hotel_id=${hotelId}`),
       ]);
       const a = await aRes.json(); const t = await tRes.json();
       if (a.success) setAppointments(a.data || []);
@@ -30,15 +30,15 @@ export default function SpaPage() {
     finally { setLoading(false); }
   }, [hotelId]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchSpa(); }, [fetchSpa]);
 
   const handleCreate = async () => {
     const treatment = treatments.find(t => t.id === formData.treatment_id);
     try {
-      await fetch('/api/operations/spa/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, duration_minutes: treatment?.duration_minutes || 60, total_amount: treatment?.price || 0 }) });
+      await window.fetch('/api/operations/spa/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, duration_minutes: treatment?.duration_minutes || 60, total_amount: treatment?.price || 0 }) });
       setShowForm(false);
       setFormData({ treatment_id: '', appointment_date: '', appointment_time: '', room_number: '', notes: '' });
-      fetch();
+      fetchSpa();
     } catch (err) { console.error(err); }
   };
 
@@ -47,7 +47,7 @@ export default function SpaPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Spa & Wellness" description="Manage spa treatments, appointments, and memberships." onRefresh={fetch} onAdd={() => setShowForm(true)} addLabel="New Appointment" />
+      <PageHeader title="Spa & Wellness" description="Manage spa treatments, appointments, and memberships." onRefresh={fetchSpa} onAdd={() => setShowForm(true)} addLabel="New Appointment" />
 
       <StatsCards cards={[
         { label: "Today's Appointments", value: today.length, icon: <Calendar className="h-4 w-4" />, color: 'text-indigo-600 dark:text-indigo-400' },

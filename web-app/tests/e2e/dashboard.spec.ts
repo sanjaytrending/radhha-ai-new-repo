@@ -11,11 +11,17 @@ test.describe('8. Dashboard & Analytics E2E Suite', () => {
   });
 
   test('Verify KPI Widgets Load Stats on Main Dashboard', async ({ page }) => {
+    // Wait for loader to disappear
+    await expect(page.locator('text=Syncing Property Management System')).not.toBeVisible({ timeout: 15000 });
+
+    // Click Builder Tab
+    await page.click('button:has-text("BUILDER")');
+
     // Assert summary numbers display correctly
     await expect(page.locator('h1')).toBeVisible();
     
     // Check for KPI statistics containers
-    const cards = page.locator('div:has-text("Bookings"), div:has-text("Revenue"), div:has-text("Occupancy")');
+    const cards = page.locator('div:has-text("PMS Status"), div:has-text("Active Revenue"), div:has-text("Setup Actions")');
     await expect(cards.first()).toBeVisible();
   });
 

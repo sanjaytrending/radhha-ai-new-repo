@@ -64,7 +64,6 @@ jobs:
       - name: Set up test database schemas
         run: |
           cd web-app
-          # Create placeholder .env for tests
           cp .env.example .env
           npx tsx scripts/init-db-schema.ts
         env:
@@ -82,6 +81,24 @@ jobs:
           NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
           JWT_SECRET: generate_a_long_random_jwt_secret_string
           INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+
+      - name: Run Phase 10 Security Tests
+        run: |
+          cd web-app
+          npx tsx tests/security/phase10.test.ts
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/radha_ai?schema=public
+          ENCRYPTION_KEY: bc8e72db5a3e9c4c23f81e3d64cde893bfb1f20e49dcb582e1c9a62c5ee15ba3
+          RELAY_SECRET: generate_a_secure_shared_secret_hash_between_servers
+          NEXTAUTH_SECRET: generate_a_long_random_jwt_secret_string
+          JWT_SECRET: generate_a_long_random_jwt_secret_string
+          INTERNAL_API_SECRET: generate_a_long_random_jwt_secret_string
+
+      - name: Run Dependency Security Audit
+        run: |
+          cd web-app
+          npm audit --audit-level=critical
+        continue-on-error: false
 
       - name: Build Web App
         run: |
@@ -115,3 +132,48 @@ jobs:
           context: ./websocket-server
           push: false
           tags: radha-ai-websocket:latest
+
+  secret-scanning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Security Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: false
+
+  sbom-generation:
+    runs-on: ubuntu-latest
+    needs: [validate-and-test, secret-scanning]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: web-app/package-lock.json
+
+      - name: Install Dependencies
+        run: |
+          cd web-app
+          npm ci
+
+      - name: Generate SBOM
+        run: |
+          cd web-app
+          npm run security:sbom
+
+      - name: Upload SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: web-app/security-reports/*.json

@@ -23,20 +23,20 @@ export default function TasksPage() {
   const [loading, setLoading] = useState(true);
   const [deptFilter, setDeptFilter] = useState('');
 
-  const fetch = useCallback(async () => {
+  const fetchTasks = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
       const params = new URLSearchParams({ hotel_id: hotelId });
       if (deptFilter) params.set('department', deptFilter);
-      const res = await fetch(`/api/operations/tasks?${params}`);
+      const res = await window.fetch(`/api/operations/tasks?${params}`);
       const d = await res.json();
       if (d.success) setTasks(d.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, [hotelId, deptFilter]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchTasks(); }, [fetchTasks]);
 
   const pending = tasks.filter(t => t.status === 'pending');
   const inProgress = tasks.filter(t => t.status === 'in_progress');
@@ -44,7 +44,7 @@ export default function TasksPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Task Management" description="Assign and track operational tasks across departments." onRefresh={fetch} />
+      <PageHeader title="Task Management" description="Assign and track operational tasks across departments." onRefresh={fetchTasks} />
 
       <StatsCards cards={[
         { label: 'Pending', value: pending.length, icon: <Clock className="h-4 w-4" />, color: 'text-amber-600 dark:text-amber-400' },

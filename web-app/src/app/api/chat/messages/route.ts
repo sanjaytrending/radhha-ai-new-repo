@@ -217,35 +217,21 @@ export async function POST(req: Request) {
     }
 
     // 4. Save Staff Reply in database under client-specific RLS transaction scope
-    const pgClient = await db.getClient();
-    let savedMsg;
+    const savedMsg = await saveMessage(
+      conversation_id,
+      'staff',
+      sender_name,
+      message,
+      null,
+      { staff_id },
+      'queued',
+      message_uuid || null,
+      idempotency_key || null,
+      sessionHotelId // Pass knownHotelId to avoid lookup query
+    );
 
-    try {
-      await pgClient.query('BEGIN');
-      await pgClient.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [sessionHotelId]);
-
-      savedMsg = await saveMessage(
-        conversation_id,
-        'staff',
-        sender_name,
-        message,
-        null,
-        { staff_id },
-        'queued',
-        message_uuid || null,
-        idempotency_key || null
-      );
-
-      // Update conversation state to waiting_for_guest (since staff replied)
-      await updateConversationStatus(conversation_id, 'waiting_for_guest');
-
-      await pgClient.query('COMMIT');
-    } catch (dbErr) {
-      await pgClient.query('ROLLBACK');
-      throw dbErr;
-    } finally {
-      pgClient.release();
-    }
+    // Update conversation state to waiting_for_guest (since staff replied)
+    await updateConversationStatus(conversation_id, 'waiting_for_guest');
 
     // 5. Broadcast the message to dashboard staff instances
     await relaySocketEvent(sessionHotelId, 'new_message', {

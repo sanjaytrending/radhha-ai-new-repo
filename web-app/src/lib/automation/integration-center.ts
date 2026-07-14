@@ -13,7 +13,7 @@ export async function createEndpoint(params: {
   timeoutMs?: number; retryPolicy?: Record<string, any>;
   headers?: Record<string, any>; createdBy?: string;
 }): Promise<any> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     params.hotelId,
     `INSERT INTO integration_endpoints (hotel_id, name, description, type, provider, base_url, auth_type, auth_config, rate_limit, timeout_ms, retry_policy, headers, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb, $12::jsonb, $13) RETURNING *`,
@@ -25,16 +25,21 @@ export async function createEndpoint(params: {
       JSON.stringify(params.headers || {}), params.createdBy || null,
     ]
   );
+  return result.rows[0];
 }
 
 export async function getEndpoints(hotelId: string, type?: EndpointType): Promise<any[]> {
-  if (type) return db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints WHERE hotel_id = $1 AND type = $2 ORDER BY created_at DESC', [hotelId, type]);
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints ORDER BY created_at DESC');
+  if (type) {
+    const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints WHERE hotel_id = $1 AND type = $2 ORDER BY created_at DESC', [hotelId, type]);
+    return res.rows;
+  }
+  const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints ORDER BY created_at DESC');
+  return res.rows;
 }
 
 export async function getEndpointById(hotelId: string, id: string): Promise<any | null> {
   const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints WHERE id = $1', [id]);
-  return result[0] || null;
+  return result.rows[0] || null;
 }
 
 export async function updateEndpoint(hotelId: string, id: string, updates: any): Promise<void> {
@@ -60,11 +65,12 @@ export async function callEndpoint(params: {
   hotelId: string; endpointId: string;
   method?: string; path?: string; body?: any; headers?: Record<string, any>;
 }): Promise<{ status: IntegrationStatus; responseStatus?: number; responseBody?: string; durationMs: number; logId: string }> {
-  const endpoint = (await db.tenantQuery<any>(params.hotelId, 'SELECT * FROM integration_endpoints WHERE id = $1', [params.endpointId]))[0];
+  const { hotelId, endpointId, method = 'GET', path, body, headers } = params;
+  const endpointRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_endpoints WHERE id = $1', [endpointId]);
+  const endpoint = endpointRes.rows[0];
   if (!endpoint) throw new Error('Endpoint not found');
 
-  const url = `${endpoint.base_url || ''}${params.path || ''}`;
-  const method = params.method || 'GET';
+  const url = `${endpoint.base_url || ''}${path || ''}`;
   const startTime = Date.now();
   let integrationStatus: IntegrationStatus = 'success';
   let responseStatus: number | undefined;
@@ -75,7 +81,7 @@ export async function callEndpoint(params: {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), endpoint.timeout_ms || 30000);
 
-    const fetchHeaders: Record<string, string> = { ...(endpoint.headers || {}), ...(params.headers || {}) };
+    const fetchHeaders: Record<string, string> = { ...(endpoint.headers || {}), ...(headers || {}) };
     if (endpoint.auth_type === 'bearer' && endpoint.auth_config?.token) {
       fetchHeaders['Authorization'] = `Bearer ${endpoint.auth_config.token}`;
     }
@@ -109,23 +115,27 @@ export async function callEndpoint(params: {
   const durationMs = Date.now() - startTime;
 
   const log = await db.tenantQuery<any>(
-    params.hotelId,
+    hotelId,
     `INSERT INTO integration_logs (endpoint_id, hotel_id, direction, request_method, request_url, request_body, response_status, response_body, status, error_message, duration_ms, correlation_id)
      VALUES ($1, $2, 'outbound', $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
     [
-      params.endpointId, params.hotelId, method, url,
+      endpointId, hotelId, method, url,
       body ? JSON.stringify(body) : null, responseStatus,
       responseBody || null, integrationStatus, errorMessage || null,
       durationMs, generateCorrelationId(),
     ]
   );
 
-  return { status: integrationStatus, responseStatus, responseBody, durationMs, logId: log[0].id };
+  return { status: integrationStatus, responseStatus, responseBody, durationMs, logId: log.rows[0].id };
 }
 
 export async function getIntegrationLogs(hotelId: string, endpointId?: string, limit = 100): Promise<any[]> {
-  if (endpointId) return db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_logs WHERE hotel_id = $1 AND endpoint_id = $2 ORDER BY created_at DESC LIMIT $3', [hotelId, endpointId, limit]);
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_logs WHERE hotel_id = $1 ORDER BY created_at DESC LIMIT $2', [hotelId, limit]);
+  if (endpointId) {
+    const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_logs WHERE hotel_id = $1 AND endpoint_id = $2 ORDER BY created_at DESC LIMIT $3', [hotelId, endpointId, limit]);
+    return res.rows;
+  }
+  const res = await db.tenantQuery<any>(hotelId, 'SELECT * FROM integration_logs WHERE hotel_id = $1 ORDER BY created_at DESC LIMIT $2', [hotelId, limit]);
+  return res.rows;
 }
 
 // -- API Keys --
@@ -151,11 +161,12 @@ export async function createApiKey(params: {
     ]
   );
 
-  return { id: result[0].id, key: rawKey, keyPrefix: prefix };
+  return { id: result.rows[0].id, key: rawKey, keyPrefix: prefix };
 }
 
 export async function getApiKeys(hotelId: string): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, "SELECT id, name, key_prefix, permissions, scopes, rate_limit, expires_at, last_used_at, status, created_at FROM integration_api_keys WHERE hotel_id = $1 ORDER BY created_at DESC", [hotelId]);
+  const result = await db.tenantQuery<any>(hotelId, "SELECT id, name, key_prefix, permissions, scopes, rate_limit, expires_at, last_used_at, status, created_at FROM integration_api_keys WHERE hotel_id = $1 ORDER BY created_at DESC", [hotelId]);
+  return result.rows;
 }
 
 export async function revokeApiKey(hotelId: string, id: string): Promise<void> {

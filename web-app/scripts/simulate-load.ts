@@ -280,7 +280,7 @@ async function startLoadTest() {
   const nextProcess = spawn('npx', ['next', 'dev', '-p', '3009'], {
     shell: true,
     cwd: process.cwd(),
-    env: { ...process.env, SKIP_ENV_VALIDATION: 'true' }
+    env: { ...process.env, RELAY_SOCKET_SERVER_URL: 'http://localhost:4009', SKIP_ENV_VALIDATION: 'true' }
   });
 
   // Spawning WebSockets server
@@ -291,10 +291,15 @@ async function startLoadTest() {
     env: { ...process.env, PORT: '4009' } // Pass port 4009 to websocket server
   });
 
+  nextProcess.stdout.on('data', (data) => console.log(`[Next.js stdout] ${data.toString().trim()}`));
+  nextProcess.stderr.on('data', (data) => console.error(`[Next.js stderr] ${data.toString().trim()}`));
+  wsProcess.stdout.on('data', (data) => console.log(`[WS stdout] ${data.toString().trim()}`));
+  wsProcess.stderr.on('data', (data) => console.error(`[WS stderr] ${data.toString().trim()}`));
+
   try {
     // Wait for boot
-    await pollUrl('http://localhost:3009', 30000);
-    await pollUrl('http://localhost:4009', 30000);
+    await pollUrl('http://localhost:3009', 60000);
+    await pollUrl('http://localhost:4009', 60000);
     console.log('[Spawn] Servers are online and ready for load simulation.');
 
     // 1. Forge NextAuth dynamic session cookie JWT

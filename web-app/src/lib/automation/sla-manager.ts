@@ -13,7 +13,7 @@ export async function createSLAPolicy(params: {
   businessHoursOnly?: boolean; businessHours?: Record<string, any>;
   notificationChannels?: string[]; createdBy?: string;
 }): Promise<any> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     params.hotelId,
     `INSERT INTO sla_policies (hotel_id, name, description, entity_type, priority, response_time_minutes, resolution_time_minutes, escalation_rule, business_hours_only, business_hours, notification_channels, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12) RETURNING *`,
@@ -28,10 +28,12 @@ export async function createSLAPolicy(params: {
       params.createdBy || null,
     ]
   );
+  return result.rows[0];
 }
 
 export async function getSLAPolicies(hotelId: string): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_policies ORDER BY created_at DESC');
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_policies ORDER BY created_at DESC');
+  return result.rows;
 }
 
 export async function updateSLAPolicy(hotelId: string, id: string, updates: any): Promise<void> {
@@ -52,7 +54,8 @@ export async function updateSLAPolicy(hotelId: string, id: string, updates: any)
 export async function startSLATracking(params: {
   hotelId: string; slaPolicyId: string; entityType: string; entityId: string;
 }): Promise<string> {
-  const policy = (await db.tenantQuery<any>(params.hotelId, 'SELECT * FROM sla_policies WHERE id = $1', [params.slaPolicyId]))[0];
+  const policyRes = await db.tenantQuery<any>(params.hotelId, 'SELECT * FROM sla_policies WHERE id = $1', [params.slaPolicyId]);
+  const policy = policyRes.rows[0];
   if (!policy) throw new Error('SLA policy not found');
 
   const now = new Date();
@@ -65,11 +68,12 @@ export async function startSLATracking(params: {
      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [params.slaPolicyId, params.hotelId, params.entityType, params.entityId, responseDeadline.toISOString(), resolutionDeadline.toISOString()]
   );
-  return result[0].id;
+  return result.rows[0].id;
 }
 
 export async function markFirstResponse(hotelId: string, trackingId: string): Promise<void> {
-  const track = (await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_tracking WHERE id = $1', [trackingId]))[0];
+  const trackRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_tracking WHERE id = $1', [trackingId]);
+  const track = trackRes.rows[0];
   if (!track || track.first_response_at) return;
 
   const breached = new Date() > new Date(track.response_deadline);
@@ -83,7 +87,8 @@ export async function markFirstResponse(hotelId: string, trackingId: string): Pr
 }
 
 export async function resolveSLATracking(hotelId: string, trackingId: string): Promise<void> {
-  const track = (await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_tracking WHERE id = $1', [trackingId]))[0];
+  const trackRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_tracking WHERE id = $1', [trackingId]);
+  const track = trackRes.rows[0];
   if (!track) return;
 
   const resolutionBreached = new Date() > new Date(track.resolution_deadline);
@@ -114,7 +119,7 @@ async function recordBreach(hotelId: string, trackingId: string, policyId: strin
     type: 'system_alert',
     message: `SLA breach: ${breachType} deadline missed for tracking ${trackingId}`,
     entityType: 'sla_breach',
-    entityId: breach[0].id,
+    entityId: breach.rows[0].id,
   });
 }
 
@@ -124,23 +129,25 @@ export async function getSLATracking(hotelId: string, opts?: { status?: string; 
   let idx = 2;
   if (opts?.status) { conditions.push(`t.status = $${idx++}`); params.push(opts.status); }
   if (opts?.entityType) { conditions.push(`t.entity_type = $${idx++}`); params.push(opts.entityType); }
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     hotelId,
     `SELECT t.*, p.name AS policy_name, p.priority FROM sla_tracking t
      JOIN sla_policies p ON p.id = t.sla_policy_id
      WHERE ${conditions.join(' AND ')} ORDER BY t.created_at DESC LIMIT $${idx}`,
     [...params, opts?.limit || 50]
   );
+  return result.rows;
 }
 
 export async function getSLABreaches(hotelId: string, limit = 50): Promise<any[]> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     hotelId,
     `SELECT b.*, p.name AS policy_name, p.priority FROM sla_breaches b
      JOIN sla_policies p ON p.id = b.sla_policy_id
      WHERE b.hotel_id = $1 ORDER BY b.created_at DESC LIMIT $2`,
     [hotelId, limit]
   );
+  return result.rows;
 }
 
 function calculateDeadline(from: Date, minutes: number, policy: any): Date {

@@ -29,29 +29,29 @@ export default function LaundryPage() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ request_type: 'guest_laundry', service_type: 'wash', items: '', special_instructions: '', pickup_location: '', delivery_location: '', notes: '' });
 
-  const fetch = useCallback(async () => {
+  const fetchLaundry = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/operations/laundry?hotel_id=${hotelId}`);
+      const res = await window.fetch(`/api/operations/laundry?hotel_id=${hotelId}`);
       const d = await res.json();
       if (d.success) setRequests(d.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, [hotelId]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchLaundry(); }, [fetchLaundry]);
 
   const handleCreate = async () => {
     try {
-      await fetch('/api/operations/laundry', {
+      await window.fetch('/api/operations/laundry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hotel_id: hotelId, ...formData, total_items: formData.items.split(',').length, items: formData.items.split(',').map((i: string) => ({ name: i.trim() })) }),
       });
       setShowForm(false);
       setFormData({ request_type: 'guest_laundry', service_type: 'wash', items: '', special_instructions: '', pickup_location: '', delivery_location: '', notes: '' });
-      fetch();
+      fetchLaundry();
     } catch (err) { console.error(err); }
   };
 
@@ -61,7 +61,7 @@ export default function LaundryPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Laundry Management" description="Track guest laundry, hotel linen, and uniform washing." onRefresh={fetch} onAdd={() => setShowForm(true)} addLabel="New Request" />
+      <PageHeader title="Laundry Management" description="Track guest laundry, hotel linen, and uniform washing." onRefresh={fetchLaundry} onAdd={() => setShowForm(true)} addLabel="New Request" />
 
       <StatsCards cards={[
         { label: 'Pending', value: pending.length, icon: <Clock className="h-4 w-4" />, color: 'text-amber-600 dark:text-amber-400' },

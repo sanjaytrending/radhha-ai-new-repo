@@ -6,6 +6,10 @@ import {
   getCachedSessionValidity,
   setCachedSessionValidity,
 } from './lib/redis/cache';
+import { rateLimiter } from './lib/security/rate-limiter';
+import { RATE_LIMIT_RULES, getRateLimitKey, getIpRateLimitKey } from './lib/security/rate-limiter-config';
+import { analyzeUserAgent, checkRequestPattern, checkReputation, updateReputation } from './lib/security/bot-detection';
+import { logSecurityEvent } from './lib/security/audit';
 
 // Define endpoints matching role access matrices
 const MANAGER_ROUTES = ['/api/analytics', '/dashboard/analytics', '/api/settings', '/dashboard/settings'];
@@ -265,7 +269,39 @@ export async function proxy(req: NextRequest) {
   }
 
 
-  // 6. Security HTTP Headers injection
+  // 6. Rate Limiting & Bot Detection
+  if (!pathname.startsWith('/_next') && !pathname.startsWith('/api/health')) {
+    const ipRateKey = `proxy:ip:${clientIp}`;
+    const ipLimited = !(await rateLimiter.isAllowed(ipRateKey, 300, 60, null));
+    if (ipLimited) {
+      logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'rate_limit_violation', 'medium', clientIp, { path: pathname, reason: 'IP rate limit exceeded in proxy' });
+      return new NextResponse(JSON.stringify({ error: 'Rate limit exceeded. Please slow down.' }), { status: 429, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    const uaResult = analyzeUserAgent(req.headers.get('user-agent') || '');
+    if (uaResult.isBot) {
+      await updateReputation(clientIp, true, true, token?.hotel_id as string || null);
+      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    const pathCheck = checkRequestPattern(clientIp, pathname, method);
+    if (pathCheck.isAbusive) {
+      logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'api_abuse_detected', 'high', clientIp, { path: pathname, reason: pathCheck.reason });
+      await updateReputation(clientIp, true, true, token?.hotel_id as string || null);
+      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    const rep = await checkReputation(clientIp, token?.hotel_id as string || null);
+    if (rep.isBlocked) {
+      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    if (uaResult.isSuspicious) {
+      await updateReputation(clientIp, false, true, token?.hotel_id as string || null);
+    }
+  }
+
+  // 7. Security HTTP Headers injection
   const response = NextResponse.next({
     request: {
       headers: requestHeaders,
@@ -299,7 +335,21 @@ export async function proxy(req: NextRequest) {
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
-  response.headers.set('Cross-Origin-Embedder-Policy', 'unsafe-none');
+  response.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+
+  // CSP Report-To / report-uri for violation monitoring
+  if (!isDev) {
+    const reportUri = `${url.origin}/api/security/csp-report`;
+    response.headers.set(
+      'Content-Security-Policy',
+      `${cspHeaderValue}; report-uri ${reportUri}; report-to csp-endpoint`
+    );
+    response.headers.set('Report-To', JSON.stringify({
+      group: 'csp-endpoint',
+      max_age: 10886400,
+      endpoints: [{ url: reportUri }],
+    }));
+  }
 
   return response;
 }

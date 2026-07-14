@@ -24,13 +24,13 @@ export default function RestaurantPage() {
   const [activeTab, setActiveTab] = useState<'orders' | 'reservations' | 'menu'>('orders');
   const [loading, setLoading] = useState(true);
 
-  const fetch = useCallback(async () => {
+  const fetchRestaurant = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
       const [oRes, rRes] = await Promise.all([
-        fetch(`/api/operations/restaurant/orders?hotel_id=${hotelId}`),
-        fetch(`/api/operations/restaurant/reservations?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/restaurant/orders?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/restaurant/reservations?hotel_id=${hotelId}`),
       ]);
       const o = await oRes.json();
       const r = await rRes.json();
@@ -40,7 +40,7 @@ export default function RestaurantPage() {
     finally { setLoading(false); }
   }, [hotelId]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchRestaurant(); }, [fetchRestaurant]);
 
   const pendingOrders = orders.filter(o => o.status === 'pending' || o.status === 'confirmed');
   const preparing = orders.filter(o => o.status === 'preparing');
@@ -48,7 +48,7 @@ export default function RestaurantPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Restaurant POS" description="Manage orders, reservations, and menu items." onRefresh={fetch} />
+      <PageHeader title="Restaurant POS" description="Manage orders, reservations, and menu items." onRefresh={fetchRestaurant} />
 
       <StatsCards cards={[
         { label: 'Pending Orders', value: pendingOrders.length, icon: <Clock className="h-4 w-4" />, color: 'text-amber-600 dark:text-amber-400' },

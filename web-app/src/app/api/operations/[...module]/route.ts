@@ -34,7 +34,7 @@ const MODULE_SERVICES: Record<string, any> = {
   staff: null,
 };
 
-const MODULE_HELPERS: Record<string, { listFn: string; getFn: string; createFn: string; updateFn: string }> = {
+const MODULE_HELPERS: Record<string, { listFn: string; getFn: string | null; createFn: string | null; updateFn: string | null }> = {
   'laundry': { listFn: 'list', getFn: 'get', createFn: 'create', updateFn: 'update' },
   'lost-found': { listFn: 'list', getFn: 'get', createFn: 'create', updateFn: 'update' },
   'restaurant-menus': { listFn: 'listMenus', getFn: null, createFn: 'createMenu', updateFn: 'updateMenu' },
@@ -117,13 +117,14 @@ async function verifyAuth(req: NextRequest): Promise<{ token: any; hotelId: stri
   return { token, hotelId };
 }
 
-export async function GET(req: NextRequest, { params }: { params: { module: string[] } }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ module: string[] }> }) {
   try {
     const auth = await verifyAuth(req);
     if (auth instanceof NextResponse) return auth;
     const { hotelId } = auth;
 
-    const moduleName = getModuleName(params.module);
+    const resolvedParams = await params;
+    const moduleName = getModuleName(resolvedParams.module);
     if (!moduleName) return NextResponse.json({ error: 'Invalid module' }, { status: 400 });
 
     if (moduleName === 'staff') {
@@ -165,14 +166,15 @@ export async function GET(req: NextRequest, { params }: { params: { module: stri
   }
 }
 
-export async function POST(req: NextRequest, { params }: { params: { module: string[] } }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ module: string[] }> }) {
   try {
     const auth = await verifyAuth(req);
     if (auth instanceof NextResponse) return auth;
     const { hotelId, token } = auth;
     const userId = (token as any).id;
 
-    const moduleName = getModuleName(params.module);
+    const resolvedParams = await params;
+    const moduleName = getModuleName(resolvedParams.module);
     if (!moduleName) return NextResponse.json({ error: 'Invalid module' }, { status: 400 });
 
     const body = await req.json();
@@ -201,14 +203,15 @@ export async function POST(req: NextRequest, { params }: { params: { module: str
   }
 }
 
-export async function PATCH(req: NextRequest, { params }: { params: { module: string[] } }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ module: string[] }> }) {
   try {
     const auth = await verifyAuth(req);
     if (auth instanceof NextResponse) return auth;
     const { hotelId, token } = auth;
     const userId = (token as any).id;
 
-    const moduleName = getModuleName(params.module);
+    const resolvedParams = await params;
+    const moduleName = getModuleName(resolvedParams.module);
     if (!moduleName) return NextResponse.json({ error: 'Invalid module' }, { status: 400 });
 
     const body = await req.json();
@@ -227,13 +230,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { module: st
   }
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { module: string[] } }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ module: string[] }> }) {
   try {
     const auth = await verifyAuth(req);
     if (auth instanceof NextResponse) return auth;
     const { hotelId } = auth;
 
-    const moduleName = getModuleName(params.module);
+    const resolvedParams = await params;
+    const moduleName = getModuleName(resolvedParams.module);
     if (!moduleName) return NextResponse.json({ error: 'Invalid module' }, { status: 400 });
 
     const { searchParams } = new URL(req.url);

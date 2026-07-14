@@ -22,21 +22,22 @@ export async function publishEvent(params: {
       params.priority || 5,
     ]
   );
-  const eventId = event[0].id;
+  const eventId = event.rows[0].id;
 
   // Fire-and-forget delivery to matching subscriptions
-  deliverEvent(event[0]).catch(console.error);
+  deliverEvent(event.rows[0]).catch(console.error);
 
   return eventId;
 }
 
 async function deliverEvent(event: any): Promise<void> {
   try {
-    const subscriptions = await db.query<any>(
+    const subscriptionsRes = await db.query<any>(
       `SELECT * FROM event_bus_subscriptions
        WHERE status = 'active' AND event_type = $1`,
       [event.event_type]
     );
+    const subscriptions = subscriptionsRes.rows || [];
 
     for (const sub of subscriptions) {
       try {
@@ -139,7 +140,7 @@ export async function createSubscription(params: {
   filters?: Record<string, any>; retryPolicy?: Record<string, any>;
   rateLimit?: number; createdBy?: string;
 }): Promise<any> {
-  return db.tenantQuery<any>(
+  const result = await db.tenantQuery<any>(
     params.hotelId,
     `INSERT INTO event_bus_subscriptions (hotel_id, name, description, event_type, event_pattern, destination_type, destination_config, filters, retry_policy, rate_limit, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11) RETURNING *`,
@@ -151,10 +152,12 @@ export async function createSubscription(params: {
       params.rateLimit || null, params.createdBy || null,
     ]
   );
+  return result.rows[0];
 }
 
 export async function getSubscriptions(hotelId: string): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_subscriptions ORDER BY created_at DESC');
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_subscriptions ORDER BY created_at DESC');
+  return result.rows;
 }
 
 export async function updateSubscription(hotelId: string, id: string, updates: any): Promise<void> {
@@ -175,15 +178,18 @@ export async function getEvents(hotelId: string, opts?: { eventType?: string; li
   const params: any[] = [hotelId];
   let idx = 2;
   if (opts?.eventType) { conditions.push(`event_type = $${idx++}`); params.push(opts.eventType); }
-  return db.tenantQuery<any>(hotelId, `SELECT * FROM event_bus_events WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`, [...params, opts?.limit || 100]);
+  const result = await db.tenantQuery<any>(hotelId, `SELECT * FROM event_bus_events WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`, [...params, opts?.limit || 100]);
+  return result.rows;
 }
 
 export async function getDLQItems(hotelId: string, limit = 50): Promise<any[]> {
-  return db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_dlq WHERE status = $1 ORDER BY created_at DESC LIMIT $2', ['pending', limit]);
+  const result = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_dlq WHERE status = $1 ORDER BY created_at DESC LIMIT $2', ['pending', limit]);
+  return result.rows;
 }
 
 export async function retryDLQItem(hotelId: string, id: string): Promise<void> {
-  const item = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_dlq WHERE id = $1', [id]);
+  const itemRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_dlq WHERE id = $1', [id]);
+  const item = itemRes.rows;
   if (!item[0]) return;
   await db.tenantQuery(hotelId, "UPDATE event_bus_dlq SET status = 'resolved', resolved_at = NOW() WHERE id = $1", [id]);
   if (item[0].event_id) {
@@ -192,7 +198,8 @@ export async function retryDLQItem(hotelId: string, id: string): Promise<void> {
 }
 
 export async function replayEvent(hotelId: string, eventId: string): Promise<string> {
-  const event = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_events WHERE id = $1', [eventId]);
+  const eventRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM event_bus_events WHERE id = $1', [eventId]);
+  const event = eventRes.rows;
   if (!event[0]) throw new Error('Event not found');
   const newId = await publishEvent({
     hotelId,
@@ -212,5 +219,9 @@ export async function getDLQStats(hotelId: string): Promise<{ pending: number; r
     db.tenantQuery(hotelId, "SELECT COUNT(*) c FROM event_bus_dlq WHERE status='resolved'"),
     db.tenantQuery(hotelId, "SELECT COUNT(*) c FROM event_bus_dlq WHERE status='dead'"),
   ]);
-  return { pending: Number(pending[0]?.c || 0), resolved: Number(resolved[0]?.c || 0), dead: Number(dead[0]?.c || 0) };
+  return {
+    pending: Number(pending.rows[0]?.c || 0),
+    resolved: Number(resolved.rows[0]?.c || 0),
+    dead: Number(dead.rows[0]?.c || 0),
+  };
 }

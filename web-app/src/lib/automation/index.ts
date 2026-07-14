@@ -36,14 +36,15 @@ export interface AutomationStats {
 export async function getMissedJobs(hotelId?: string): Promise<any[]> {
   const hid = hotelId || (await getSessionHotelId());
   if (!hid) return [];
-  return db.tenantQuery(hid, `SELECT * FROM scheduled_job_executions WHERE status = 'missed' ORDER BY created_at DESC LIMIT 50`);
+  const result = await db.tenantQuery(hid, `SELECT * FROM scheduled_job_executions WHERE status = 'missed' ORDER BY created_at DESC LIMIT 50`);
+  return result.rows;
 }
 
 export async function recoverMissedJobs(hotelId?: string): Promise<number> {
   const hid = hotelId || (await getSessionHotelId());
   if (!hid) return 0;
   const result = await db.tenantQuery(hid, `UPDATE scheduled_jobs SET status = 'active', next_run_at = NOW() WHERE status = 'failed' AND job_type IN ('cron', 'recurring') RETURNING id`);
-  return result?.length || 0;
+  return result.rowCount || 0;
 }
 
 export async function getAutomationStats(hotelId?: string): Promise<AutomationStats> {
@@ -71,7 +72,7 @@ export async function getAutomationStats(hotelId?: string): Promise<AutomationSt
     q(`SELECT COUNT(*) FILTER (WHERE state='open') open FROM circuit_breaker_states`),
   ]);
 
-  const row = (r: any) => r?.[0] || {};
+  const row = (r: any) => r?.rows?.[0] || {};
 
   return {
     workflows: { total: Number(row(workflows).total) || 0, active: Number(row(workflows).active) || 0, failed: Number(row(workflows).failed) || 0 },

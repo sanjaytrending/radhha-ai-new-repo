@@ -16,13 +16,13 @@ export default function VehiclesPage() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ vehicle_name: '', make: '', model: '', year: '', license_plate: '', vehicle_type: 'sedan', capacity: '4', fuel_type: 'petrol', color: '', notes: '' });
 
-  const fetch = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
       const [vRes, bRes] = await Promise.all([
-        fetch(`/api/operations/vehicles?hotel_id=${hotelId}`),
-        fetch(`/api/operations/vehicles/bookings?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/vehicles?hotel_id=${hotelId}`),
+        window.fetch(`/api/operations/vehicles/bookings?hotel_id=${hotelId}`),
       ]);
       const v = await vRes.json(); const b = await bRes.json();
       if (v.success) setVehicles(v.data || []);
@@ -31,14 +31,14 @@ export default function VehiclesPage() {
     finally { setLoading(false); }
   }, [hotelId]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const handleCreate = async () => {
     try {
-      await fetch('/api/operations/vehicles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, year: formData.year ? parseInt(formData.year) : null, capacity: parseInt(formData.capacity) }) });
+      await window.fetch('/api/operations/vehicles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, year: formData.year ? parseInt(formData.year) : null, capacity: parseInt(formData.capacity) }) });
       setShowForm(false);
       setFormData({ vehicle_name: '', make: '', model: '', year: '', license_plate: '', vehicle_type: 'sedan', capacity: '4', fuel_type: 'petrol', color: '', notes: '' });
-      fetch();
+      fetchData();
     } catch (err) { console.error(err); }
   };
 
@@ -48,7 +48,7 @@ export default function VehiclesPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Vehicle Management" description="Manage hotel fleet, vehicle bookings, and expenses." onRefresh={fetch} onAdd={() => setShowForm(true)} addLabel="Add Vehicle" />
+      <PageHeader title="Vehicle Management" description="Manage hotel fleet, vehicle bookings, and expenses." onRefresh={fetchData} onAdd={() => setShowForm(true)} addLabel="Add Vehicle" />
 
       <StatsCards cards={[
         { label: 'Available', value: available.length, icon: <CheckCircle2 className="h-4 w-4" />, color: 'text-emerald-600 dark:text-emerald-400' },

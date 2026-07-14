@@ -24,25 +24,25 @@ export default function TransfersPage() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ transfer_type: 'pickup', flight_number: '', airline: '', arrival_time: '', passenger_count: '1', luggage_count: '1', special_requirements: '', notes: '' });
 
-  const fetch = useCallback(async () => {
+  const fetchTransfers = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/operations/transfers?hotel_id=${hotelId}`);
+      const res = await window.fetch(`/api/operations/transfers?hotel_id=${hotelId}`);
       const d = await res.json();
       if (d.success) setTransfers(d.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, [hotelId]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchTransfers(); }, [fetchTransfers]);
 
   const handleCreate = async () => {
     try {
-      await fetch('/api/operations/transfers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, passenger_count: parseInt(formData.passenger_count), luggage_count: parseInt(formData.luggage_count) }) });
+      await window.fetch('/api/operations/transfers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData, passenger_count: parseInt(formData.passenger_count), luggage_count: parseInt(formData.luggage_count) }) });
       setShowForm(false);
       setFormData({ transfer_type: 'pickup', flight_number: '', airline: '', arrival_time: '', passenger_count: '1', luggage_count: '1', special_requirements: '', notes: '' });
-      fetch();
+      fetchTransfers();
     } catch (err) { console.error(err); }
   };
 
@@ -52,7 +52,7 @@ export default function TransfersPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Airport Transfers" description="Manage guest airport pickups and drops." onRefresh={fetch} onAdd={() => setShowForm(true)} addLabel="New Transfer" />
+      <PageHeader title="Airport Transfers" description="Manage guest airport pickups and drops." onRefresh={fetchTransfers} onAdd={() => setShowForm(true)} addLabel="New Transfer" />
 
       <StatsCards cards={[
         { label: 'Scheduled', value: scheduled.length, icon: <Clock className="h-4 w-4" />, color: 'text-blue-600 dark:text-blue-400' },

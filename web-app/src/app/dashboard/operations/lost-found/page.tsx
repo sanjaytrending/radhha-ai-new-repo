@@ -26,27 +26,27 @@ export default function LostFoundPage() {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ item_name: '', category: 'electronics', description: '', found_location: '', storage_location: '', notes: '' });
 
-  const fetch = useCallback(async () => {
+  const fetchLostFound = useCallback(async () => {
     if (!hotelId) return;
     setLoading(true);
     try {
       const params = new URLSearchParams({ hotel_id: hotelId });
       if (filter) params.set('status', filter);
-      const res = await fetch(`/api/operations/lost-found?${params}`);
+      const res = await window.fetch(`/api/operations/lost-found?${params}`);
       const d = await res.json();
       if (d.success) setItems(d.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, [hotelId, filter]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetchLostFound(); }, [fetchLostFound]);
 
   const handleCreate = async () => {
     try {
-      await fetch('/api/operations/lost-found', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData }) });
+      await window.fetch('/api/operations/lost-found', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel_id: hotelId, ...formData }) });
       setShowForm(false);
       setFormData({ item_name: '', category: 'electronics', description: '', found_location: '', storage_location: '', notes: '' });
-      fetch();
+      fetchLostFound();
     } catch (err) { console.error(err); }
   };
 
@@ -56,7 +56,7 @@ export default function LostFoundPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <PageHeader title="Lost & Found" description="Track found items and manage returns to guests." onRefresh={fetch} onAdd={() => setShowForm(true)} addLabel="Add Item" />
+      <PageHeader title="Lost & Found" description="Track found items and manage returns to guests." onRefresh={fetchLostFound} onAdd={() => setShowForm(true)} addLabel="Add Item" />
 
       <StatsCards cards={[
         { label: 'Unclaimed', value: pending.length, icon: <Clock className="h-4 w-4" />, color: 'text-amber-600 dark:text-amber-400' },
