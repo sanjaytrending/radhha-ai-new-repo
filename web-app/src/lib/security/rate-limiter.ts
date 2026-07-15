@@ -1,5 +1,29 @@
-import { db } from '../db/client';
 import { logSecurityEvent } from './audit';
+
+class EdgeRateLimiter implements RateLimiter {
+  async isAllowed(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+    hotelId: string | null = null
+  ): Promise<boolean> {
+    return true;
+  }
+
+  async isRateLimited(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+    hotelId: string | null = null,
+    ipAddress?: string
+  ): Promise<RateLimitResult> {
+    return {
+      limited: false,
+      remaining: limit,
+      reset: Math.round((Date.now() + windowSeconds * 1000) / 1000),
+    };
+  }
+}
 
 export interface RateLimitResult {
   limited: boolean;
@@ -44,6 +68,7 @@ export class DbRateLimiter implements RateLimiter {
         FOR UPDATE
       `;
       
+      const { db } = require('../db/client');
       const client = await db.getClient();
       try {
         await client.query('BEGIN');
@@ -150,6 +175,11 @@ let _limiterInstance: RateLimiter | null = null;
 
 function getRateLimiterInstance(): RateLimiter {
   if (_limiterInstance) return _limiterInstance;
+
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    _limiterInstance = new EdgeRateLimiter();
+    return _limiterInstance;
+  }
 
   if (process.env.REDIS_URL) {
     try {

@@ -5,9 +5,10 @@
 
 const SOCKET_SERVER_URL = process.env.RELAY_SOCKET_SERVER_URL || process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
 const RELAY_SECRET = process.env.RELAY_SECRET;
-if (!RELAY_SECRET) {
+if (!RELAY_SECRET && process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build' && process.env.SKIP_ENV_VALIDATION !== 'true') {
   throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing.');
 }
+
 
 export type DashboardRelayEvent =
   | 'new_conversation'     /*it can be added as a new conversation and chat history has a data base of atleast 3 months  and delete the past reccord after every 3 months of previous history */

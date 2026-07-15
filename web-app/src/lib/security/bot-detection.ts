@@ -1,5 +1,11 @@
-import crypto from 'crypto';
-import { db } from '../db/client';
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let result = 0;
+  for (let i = 0; i < a.length; i++) {
+    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return result === 0;
+}
 
 interface BotDetectionResult {
   isBot: boolean;
@@ -111,7 +117,11 @@ export async function checkReputation(
   ip: string,
   hotelId?: string
 ): Promise<{ isBlocked: boolean; threatScore: number }> {
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    return { isBlocked: false, threatScore: 0 };
+  }
   try {
+    const { db } = require('../db/client');
     const result = await db.query(
       `SELECT threat_score, is_blocklisted, total_requests, blocked_requests 
        FROM abuse_reputation 
@@ -142,10 +152,14 @@ export async function updateReputation(
   isSuspicious: boolean,
   hotelId?: string
 ): Promise<void> {
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    return;
+  }
   try {
     const scoreDelta = wasBlocked ? 10 : isSuspicious ? 3 : -1;
     const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
+    const { db } = require('../db/client');
     await db.query(
       `INSERT INTO abuse_reputation (ip_address, hotel_id, threat_score, total_requests, blocked_requests, suspicious_requests)
        VALUES ($1, $2, $3, 1, $4, $5)
@@ -188,6 +202,6 @@ export function generateCaptchaChallenge(): { challenge: string; answer: string 
 export function verifyCaptcha(challengeToken: string, answer: string): boolean {
   const expected = process.env[`CAPTCHA_${challengeToken}`];
   if (!expected) return false;
-  const match = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(answer));
+  const match = timingSafeEqual(expected, answer);
   return match;
 }

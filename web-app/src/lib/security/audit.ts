@@ -1,4 +1,3 @@
-import { db } from '../db/client';
 import { relaySocketEvent } from '../socket/relay';
 
 /**
@@ -15,6 +14,10 @@ export function writeAuditLog(
   userAgent: string | null = null,
   metadata: Record<string, any> = {}
 ): void {
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    return;
+  }
+  const { db } = require('../db/client');
   const query = `
     INSERT INTO audit_logs (
       hotel_id, user_id, action, entity_type, entity_id, 
@@ -35,11 +38,11 @@ export function writeAuditLog(
   ];
 
   if (hotelId) {
-    db.tenantQuery(hotelId, query, params).catch((err) => {
+    db.tenantQuery(hotelId, query, params).catch((err: any) => {
       console.error('[Audit Logger Error] Failed writing audit log:', err);
     });
   } else {
-    db.query(query, params).catch((err) => {
+    db.query(query, params).catch((err: any) => {
       console.error('[Audit Logger Error] Failed writing audit log:', err);
     });
   }
@@ -62,6 +65,11 @@ export function logSecurityEvent(
   ipAddress: string,
   details: Record<string, any> = {}
 ): void {
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    console.warn(`[Edge Security Event]: ${eventType} from IP ${ipAddress}`);
+    return;
+  }
+  const { db } = require('../db/client');
   const query = `
     INSERT INTO security_events (
       hotel_id, user_id, event_type, severity, ip_address, details
@@ -79,7 +87,7 @@ export function logSecurityEvent(
   ];
 
   if (hotelId) {
-    db.tenantQuery(hotelId, query, params).then((result) => {
+    db.tenantQuery(hotelId, query, params).then((result: any) => {
       if (result.rows.length > 0) {
         const eventRecord = result.rows[0];
         // Relay real-time alert notification to dashboard users
@@ -94,11 +102,11 @@ export function logSecurityEvent(
           console.error('[Security Event Relay Fail]:', relayErr);
         });
       }
-    }).catch((err) => {
+    }).catch((err: any) => {
       console.error('[Security Events Error] Failed logging security event:', err);
     });
   } else {
-    db.query(query, params).catch((err) => {
+    db.query(query, params).catch((err: any) => {
       console.error('[Security Events Error] Failed logging security event:', err);
     });
   }

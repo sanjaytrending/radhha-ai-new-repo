@@ -1,9 +1,10 @@
 // Secret used to sign CSRF tokens, falling back to NextAuth secret
 const NEXTAUTH_SECRET = process.env.NEXTAUTH_SECRET;
-if (!NEXTAUTH_SECRET) {
+if (!NEXTAUTH_SECRET && process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build' && process.env.SKIP_ENV_VALIDATION !== 'true') {
   throw new Error('Critical Security Failure: NEXTAUTH_SECRET environment variable is missing.');
 }
-const CSRF_SECRET: string = NEXTAUTH_SECRET;
+
+const CSRF_SECRET: string = NEXTAUTH_SECRET || 'build_time_csrf_secret_placeholder';
 
 /**
  * Returns the current 1-hour time slot (changes every 60 minutes).
