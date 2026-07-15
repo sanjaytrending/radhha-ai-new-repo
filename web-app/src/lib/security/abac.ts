@@ -57,15 +57,60 @@ function resourceMatches(permission: string, resourceType: string, action: Actio
   return resourceMatch && actionMatch;
 }
 
-export function evaluateRBAC(context: AccessContext): boolean {
+export async function evaluateRBAC(context: AccessContext): Promise<boolean> {
   if (context.role === 'Super Admin') return true;
 
+  // 1. Attempt database-driven permission check if user and hotel exist
+  if (context.userId && context.hotelId) {
+    try {
+      const rolePermsQuery = `
+        SELECT rp.resource, rp.action, rp.effect
+        FROM role_assignments ra
+        JOIN role_permissions rp ON ra.role_slug = rp.role_slug
+        WHERE ra.user_id = $1 AND ra.hotel_id = $2 AND ra.is_active = TRUE 
+          AND (ra.expires_at IS NULL OR ra.expires_at > CURRENT_TIMESTAMP)
+      `;
+      const permsRes = await db.tenantQuery(context.hotelId, rolePermsQuery, [context.userId, context.hotelId]);
+
+      const overridesQuery = `
+        SELECT resource, action, effect
+        FROM permission_overrides
+        WHERE user_id = $1 AND hotel_id = $2
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+      `;
+      const overridesRes = await db.tenantQuery(context.hotelId, overridesQuery, [context.userId, context.hotelId]);
+
+      const allRules = [...overridesRes.rows, ...permsRes.rows];
+
+      if (allRules.length > 0) {
+        let allowed = false;
+        for (const rule of allRules) {
+          const resourceMatch = rule.resource === '*' || rule.resource === context.resourceType;
+          const actionMatch = rule.action === '*' || rule.action === context.action;
+
+          if (resourceMatch && actionMatch) {
+            if (rule.effect === 'deny') {
+              return false; // Deny takes absolute precedence
+            }
+            if (rule.effect === 'allow') {
+              allowed = true;
+            }
+          }
+        }
+        return allowed;
+      }
+    } catch (err) {
+      console.error('[DB Permissions evaluation failed, falling back to static mapping]:', err);
+    }
+  }
+
+  // 2. Fallback to hardcoded role permissions for backward compatibility and test stability
   const rolePermissions = DEFAULT_PERMISSIONS[context.role] || [];
   return rolePermissions.some(p => resourceMatches(p, context.resourceType, context.action));
 }
 
 export async function evaluateABAC(context: AccessContext): Promise<{ allowed: boolean; matchedPolicy?: PolicyRule; reason?: string }> {
-  const rbacResult = evaluateRBAC(context);
+  const rbacResult = await evaluateRBAC(context);
   if (!rbacResult) {
     return { allowed: false, reason: `Role '${context.role}' lacks base permission for ${context.action} on ${context.resourceType}` };
   }

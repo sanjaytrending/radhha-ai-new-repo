@@ -44,6 +44,28 @@ async function createUserSession(
     }
   }
 
+  // Enforce concurrent session limit (FIFO: maximum of 5 active sessions per user)
+  try {
+    const activeSessionsRes = await db.tenantQuery(hotelId, `
+      SELECT id FROM user_sessions 
+      WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+      ORDER BY created_at ASC
+    `, [userId]);
+
+    const rowCount = activeSessionsRes.rowCount || 0;
+    if (rowCount >= 5) {
+      const excessCount = rowCount - 4; // leave room for the new session
+      const idsToRevoke = activeSessionsRes.rows.slice(0, excessCount).map((r: any) => r.id);
+      await db.tenantQuery(hotelId, `
+        UPDATE user_sessions 
+        SET revoked_at = CURRENT_TIMESTAMP 
+        WHERE id = ANY($1)
+      `, [idsToRevoke]);
+    }
+  } catch (err) {
+    console.error('[Session Limit Check Failed]:', err);
+  }
+
   const insertSessionQuery = `
     INSERT INTO user_sessions (
       user_id, hotel_id, session_token_hash, refresh_token_hash,
@@ -82,6 +104,9 @@ async function createUserSession(
  * Super Admin users are REJECTED from this auth provider.
  * Super Admin uses a completely separate NextAuth instance at /api/auth/super-admin/[...nextauth].
  */
+const isProd = process.env.NODE_ENV === 'production';
+const cookiePrefix = isProd ? '__Host-' : '';
+
 export const hotelAuthOptions: AuthOptions = {
   providers: [
     CredentialsProvider({
@@ -385,30 +410,30 @@ export const hotelAuthOptions: AuthOptions = {
 
   cookies: {
     sessionToken: {
-      name: 'hotel.session-token',
+      name: `${cookiePrefix}hotel.session-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
     csrfToken: {
-      name: 'hotel.csrf-token',
+      name: `${cookiePrefix}hotel.csrf-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
     callbackUrl: {
-      name: 'hotel.callback-url',
+      name: `${cookiePrefix}hotel.callback-url`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
   },
@@ -421,13 +446,17 @@ export const hotelAuthOptions: AuthOptions = {
         token.hotel_id = (user as any).hotel_id;
         token.sessionToken = (user as any).sessionToken;
         token.rememberMe = (user as any).rememberMe;
+        token.iss = 'radha-ai';
+        token.aud = 'radha-ai-hotel-portal';
+        token.portal = 'hotel';
+        if (!token.jti) {
+          token.jti = crypto.randomUUID();
+        }
         // If "Remember Me" was NOT checked, expire after 24 hours
         if (!(user as any).rememberMe) {
           (token as any).maxAge = 24 * 60 * 60;
         }
       }
-      // ── NOTE: Impersonation is no longer handled via JWT mutation ──
-      // Impersonation now creates a separate hotel session cookie from the super-admin portal.
       return token;
     },
     async session({ session, token }) {
@@ -436,6 +465,10 @@ export const hotelAuthOptions: AuthOptions = {
         (session as any).user.role = token.role;
         (session as any).user.hotel_id = token.hotel_id;
         (session as any).user.sessionToken = token.sessionToken;
+        (session as any).user.iss = token.iss;
+        (session as any).user.aud = token.aud;
+        (session as any).user.portal = token.portal;
+        (session as any).user.jti = token.jti;
       }
       return session;
     }

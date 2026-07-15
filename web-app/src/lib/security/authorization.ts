@@ -70,6 +70,18 @@ export async function authorizeRequest(
     return { authorized: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
 
+  // Enforce read-only impersonation session guards
+  if (token.impersonated === true) {
+    const isReadOnly = token.impersonation_mode === 'readonly' || !token.impersonation_mode;
+    const isStateChanging = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+    if (isReadOnly && isStateChanging) {
+      return { 
+        authorized: false, 
+        response: NextResponse.json({ error: 'Forbidden: Impersonation session is read-only.' }, { status: 403 }) 
+      };
+    }
+  }
+
   const action = methodToAction[req.method] || 'read';
   if (!config.methods.includes(action)) {
     return { authorized: false, response: NextResponse.json({ error: 'Method not allowed for this resource' }, { status: 405 }) };

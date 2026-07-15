@@ -38,10 +38,10 @@ test.describe('Enterprise Super Admin Portal E2E Suite', () => {
       );
       
       // Ensure a subscription exists for Hotel A to satisfy plan linkages
+      await client.query('DELETE FROM subscriptions WHERE hotel_id = $1', [hotelId]);
       await client.query(
-        `INSERT INTO subscriptions (hotel_id, plan_id, plan_type, status, current_period_start, current_period_end, trial_ends_at)
-         VALUES ($1, (SELECT id FROM plans WHERE name = 'professional' LIMIT 1), 'professional', 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 days', CURRENT_TIMESTAMP)
-         ON CONFLICT (hotel_id) DO UPDATE SET status = 'active', current_period_end = CURRENT_TIMESTAMP + INTERVAL '30 days'`,
+        `INSERT INTO subscriptions (hotel_id, plan_id, status, current_period_start, current_period_end, trial_end)
+         VALUES ($1, (SELECT id FROM billing_plans WHERE plan_code = 'enterprise' LIMIT 1), 'active', CURRENT_DATE, CURRENT_DATE + INTERVAL '30 days', CURRENT_DATE)`,
         [hotelId]
       );
 
@@ -79,18 +79,14 @@ test.describe('Enterprise Super Admin Portal E2E Suite', () => {
 
   test('2. Super Admin Login & Portal Executive Dashboard', async ({ page }) => {
     // Logout first
-    await page.goto('/login');
+    await page.goto('/login?portal=super-admin');
     
     // Login as Super Admin
     await page.fill('#login-email', superAdminEmail);
     await page.fill('#login-password', superAdminPassword);
     await page.click('#login-submit');
 
-    // Wait for redirect to dashboard to establish session cookie
-    await page.waitForURL('**/dashboard');
-
-    // Now navigate to /super-admin
-    await page.goto('/super-admin');
+    // Wait for redirect directly to super-admin
     await page.waitForURL('**/super-admin');
 
     // Confirm executive dashboard stats load
@@ -103,13 +99,13 @@ test.describe('Enterprise Super Admin Portal E2E Suite', () => {
 
   test('3. Hotels Management Search, Plan and Limits Modals', async ({ page }) => {
     // Login as Super Admin
-    await page.goto('/login');
+    await page.goto('/login?portal=super-admin');
     await page.fill('#login-email', superAdminEmail);
     await page.fill('#login-password', superAdminPassword);
     await page.click('#login-submit');
 
     // Wait for session
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL('**/super-admin');
 
     // Navigate to Hotels page
     await page.goto('/super-admin/hotels');
@@ -138,13 +134,13 @@ test.describe('Enterprise Super Admin Portal E2E Suite', () => {
 
   test('4. SaaS Billing Module Invoices & Audit Trail Log', async ({ page }) => {
     // Login as Super Admin
-    await page.goto('/login');
+    await page.goto('/login?portal=super-admin');
     await page.fill('#login-email', superAdminEmail);
     await page.fill('#login-password', superAdminPassword);
     await page.click('#login-submit');
 
     // Wait for session
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL('**/super-admin');
 
     // Navigate to Billing page
     await page.goto('/super-admin/billing');

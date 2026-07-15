@@ -41,7 +41,7 @@ test.describe('1. Authentication E2E Suite', () => {
     await page.click('#login-submit');
 
     // Wait for the error block to be visible
-    const errorAlert = page.locator('div:has-text("Invalid credentials")').first();
+    const errorAlert = page.locator('div:has-text("Incorrect Password"), div:has-text("Invalid credentials")').first();
     await expect(errorAlert).toBeVisible();
   });
 

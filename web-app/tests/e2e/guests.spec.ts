@@ -44,7 +44,7 @@ test.describe('4. Guest CRM E2E Suite', () => {
     const cleanCsrfCookie = csrfCookie.split('\n').map(c => c.split(';')[0]).filter(Boolean).join('; ');
 
     // 2. Authenticate
-    const response = await request.post('/api/auth/callback/credentials', {
+    const response = await request.post('/api/auth/callback/hotel-credentials', {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Cookie': cleanCsrfCookie

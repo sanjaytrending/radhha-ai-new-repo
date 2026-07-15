@@ -12,7 +12,7 @@ test.describe('2. Multi-Tenant Security Suite', () => {
     const cleanCsrfCookie = csrfCookie.split('\n').map(c => c.split(';')[0]).filter(Boolean).join('; ');
 
     // 2. Log in as Hotel A Manager to obtain auth session
-    const response = await request.post('/api/auth/callback/credentials', {
+    const response = await request.post('/api/auth/callback/hotel-credentials', {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Cookie': cleanCsrfCookie

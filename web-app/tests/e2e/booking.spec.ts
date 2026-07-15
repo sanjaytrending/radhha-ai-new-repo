@@ -42,7 +42,7 @@ test.describe('3. Booking Flow E2E Suite', () => {
     const cleanCsrfCookie = csrfCookie.split('\n').map(c => c.split(';')[0]).filter(Boolean).join('; ');
 
     // 2. Obtain auth cookie
-    const response = await request.post('/api/auth/callback/credentials', {
+    const response = await request.post('/api/auth/callback/hotel-credentials', {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Cookie': cleanCsrfCookie

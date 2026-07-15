@@ -55,7 +55,9 @@ export function logSecurityEvent(
   eventType: 'failed_login' | 'suspicious_login' | 'csrf_violation' | 
              'invalid_webhook_signature' | 'permission_denial' | 
              'session_hijack_attempt' | 'rate_limit_violation' | 
-             'api_abuse_detected' | 'excessive_file_uploads',
+             'api_abuse_detected' | 'excessive_file_uploads' |
+             'session_created' | 'session_revoked' | 'impersonation_start' | 
+             'impersonation_end' | 'token_refresh' | 'cookie_rejected' | 'jwt_invalid',
   severity: 'low' | 'medium' | 'high' | 'critical',
   ipAddress: string,
   details: Record<string, any> = {}

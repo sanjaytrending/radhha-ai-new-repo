@@ -1,22 +1,14 @@
 import { AuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { db } from './db/client';
 import { logSecurityEvent } from './security/audit';
 import { rateLimiter } from './security/rate-limiter';
 
-/**
- * Radha AI — Super Admin Authentication Configuration
- * 
- * This is a completely isolated NextAuth instance for the Super Admin portal.
- * It uses a separate cookie prefix ('sa') so that Super Admin sessions
- * NEVER collide with Hotel Portal sessions.
- * 
- * Cookie names produced:
- *   sa.session-token
- *   sa.csrf-token
- *   sa.callback-url
- */
+const isProd = process.env.NODE_ENV === 'production';
+const cookiePrefix = isProd ? '__Host-' : '';
+
 export const superAdminAuthOptions: AuthOptions = {
   providers: [
     CredentialsProvider({
@@ -145,30 +137,30 @@ export const superAdminAuthOptions: AuthOptions = {
 
   cookies: {
     sessionToken: {
-      name: 'sa.session-token',
+      name: `${cookiePrefix}sa.session-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
     csrfToken: {
-      name: 'sa.csrf-token',
+      name: `${cookiePrefix}sa.csrf-token`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
     callbackUrl: {
-      name: 'sa.callback-url',
+      name: `${cookiePrefix}sa.callback-url`,
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProd,
       },
     },
   },
@@ -179,6 +171,12 @@ export const superAdminAuthOptions: AuthOptions = {
         token.id = user.id;
         token.email = user.email;
         token.role = (user as any).role;
+        token.iss = 'radha-ai';
+        token.aud = 'radha-ai-super-admin-portal';
+        token.portal = 'super-admin';
+        if (!token.jti) {
+          token.jti = crypto.randomUUID();
+        }
         // ── CRITICAL: NO hotel_id, NO tenant context ──
       }
       return token;
@@ -187,6 +185,10 @@ export const superAdminAuthOptions: AuthOptions = {
       if (token && session.user) {
         (session as any).user.id = token.id;
         (session as any).user.role = token.role;
+        (session as any).user.iss = token.iss;
+        (session as any).user.aud = token.aud;
+        (session as any).user.portal = token.portal;
+        (session as any).user.jti = token.jti;
         // ── CRITICAL: NO hotel_id, NO tenant context ──
       }
       return session;

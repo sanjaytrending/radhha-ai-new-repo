@@ -28,7 +28,31 @@ export async function proxy(req: NextRequest) {
   const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || process.env.PLAYWRIGHT_TEST === 'true';
 
   // Retrieve decoded NextAuth JWT token
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  const isProdEnv = process.env.NODE_ENV === 'production';
+  const cookiePrefixStr = isProdEnv ? '__Host-' : '';
+  const isSuperAdminPath = pathname.startsWith('/super-admin') || pathname.startsWith('/api/super-admin') || pathname.startsWith('/api/auth/super-admin');
+  const cookieNameStr = isSuperAdminPath
+    ? `${cookiePrefixStr}sa.session-token`
+    : `${cookiePrefixStr}hotel.session-token`;
+
+  let token = await getToken({ 
+    req, 
+    secret: process.env.NEXTAUTH_SECRET,
+    cookieName: cookieNameStr
+  });
+
+  // Fallback: If visiting a Super Admin route but have no Super Admin cookie,
+  // check if they are authenticated as a hotel user to allow redirection to /dashboard
+  if (!token && isSuperAdminPath) {
+    const hotelTokenFallback = await getToken({
+      req,
+      secret: process.env.NEXTAUTH_SECRET,
+      cookieName: `${cookiePrefixStr}hotel.session-token`
+    });
+    if (hotelTokenFallback) {
+      token = hotelTokenFallback;
+    }
+  }
 
   // 1. Origin verification for state-changing requests
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {

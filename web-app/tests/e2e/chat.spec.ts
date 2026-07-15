@@ -37,7 +37,7 @@ test.describe('5. Chat & Real-Time Sync Suite', () => {
     const csrfCookie = csrfRes.headers()['set-cookie'] || '';
     const cleanCsrfCookie = csrfCookie.split('\n').map(c => c.split(';')[0]).filter(Boolean).join('; ');
 
-    const callbackRes = await request.post('/api/auth/callback/credentials', {
+    const callbackRes = await request.post('/api/auth/callback/hotel-credentials', {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Cookie': cleanCsrfCookie

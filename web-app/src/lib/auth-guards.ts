@@ -45,7 +45,8 @@ export async function requireSuperAdmin(): Promise<SuperAdminSession | null> {
   }
 
   const role = (session.user as any).role;
-  if (role !== 'Super Admin') {
+  const aud = (session.user as any).aud;
+  if (role !== 'Super Admin' || (aud && aud !== 'radha-ai-super-admin-portal')) {
     return null;
   }
 
@@ -86,7 +87,8 @@ export async function requireTenantUser(): Promise<HotelSession | null> {
   }
 
   // Reject Super Admin role from hotel portal
-  if (role === 'Super Admin') {
+  const aud = (session.user as any).aud;
+  if (role === 'Super Admin' || (aud && aud !== 'radha-ai-hotel-portal')) {
     return null;
   }
 

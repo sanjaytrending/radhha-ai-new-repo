@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { action, hotelId, reason = 'Impersonation request' } = body;
+    const { action, hotelId, reason = 'Impersonation request', readOnly = true } = body;
 
     const ipAddress = req.headers.get('x-forwarded-for') || '127.0.0.1';
     const userAgent = req.headers.get('user-agent') || 'Unknown';
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
         null,
         ipAddress,
         userAgent,
-        { reason, targetUserId: targetUser.id, targetUserEmail: targetUser.email, targetHotelName: hotel.name }
+        { reason, targetUserId: targetUser.id, targetUserEmail: targetUser.email, targetHotelName: hotel.name, readOnly }
       );
 
       // ── Create an impersonation JWT for the hotel.session-token cookie ──
@@ -108,6 +108,7 @@ export async function POST(req: Request) {
           impersonated: true,
           impersonator_id: userId,
           impersonated_hotel_name: hotel.name,
+          impersonation_mode: readOnly ? 'readonly' : 'readwrite',
         },
         jwtSecret,
         { expiresIn: '2h' }
