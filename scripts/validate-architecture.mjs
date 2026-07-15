@@ -87,7 +87,7 @@ function checkBypassRLS(content, filePath) {
   if (content.includes("BYPASSRLS")) {
     const lines = content.split("\n");
     lines.forEach((line, i) => {
-      if (line.includes("BYPASSRLS")) {
+      if (line.includes("BYPASSRLS") && !line.includes("NOBYPASSRLS")) {
         error(
           filePath,
           i + 1,
@@ -163,7 +163,9 @@ function checkMigrationRLS(content, filePath) {
   let match;
   while ((match = tableRegex.exec(content)) !== null) {
     const tableName = match[1];
-    if (content.substring(match.index).includes("hotel_id")) {
+    const tableEndIndex = content.indexOf(");", match.index);
+    const tableContent = tableEndIndex !== -1 ? content.substring(match.index, tableEndIndex) : "";
+    if (tableContent.includes("hotel_id")) {
       const afterTable = content.substring(match.index);
       const hasRLS =
         afterTable.includes("ENABLE ROW LEVEL SECURITY") ||

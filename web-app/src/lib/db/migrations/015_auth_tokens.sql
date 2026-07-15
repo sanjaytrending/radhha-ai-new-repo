@@ -63,3 +63,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_hotel_id ON notifications (hotel_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications (hotel_id, read);
 CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications (hotel_id, created_at DESC);
+
+-- Enable RLS
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+

@@ -221,6 +221,7 @@ export default function AIConsolePage() {
     setCorrectionModalOpen(true);
   }, []);
 
+  const convId = selectedConv?.id;
   const handleSaveCorrection = useCallback(async () => {
     if (!correctedResponse.trim()) {
       setCorrectionError('Corrected response cannot be empty.');
@@ -233,7 +234,7 @@ export default function AIConsolePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          conversation_id: selectedConv?.id,
+          conversation_id: convId,
           message_id: correctionMsgId,
           guest_query: guestQuery,
           incorrect_response: incorrectResponse,
@@ -256,7 +257,7 @@ export default function AIConsolePage() {
     } finally {
       setSubmittingCorrection(false);
     }
-  }, [selectedConv?.id, correctionMsgId, guestQuery, incorrectResponse, correctedResponse, correctionReason, correctionCategory]);
+  }, [convId, correctionMsgId, guestQuery, incorrectResponse, correctedResponse, correctionReason, correctionCategory]);
 
   // ── Quick Action ────────────────────────────────────────────────────────
   const handleQuickAction = useCallback((action: QuickAction) => {

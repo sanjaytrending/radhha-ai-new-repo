@@ -28,7 +28,7 @@ export default defineConfig({
     hookTimeout: 10000,
     teardownTimeout: 5000,
     pool: 'forks',
-    // @ts-ignore
+    // @ts-expect-error - forceExit is available in vitest config
     forceExit: true,
   },
   resolve: {

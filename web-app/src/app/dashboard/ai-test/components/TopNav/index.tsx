@@ -124,7 +124,7 @@ export function TopNav({
 
           {/* Settings */}
           <button
-            onClick={() => { onSettingsClick ? onSettingsClick() : router.push('/dashboard/settings'); }}
+            onClick={() => { if (onSettingsClick) onSettingsClick(); else router.push('/dashboard/settings'); }}
             className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-1.5 text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
             title="Settings"
           >
@@ -133,7 +133,7 @@ export function TopNav({
 
           {/* Knowledge */}
           <button
-            onClick={() => { onKnowledgeClick ? onKnowledgeClick() : router.push('/dashboard/knowledge'); }}
+            onClick={() => { if (onKnowledgeClick) onKnowledgeClick(); else router.push('/dashboard/knowledge'); }}
             className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-1.5 text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors"
             title="Knowledge Base"
           >

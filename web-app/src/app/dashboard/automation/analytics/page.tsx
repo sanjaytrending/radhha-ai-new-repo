@@ -16,6 +16,19 @@ interface AutomationAnalytics {
   circuit_breakers: { open: number; closed: number; half_open: number };
 }
 
+function MetricCard({ label, value, sub, icon: Icon, color }: any) {
+  return (
+    <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{label}</span>
+        <Icon className={`h-5 w-5 ${color}`} />
+      </div>
+      <p className="text-2xl font-bold">{value ?? '-'}</p>
+      {sub && <p className="text-[10px] text-neutral-500 mt-1">{sub}</p>}
+    </div>
+  );
+}
+
 export default function AutomationAnalyticsPage() {
   const { data: session } = useSession();
   const [data, setData] = useState<AutomationAnalytics | null>(null);
@@ -33,17 +46,6 @@ export default function AutomationAnalyticsPage() {
   };
 
   useEffect(() => { fetchData(); }, [hotelId]);
-
-  const MetricCard = ({ label, value, sub, icon: Icon, color }: any) => (
-    <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{label}</span>
-        <Icon className={`h-5 w-5 ${color}`} />
-      </div>
-      <p className="text-2xl font-bold">{value ?? '-'}</p>
-      {sub && <p className="text-[10px] text-neutral-500 mt-1">{sub}</p>}
-    </div>
-  );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">

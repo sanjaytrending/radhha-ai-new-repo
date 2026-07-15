@@ -65,7 +65,11 @@ GRANT EXECUTE ON FUNCTION verify_user_session(TEXT) TO radha_app;
 -- Drop the outdated check constraint on notification types (type safety is enforced in TypeScript)
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 
+-- Enable RLS
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
 -- Verify:
 -- SELECT mfa_enabled, mfa_secret_encrypted, mfa_backup_codes FROM users LIMIT 1;
 -- SELECT read_at, delivered_at FROM notifications LIMIT 1;
+
 
