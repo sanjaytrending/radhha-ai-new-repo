@@ -52,9 +52,16 @@ export async function GET() {
     } catch {}
   }
 
-  const bouncerClient = new Client({ connectionString: pgbouncerConnStr });
+  const bouncerClient = new Client({
+    connectionString: pgbouncerConnStr,
+    connectionTimeoutMillis: 2000,
+    query_timeout: 2000,
+  });
   try {
-    await bouncerClient.connect();
+    await Promise.race([
+      bouncerClient.connect(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('PgBouncer connect timed out')), 2500)),
+    ]);
     const showPools = await bouncerClient.query('SHOW POOLS');
     const showStats = await bouncerClient.query('SHOW STATS');
 

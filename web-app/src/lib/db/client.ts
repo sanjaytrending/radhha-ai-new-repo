@@ -19,14 +19,14 @@ let readerPool: Pool;
 const poolConfig = {
   connectionString,
   max: parseInt(process.env.DB_POOL_MAX || '20', 10),
-  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '15000', 10),
+  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '3000', 10),
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10),
 };
 
 const readerPoolConfig = {
   connectionString: readConnectionString || connectionString,
   max: parseInt(process.env.DB_READ_POOL_MAX || '20', 10),
-  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '15000', 10),
+  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '3000', 10),
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10),
 };
 

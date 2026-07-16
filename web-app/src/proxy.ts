@@ -273,7 +273,7 @@ export async function proxy(req: NextRequest) {
   }
 
 
-  if (!pathname.startsWith('/_next') && !pathname.startsWith('/api/health')) {
+  if (!pathname.startsWith('/_next') && !pathname.startsWith('/api/health') && !isPublicPath) {
     let ipLimited = false;
     try {
       const ipRateKey = `proxy:ip:${clientIp}`;
