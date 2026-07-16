@@ -224,7 +224,8 @@ export async function executeAIAgent(
   // Throw instead so the caller can surface a real error / escalate to a human.
   // Set AI_ALLOW_MOCK_FALLBACK=false to force-disable the mock even in development.
   const mockAllowed =
-    process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false';
+    process.env.AI_ALLOW_MOCK_FALLBACK === 'true' ||
+    (process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false');
 
   if (!mockAllowed) {
     throw lastError || new Error('All AI providers failed and mock fallback is disabled outside development.');

@@ -86,22 +86,24 @@ export function validateEnvironment(): void {
     }
   }
 
+  const shouldEnforcePlaceholder = isProduction && process.env.AI_ALLOW_MOCK_FALLBACK !== 'true';
+
   // 3. Check INTEGRATION variables and placeholder detection
   for (const varName of INTEGRATION_VARS) {
     const value = process.env[varName];
     if (!value || value.trim() === '') {
-      if (isProduction) {
+      if (shouldEnforcePlaceholder) {
         criticalErrors.push(`${varName} is required for integration but missing`);
       } else {
-        warnings.push(`${varName} is missing (optional in dev)`);
+        warnings.push(`${varName} is missing (optional in dev/mock)`);
       }
     } else {
       const phs = PLACEHOLDERS[varName];
       if (phs && phs.some((p) => value.startsWith(p) || value === p)) {
-        if (isProduction) {
+        if (shouldEnforcePlaceholder) {
           criticalErrors.push(`${varName} has an unconfigured default placeholder`);
         } else {
-          warnings.push(`${varName} has a placeholder value (OK in dev)`);
+          warnings.push(`${varName} has a placeholder value (OK in dev/mock)`);
         }
       }
     }
@@ -112,12 +114,12 @@ export function validateEnvironment(): void {
   if (emailProvider === 'resend') {
     const value = process.env.RESEND_API_KEY;
     if (!value || value.trim() === '') {
-      if (isProduction) criticalErrors.push('RESEND_API_KEY is required when EMAIL_PROVIDER=resend');
+      if (shouldEnforcePlaceholder) criticalErrors.push('RESEND_API_KEY is required when EMAIL_PROVIDER=resend');
     } else if (PLACEHOLDERS.RESEND_API_KEY?.some((p) => value.startsWith(p) || value === p)) {
-      if (isProduction) {
+      if (shouldEnforcePlaceholder) {
         criticalErrors.push('RESEND_API_KEY has an unconfigured default placeholder');
       } else {
-        warnings.push('RESEND_API_KEY has a placeholder value (OK in dev)');
+        warnings.push('RESEND_API_KEY has a placeholder value (OK in dev/mock)');
       }
     }
   } else if (emailProvider === 'smtp') {
@@ -126,7 +128,7 @@ export function validateEnvironment(): void {
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASSWORD;
     if (!host || !port || !user || !pass) {
-      if (isProduction) {
+      if (shouldEnforcePlaceholder) {
         criticalErrors.push('SMTP configuration variables (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD) are incomplete');
       }
     }

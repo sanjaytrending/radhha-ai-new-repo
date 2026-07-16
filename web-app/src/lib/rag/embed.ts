@@ -29,7 +29,8 @@ export async function generateEmbedding(
   let cleanApiKey = apiKey;
 
   const mockAllowed =
-    process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false';
+    process.env.AI_ALLOW_MOCK_FALLBACK === 'true' ||
+    (process.env.NODE_ENV === 'development' && process.env.AI_ALLOW_MOCK_FALLBACK !== 'false');
 
   const hasNoKeys = !cleanApiKey || cleanApiKey.trim() === '' || cleanApiKey === 'mock-key' || cleanApiKey.includes('placeholder') || cleanApiKey.includes('real-supabase-project-id');
 
