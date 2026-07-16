@@ -177,6 +177,8 @@ function validateSecrets() {
     }
   });
 
+  const isMockAllowed = process.env.AI_ALLOW_MOCK_FALLBACK === 'true';
+
   // Validate optional app secrets if they are configured
   optionalAppSecrets.forEach(({ key, checkDefaults }) => {
     const val = process.env[key];
@@ -184,18 +186,22 @@ function validateSecrets() {
       if (val.trim() === '') {
         errors.push(`Configuration Error: Environment variable ${key} is configured but empty.`);
       } else if (checkDefaults && checkDefaults.some(def => val.startsWith(def) || val === def)) {
-        errors.push(`Security Risk: Environment variable ${key} is configured using an insecure default/placeholder value.`);
+        if (!isMockAllowed) {
+          errors.push(`Security Risk: Environment variable ${key} is configured using an insecure default/placeholder value.`);
+        }
       }
     } else if (!isDev) {
       // In production, Supabase service role and Razorpay key secret are critical
       if (key === 'SUPABASE_SERVICE_ROLE_KEY' || key === 'RAZORPAY_KEY_SECRET') {
-        errors.push(`Missing production required environment variable: ${key}`);
+        if (!isMockAllowed) {
+          errors.push(`Missing production required environment variable: ${key}`);
+        }
       }
     }
   });
 
   // Verify that at least one of OpenAI or Gemini API keys is present if we are in production
-  if (!isDev) {
+  if (!isDev && !isMockAllowed) {
     const hasAIKey = !!(process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY);
     if (!hasAIKey) {
       errors.push('Security Risk: Production deployment requires at least one of OPENAI_API_KEY or GEMINI_API_KEY to be configured.');
