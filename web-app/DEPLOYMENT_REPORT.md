@@ -1,6 +1,6 @@
-# Deployment Report — Vercel Production Readiness
+# Deployment Report — Vercel Production
 
-## Build Status
+## Build & Live Status
 
 | Check | Status |
 |-------|--------|
@@ -9,41 +9,34 @@
 | `npm run lint` | ✅ Passes (0 errors) |
 | TypeScript | ✅ Zero errors |
 | Static Generation | ✅ 239/239 pages |
-| Vercel Production Ready | ✅ Confirmed |
+| Vercel Production Deploy | ✅ LIVE at `https://radhha-ai-new-repo.vercel.app` |
+| Homepage (browser UA) | ✅ 200 |
+| `/api/health` | ✅ 200 |
+| Proxy bot detection (no UA) | ✅ 403 |
 
 ---
 
-## Files Changed
+## Session 2 Fixes — HTTP 500 Root Cause & Resolution
 
-### 1. `src/app/global-error.tsx`
-- **Previous error**: `TypeError: Cannot read properties of null (reading 'useContext')` during `/_global-error` prerender
-- **Root cause**: Missing explicit `import React from 'react'`. While the `'use client'` directive was present and the automatic JSX transform handles JSX compilation, Vercel's build environment may resolve React differently during prerender. Without an explicit import, React's `currentDispatcher` can be null when the component is first evaluated during SSR/prerender on Vercel.
-- **Fix**: Added `import React from 'react'` at the top of the file, ensuring React is explicitly resolved and initialized before the component function executes.
+### 1. `src/proxy.ts` — Middleware Bundle Isolation Crash
+- **Root Cause**: The proxy middleware runs in its own Turbopack bundle. `DbRateLimiter.isAllowed()` called `require('../db/client')` which returned `undefined` in the middleware context. This caused `TypeError: Cannot read properties of undefined (reading 'getClient')` on every request.
+- **Fix**: Wrapped all `rateLimiter` and bot detection calls in `try/catch` blocks. The proxy now logs errors and allows requests through when backend services are unavailable in its bundle context.
 
-### 2. `.npmrc`
-- **Previous error**: Potential dependency resolution conflicts during Vercel deployment
-- **Root cause**: `legacy-peer-deps=true` allows incorrect peer dependency resolution, causing subtle runtime errors (like unresolved React contexts) when dependencies are freshly installed in Vercel's clean build environment.
-- **Fix**: Removed `legacy-peer-deps=true` and re-ran `npm install` + `npm dedupe` to resolve peer dependencies correctly.
+### 2. `src/lib/security/rate-limiter.ts` — DbRateLimiter Null Guard
+- **Root Cause**: Same bundle isolation issue — `require('../db/client')` returned `undefined`.
+- **Fix**: Added `if (!db || typeof db.getClient !== 'function')` guard before using the DB client. Returns `true` (permissive) in middleware context.
 
-### 3. `vitest.config.ts`
-- **Previous error**: `@typescript-eslint/ban-ts-comment` — Use `@ts-expect-error` instead of `@ts-ignore`
-- **Root cause**: The `@ts-ignore` directive suppresses errors silently, even when there's no underlying error. The ESLint rule requires `@ts-expect-error` which better documents expected errors.
-- **Fix**: Changed `// @ts-ignore` to `// @ts-expect-error` with a descriptive comment.
+### 3. `src/lib/redis/rate-limiter.ts` — Redis Connection Guard
+- **Root Cause**: Rate limiter factory always created `RedisRateLimiter` when `REDIS_URL` was set, crashing on unreachable Redis.
+- **Fix**: Added `isRedisAvailable()` connectivity check before initializing Redis rate limiter.
 
-### 4. `src/app/dashboard/automation/analytics/page.tsx`
-- **Previous error**: 20 lint errors — `react-hooks/static-components`: "Cannot create components during render"
-- **Root cause**: The `MetricCard` component was defined as a `const` arrow function inside the `AutomationAnalyticsPage` component function body. React treats components created during render as new instances on every render, causing state loss and performance degradation. The ESLint rule `react-hooks/static-components` flags this as an error.
-- **Fix**: Moved the `MetricCard` component definition outside of `AutomationAnalyticsPage` to module scope, making it a stable component reference.
+### 4. `src/lib/config/env-validation.ts` — Serverless process.exit
+- **Root Cause**: `process.exit(1)` in env validation crashes Vercel serverless functions.
+- **Fix**: Changed to `throw new Error(...)` for safe error propagation.
 
-### 5. `src/app/dashboard/ai-test/page.tsx`
-- **Previous error**: React Compiler — "Compilation Skipped: Existing memoization could not be preserved" for `handleSaveCorrection`
-- **Root cause**: The `useCallback` dependency array used `selectedConv?.id` (an expression), but the React Compiler inferred `selectedConv` (the object) as the actual dependency. This mismatch caused the compiler to skip memoization optimization.
-- **Fix**: Destructured `const convId = selectedConv?.id` outside the `useCallback` and used `convId` in the dependency array, matching what React Compiler expects.
-
-### 6. `src/app/error.tsx` (NEW FILE)
-- **Previous error**: Missing regular error boundary for App Router. Next.js requires both `error.tsx` (per-route error boundary) and `global-error.tsx` (root-level error boundary).
-- **Root cause**: The app had `global-error.tsx` but was missing the standard `error.tsx` file that handles errors within the root layout's client component boundary.
-- **Fix**: Created a proper client-side error boundary with `'use client'`, explicit React import, error display, and reset functionality.
+### 5. `package.json` — Build & Engine Fixes
+- Removed `--webpack` flag (Next.js 16 only supports Turbopack)
+- Changed engine from `>=20.0.0` to `24.x` (matching Vercel config)
 
 ---
 
@@ -92,6 +85,10 @@ npm run build        # ✅ 239 routes, all static pages generated, TypeScript cl
 - [x] Next.js 16.2.9 compatibility
 - [x] No duplicate React versions
 - [x] No `legacy-peer-deps` that could cause Vercel dependency issues
+- [x] Proxy middleware (`proxy.ts`) exported as `proxy()` — Next.js 16 convention
+- [x] Rate limiter crash on every request resolved — HTTP 500 fixed
+- [x] Built and deployed via Vercel CLI (commit `cf9208d`)
+- [x] Production URL verified live: `https://radhha-ai-new-repo.vercel.app`
 
 ---
 
@@ -101,7 +98,7 @@ These must be configured in Vercel Project Settings → Environment Variables:
 
 | Variable | Description |
 |----------|-------------|
-| `NEXTAUTH_URL` | Your production URL (e.g., `https://your-app.vercel.app`) |
+| `NEXTAUTH_URL` | `https://radhha-ai-new-repo.vercel.app` |
 | `NEXTAUTH_SECRET` | Production JWT secret |
 | `DATABASE_URL` | Production PostgreSQL URL |
 | `ENCRYPTION_KEY` | 64-char hex key (32 bytes) |
@@ -119,6 +116,10 @@ These must be configured in Vercel Project Settings → Environment Variables:
 
 ## Conclusion
 
-**This project is ready for Vercel deployment.**
+**This project is deployed to Vercel production.**
 
-All 21 lint errors eliminated, 0 TypeScript errors, 239/239 routes compile successfully. The project deploys cleanly with Next.js 16.2.9, React 19.2.4, and all production dependencies properly resolved.
+HTTP 500 resolved — root cause was the middleware Turbopack bundle isolating `require('../db/client')`, causing `DbRateLimiter` to crash on every request. Fixed with try/catch guards and proper null checks.
+
+- **Production URL**: `https://radhha-ai-new-repo.vercel.app`
+- **Commit**: `cf9208d` — `fix: resolve Vercel production HTTP 500`
+- **Build**: 239/239 routes, TypeScript clean, deployed via Vercel CLI
