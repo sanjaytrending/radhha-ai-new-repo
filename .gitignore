@@ -37,3 +37,6 @@ websocket-server/.env
 
 # Temporary / Scratch files
 web-app/scratch/
+
+.vercel
+.env*

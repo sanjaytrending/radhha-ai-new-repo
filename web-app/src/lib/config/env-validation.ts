@@ -51,7 +51,8 @@ export function validateEnvironment(): void {
   const isBuildTime = 
     process.env.SKIP_ENV_VALIDATION === 'true' ||
     process.env.NEXT_PHASE === 'phase-production-build' ||
-    process.env.NEXT_PHASE === 'phase-export';
+    process.env.NEXT_PHASE === 'phase-export' ||
+    process.env.CI === 'true';
 
   if (isBuildTime) {
     console.warn('[Validation Warn] Bypassing environment validation during build/export/skip mode.');
