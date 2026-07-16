@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "db:setup": "npx tsx scripts/db-setup.ts",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
