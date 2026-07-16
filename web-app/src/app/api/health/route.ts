@@ -17,7 +17,12 @@ export async function GET() {
         debug_db_read_url_prefix: process.env.DATABASE_READ_URL ? process.env.DATABASE_READ_URL.substring(0, 15) : 'none'
       },
       pgbouncer: { status: 'DOWN', error: null, pools: [], stats: [] },
-      redis: { status: 'DOWN', latency_ms: -1, reconnect_count: getRedisReconnectCount() },
+      redis: { 
+        status: 'DOWN', 
+        latency_ms: -1, 
+        reconnect_count: getRedisReconnectCount(),
+        debug_status: getRedisClient() ? getRedisClient().status : 'no_client'
+      },
       websocket: { status: 'DOWN', connected_clients: 0, active_rooms: 0 }
     }
   };
