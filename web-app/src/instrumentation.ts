@@ -1,4 +1,12 @@
 export async function register() {
+  // Initialize Sentry on both runtimes (inert unless SENTRY_DSN is set)
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('../sentry.server.config');
+  }
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    await import('../sentry.edge.config');
+  }
+
   // Only validate on the server-side Node.js runtime boot
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { validateEnvironment } = await import('@/lib/config/env-validation');

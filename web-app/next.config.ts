@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   turbopack: {
@@ -7,5 +8,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['ioredis', 'pg', 'pino', 'pino-pretty', 'nodemailer', 'pdf-parse'],
 };
 
-export default nextConfig;
+// Sentry wiring is inert unless SENTRY_DSN (or NEXT_PUBLIC_SENTRY_DSN) is set in the environment.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  silent: true,
+  widenClientFileUpload: true,
+});
 
