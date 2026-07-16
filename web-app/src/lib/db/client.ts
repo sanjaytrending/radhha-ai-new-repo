@@ -30,7 +30,7 @@ const readerPoolConfig = {
 
 if (process.env.NODE_ENV === 'production') {
   writerPool = new Pool(poolConfig);
-  if (readConnectionString) {
+  if (readConnectionString && (readConnectionString.startsWith('postgres://') || readConnectionString.startsWith('postgresql://'))) {
     readerPool = new Pool(readerPoolConfig);
   } else {
     readerPool = writerPool; // Fallback to writer pool if absent
@@ -47,7 +47,7 @@ if (process.env.NODE_ENV === 'production') {
   }
   writerPool = globalWithDb.cachedWriterPool;
 
-  if (readConnectionString) {
+  if (readConnectionString && (readConnectionString.startsWith('postgres://') || readConnectionString.startsWith('postgresql://'))) {
     if (!globalWithDb.cachedReaderPool) {
       globalWithDb.cachedReaderPool = new Pool(readerPoolConfig);
     }

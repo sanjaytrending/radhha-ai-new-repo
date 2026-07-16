@@ -40,8 +40,16 @@ if (!dbUrlMatch) {
 }
 
 const [, dbUser, dbPassword, dbHost, dbPort, dbName] = dbUrlMatch;
-const superuserConnectionString = `postgresql://postgres:password@${dbHost}:${dbPort}/postgres`;
-const targetDbConnectionString = `postgresql://postgres:password@${dbHost}:${dbPort}/${dbName}`;
+const isLocal = dbHost.includes('localhost') || dbHost.includes('127.0.0.1');
+
+// Use real credentials parsed from DATABASE_URL
+const superuserConnectionString = isLocal 
+  ? `postgresql://postgres:password@${dbHost}:${dbPort}/postgres`
+  : `postgresql://${dbUser}:${dbPassword}@${dbHost}:${dbPort}/postgres`;
+
+const targetDbConnectionString = isLocal
+  ? `postgresql://postgres:password@${dbHost}:${dbPort}/${dbName}`
+  : `postgresql://${dbUser}:${dbPassword}@${dbHost}:${dbPort}/${dbName}`;
 
 async function executeScript(scriptName: string) {
   console.log(`[db:setup] Executing script: ${scriptName}...`);
@@ -57,28 +65,46 @@ async function setup() {
   console.log('            RADHA AI — AUTOMATED DATABASE SETUP & MIGRATOR    ');
   console.log('=============================================================\n');
 
-  // 1. Connect to pg system db to drop & recreate target db
-  const sysClient = new Client({ connectionString: superuserConnectionString });
-  try {
-    console.log(`[db:setup] Connecting as superuser to verify/recreate database '${dbName}'...`);
-    await sysClient.connect();
+  if (isLocal) {
+    // 1. Connect to pg system db to drop & recreate target db
+    const sysClient = new Client({ connectionString: superuserConnectionString });
+    try {
+      console.log(`[db:setup] Connecting as superuser to verify/recreate database '${dbName}'...`);
+      await sysClient.connect();
 
-    // Terminate active connections
-    await sysClient.query(`
-      SELECT pg_terminate_backend(pg_stat_activity.pid)
-      FROM pg_stat_activity
-      WHERE pg_stat_activity.datname = $1
-        AND pid <> pg_backend_pid()
-    `, [dbName]).catch(() => {});
+      // Terminate active connections
+      await sysClient.query(`
+        SELECT pg_terminate_backend(pg_stat_activity.pid)
+        FROM pg_stat_activity
+        WHERE pg_stat_activity.datname = $1
+          AND pid <> pg_backend_pid()
+      `, [dbName]).catch(() => {});
 
-    await sysClient.query(`DROP DATABASE IF EXISTS ${dbName}`);
-    await sysClient.query(`CREATE DATABASE ${dbName}`);
-    console.log(`[db:setup] Database '${dbName}' created successfully.`);
-  } catch (err: any) {
-    console.error('[db:setup] System DB check failed:', err.message);
-    process.exit(1);
-  } finally {
-    await sysClient.end();
+      await sysClient.query(`DROP DATABASE IF EXISTS ${dbName}`);
+      await sysClient.query(`CREATE DATABASE ${dbName}`);
+      console.log(`[db:setup] Database '${dbName}' created successfully.`);
+    } catch (err: any) {
+      console.error('[db:setup] System DB check failed:', err.message);
+      process.exit(1);
+    } finally {
+      await sysClient.end();
+    }
+  } else {
+    // Connect to target DB directly and clean schema
+    const sysClient = new Client({ connectionString: targetDbConnectionString });
+    try {
+      console.log(`[db:setup] Connecting to remote database to reset public schema...`);
+      await sysClient.connect();
+      await sysClient.query(`DROP SCHEMA IF EXISTS public CASCADE`);
+      await sysClient.query(`CREATE SCHEMA public`);
+      await sysClient.query(`GRANT ALL ON SCHEMA public TO public`);
+      console.log(`[db:setup] Public schema reset successfully.`);
+    } catch (err: any) {
+      console.error('[db:setup] Remote DB cleanup failed:', err.message);
+      process.exit(1);
+    } finally {
+      await sysClient.end();
+    }
   }
 
   // 2. Initialize Base Schema & Phase 8 baseline tables
@@ -163,6 +189,7 @@ async function setup() {
       sql = sql.replace(/CREATE EXTENSION (IF NOT EXISTS )?("?vector"?);?/gi, '-- CREATE EXTENSION vector;');
       sql = sql.replace(/VECTOR\(1536\)/gi, 'vector');
       sql = sql.replace(/VECTOR\(768\)/gi, 'vector');
+      sql = sql.replace(/DATABASE\s+"?radha_ai"?/gi, `DATABASE "${dbName}"`);
       
       // Comment out any HNSW index creations as they are unsupported without real pgvector C extension loaded
       sql = sql.split('\n').map(line => {

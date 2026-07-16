@@ -26,9 +26,11 @@ function loadEnv() {
 loadEnv();
 
 const rawConnectionString = process.env.DATABASE_URL;
-const connectionString = rawConnectionString?.includes('radha_app:radha_secure_app_pass_2026')
+const isLocal = rawConnectionString?.includes('localhost') || rawConnectionString?.includes('127.0.0.1');
+
+const connectionString = isLocal && rawConnectionString?.includes('radha_app:radha_secure_app_pass_2026')
   ? rawConnectionString.replace('radha_app:radha_secure_app_pass_2026', 'postgres:password')
-  : 'postgresql://postgres:password@localhost:5432/radha_ai';
+  : (rawConnectionString || 'postgresql://postgres:password@localhost:5432/radha_ai');
 
 const pool = new Pool({ connectionString });
 

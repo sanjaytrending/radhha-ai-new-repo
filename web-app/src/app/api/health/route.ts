@@ -8,7 +8,12 @@ export async function GET() {
     status: 'UP',
     timestamp: new Date().toISOString(),
     components: {
-      db: { status: 'DOWN', pool: db.getPoolStats() },
+      db: { 
+        status: 'DOWN', 
+        pool: db.getPoolStats(),
+        debug_db_url_length: process.env.DATABASE_URL ? process.env.DATABASE_URL.length : 0,
+        debug_db_url_prefix: process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 15) : 'none'
+      },
       pgbouncer: { status: 'DOWN', error: null, pools: [], stats: [] },
       redis: { status: 'DOWN', latency_ms: -1, reconnect_count: getRedisReconnectCount() },
       websocket: { status: 'DOWN', connected_clients: 0, active_rooms: 0 }
