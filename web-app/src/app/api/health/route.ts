@@ -12,7 +12,9 @@ export async function GET() {
         status: 'DOWN', 
         pool: db.getPoolStats(),
         debug_db_url_length: process.env.DATABASE_URL ? process.env.DATABASE_URL.length : 0,
-        debug_db_url_prefix: process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 15) : 'none'
+        debug_db_url_prefix: process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 15) : 'none',
+        debug_db_read_url_length: process.env.DATABASE_READ_URL ? process.env.DATABASE_READ_URL.length : 0,
+        debug_db_read_url_prefix: process.env.DATABASE_READ_URL ? process.env.DATABASE_READ_URL.substring(0, 15) : 'none'
       },
       pgbouncer: { status: 'DOWN', error: null, pools: [], stats: [] },
       redis: { status: 'DOWN', latency_ms: -1, reconnect_count: getRedisReconnectCount() },
