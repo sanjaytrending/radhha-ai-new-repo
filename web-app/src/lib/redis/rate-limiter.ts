@@ -4,7 +4,7 @@
  * Compatible with Redis Cluster and single-node setups.
  */
 
-import { getRedisClient } from './client';
+import { getRedisClient, isRedisAvailable } from './client';
 import type { RateLimiter, RateLimitResult } from '../security/rate-limiter';
 import { logSecurityEvent } from '../security/audit';
 import crypto from 'crypto';
@@ -51,8 +51,7 @@ export class RedisRateLimiter implements RateLimiter {
       return true;
     }
     const client = getRedisClient();
-    if (!client) {
-      // Fail closed to prevent bypassing security perimeters when Redis is down
+    if (!client || !isRedisAvailable()) {
       return false;
     }
 

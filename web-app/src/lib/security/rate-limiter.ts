@@ -61,67 +61,47 @@ export class DbRateLimiter implements RateLimiter {
     }
     try {
       const now = new Date();
-      const selectQuery = `
-        SELECT tokens, last_refilled_at 
-        FROM rate_limits 
-        WHERE rate_key = $1
-        FOR UPDATE
-      `;
-      
       const { db } = require('../db/client');
+      if (!db || typeof db.getClient !== 'function') {
+        console.warn('[Rate Limiter] DB client unavailable in current bundle, allowing request.');
+        return true;
+      }
       const client = await db.getClient();
       try {
         await client.query('BEGIN');
-        
-        // Set the RLS scope to match the rate limit context (scoped hotel or global)
         await client.query("SELECT set_config('app.current_hotel_id', $1::text, true)", [hotelId || '']);
-
-        const selectRes = await client.query(selectQuery, [key]);
+        const selectRes = await client.query(
+          'SELECT tokens, last_refilled_at FROM rate_limits WHERE rate_key = $1 FOR UPDATE',
+          [key]
+        );
 
         let currentTokens: number;
         let lastRefilledAt: Date;
 
         if (selectRes.rowCount === 0) {
-          // Initialize bucket full of tokens, consume 1
           currentTokens = limit;
           lastRefilledAt = now;
-
-          const insertQuery = `
-            INSERT INTO rate_limits (rate_key, hotel_id, tokens, last_refilled_at)
-            VALUES ($1, $2, $3, $4)
-          `;
-          await client.query(insertQuery, [key, hotelId, currentTokens - 1, lastRefilledAt]);
+          await client.query(
+            'INSERT INTO rate_limits (rate_key, hotel_id, tokens, last_refilled_at) VALUES ($1, $2, $3, $4)',
+            [key, hotelId, currentTokens - 1, lastRefilledAt]
+          );
           await client.query('COMMIT');
           return true;
         } else {
           currentTokens = parseFloat(selectRes.rows[0].tokens);
           lastRefilledAt = new Date(selectRes.rows[0].last_refilled_at);
-
-          // Refill tokens based on time elapsed
           const elapsedSeconds = (now.getTime() - lastRefilledAt.getTime()) / 1000;
           const refillRate = limit / windowSeconds;
           const refilledTokens = elapsedSeconds * refillRate;
-          
           let newTokens = Math.min(limit, currentTokens + refilledTokens);
 
           if (newTokens >= 1) {
             newTokens -= 1;
-            
-            const updateQuery = `
-              UPDATE rate_limits 
-              SET tokens = $1, last_refilled_at = $2 
-              WHERE rate_key = $3
-            `;
-            await client.query(updateQuery, [newTokens, now, key]);
+            await client.query('UPDATE rate_limits SET tokens = $1, last_refilled_at = $2 WHERE rate_key = $3', [newTokens, now, key]);
             await client.query('COMMIT');
             return true;
           } else {
-            const updateQuery = `
-              UPDATE rate_limits 
-              SET tokens = $1 
-              WHERE rate_key = $2
-            `;
-            await client.query(updateQuery, [newTokens, key]);
+            await client.query('UPDATE rate_limits SET tokens = $1 WHERE rate_key = $2', [newTokens, key]);
             await client.query('COMMIT');
             return false;
           }
@@ -134,9 +114,6 @@ export class DbRateLimiter implements RateLimiter {
       }
     } catch (err) {
       console.error('[Rate Limiter DB Error]:', err);
-      // SECURITY: Fail CLOSED — reject requests when the rate limiter is unavailable.
-      // This prevents attackers from bypassing limits by causing DB connection exhaustion.
-      // In production, ensure DB health monitoring alerts fire before this state is reached.
       return false;
     }
   }
@@ -183,7 +160,12 @@ function getRateLimiterInstance(): RateLimiter {
 
   if (process.env.REDIS_URL) {
     try {
-      // Dynamic require to avoid circular deps and keep Redis optional
+      const { isRedisAvailable } = require('../redis/client');
+      if (!isRedisAvailable()) {
+        console.warn('[RateLimiter] Redis not available, using DB fallback.');
+        _limiterInstance = new DbRateLimiter();
+        return _limiterInstance;
+      }
       const rateLimiterModule = require('../redis/rate-limiter');
       const RedisRateLimiter = rateLimiterModule.RedisRateLimiter || (rateLimiterModule.default && rateLimiterModule.default.RedisRateLimiter);
       if (RedisRateLimiter) {

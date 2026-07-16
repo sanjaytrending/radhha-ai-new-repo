@@ -11,7 +11,6 @@ import { RATE_LIMIT_RULES, getRateLimitKey, getIpRateLimitKey } from './lib/secu
 import { analyzeUserAgent, checkRequestPattern, checkReputation, updateReputation } from './lib/security/bot-detection';
 import { logSecurityEvent } from './lib/security/audit';
 
-// Define endpoints matching role access matrices
 const MANAGER_ROUTES = ['/api/analytics', '/dashboard/analytics', '/api/settings', '/dashboard/settings'];
 const ADMIN_ROUTES = ['/api/whatsapp/accounts', '/dashboard/security'];
 
@@ -27,7 +26,6 @@ export async function proxy(req: NextRequest) {
   const pathname = url.pathname;
   const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || process.env.PLAYWRIGHT_TEST === 'true';
 
-  // Retrieve decoded NextAuth JWT token
   const isProdEnv = process.env.NODE_ENV === 'production';
   const cookiePrefixStr = isProdEnv ? '__Host-' : '';
   const isSuperAdminPath = pathname.startsWith('/super-admin') || pathname.startsWith('/api/super-admin') || pathname.startsWith('/api/auth/super-admin');
@@ -41,8 +39,6 @@ export async function proxy(req: NextRequest) {
     cookieName: cookieNameStr
   });
 
-  // Fallback: If visiting a Super Admin route but have no Super Admin cookie,
-  // check if they are authenticated as a hotel user to allow redirection to /dashboard
   if (!token && isSuperAdminPath) {
     const hotelTokenFallback = await getToken({
       req,
@@ -54,12 +50,10 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  // 1. Origin verification for state-changing requests
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const origin = req.headers.get('origin');
     const host = req.headers.get('host');
     if (origin && !verifyOrigin(origin, host)) {
-      // Log CSRF Origin Violation (asynchronously to prevent local dev deadlock)
       fetch(`${url.origin}/api/security/log-event`, {
         method: 'POST',
         headers: {
@@ -84,7 +78,6 @@ export async function proxy(req: NextRequest) {
       );
     }
 
-    // 2. CSRF Token verification for protected state-changing endpoints
     const protectedPrefixes = ['/api/bookings', '/api/payments', '/api/settings', '/api/whatsapp', '/api/users', '/api/security'];
     const isProtected = protectedPrefixes.some((prefix) => pathname.startsWith(prefix));
 
@@ -92,7 +85,6 @@ export async function proxy(req: NextRequest) {
       const csrfHeader = req.headers.get('x-csrf-token');
 
       if (!token || !csrfHeader || !(await verifyCsrfToken(token.sessionToken as string, csrfHeader))) {
-        // Log CSRF Token Violation (asynchronously to prevent local dev deadlock)
         fetch(`${url.origin}/api/security/log-event`, {
           method: 'POST',
           headers: {
@@ -119,7 +111,6 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  // 3. Bypass public paths
   const isPublicPath =
     pathname === '/' ||
     pathname === '/login' ||
@@ -138,7 +129,6 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico';
 
-  // 2. Authentication enforcement redirect logic
   if (!token && !isPublicPath) {
     if (pathname.startsWith('/api/')) {
       return new NextResponse(
@@ -149,7 +139,6 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
 
-  // 3. Telemetry Session Revocation validation check via internal endpoint
   if (token && !isPublicPath) {
     const sessionToken = token.sessionToken as string;
 
@@ -157,7 +146,6 @@ export async function proxy(req: NextRequest) {
     let cachedValidity: boolean | null = null;
     let sessionReason: string | null = null;
 
-    // Use the 5-second session cache to avoid self-DDOS / connection starvation under high write load concurrency
     cachedValidity = await getCachedSessionValidity(sessionToken).catch(() => null);
 
     if (isLocal) {
@@ -209,12 +197,10 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  // 4. Centralized Role-Based Access Control (RBAC) validations
   if (token) {
     const userRole = token.role as string;
     const isSuperAdmin = userRole === 'Super Admin';
 
-    // Guard Super Admin Portal routes
     if (pathname.startsWith('/super-admin') || pathname.startsWith('/api/super-admin')) {
       if (!isSuperAdmin) {
         if (pathname.startsWith('/api/')) {
@@ -228,7 +214,6 @@ export async function proxy(req: NextRequest) {
     }
 
     if (!isSuperAdmin) {
-      // Check Manager+ routes
       const isManagerRoute = MANAGER_ROUTES.some((route) => pathname.startsWith(route));
       if (isManagerRoute && !['Manager', 'Hotel Admin'].includes(userRole)) {
         return new NextResponse(
@@ -237,7 +222,6 @@ export async function proxy(req: NextRequest) {
         );
       }
 
-      // Check Admin+ routes
       const isAdminRoute = ADMIN_ROUTES.some((route) => pathname.startsWith(route));
       if (isAdminRoute && userRole !== 'Hotel Admin') {
         return new NextResponse(
@@ -247,17 +231,14 @@ export async function proxy(req: NextRequest) {
       }
     }
 
-    // 5. Tenant Privilege Escalation Check
     let targetHotelId: string | null = null;
 
-    // Resolve hotel_id parameter from query parameters
     if (url.searchParams.has('hotel_id')) {
       targetHotelId = url.searchParams.get('hotel_id');
     } else if (url.searchParams.has('hotelId')) {
       targetHotelId = url.searchParams.get('hotelId');
     }
 
-    // Resolve hotel_id from headers
     if (!targetHotelId && req.headers.has('x-hotel-id')) {
       targetHotelId = req.headers.get('x-hotel-id');
     }
@@ -265,7 +246,6 @@ export async function proxy(req: NextRequest) {
     if (targetHotelId && !isSuperAdmin) {
       const userHotelId = token.hotel_id as string;
       if (userHotelId !== targetHotelId) {
-        // Log privilege escalation security alert (synchronous fetch)
         try {
           await fetch(`${url.origin}/api/security/log-escalation`, {
             method: 'POST',
@@ -293,46 +273,52 @@ export async function proxy(req: NextRequest) {
   }
 
 
-  // 6. Rate Limiting & Bot Detection
   if (!pathname.startsWith('/_next') && !pathname.startsWith('/api/health')) {
-    const ipRateKey = `proxy:ip:${clientIp}`;
-    const ipLimited = !(await rateLimiter.isAllowed(ipRateKey, 300, 60, null));
+    let ipLimited = false;
+    try {
+      const ipRateKey = `proxy:ip:${clientIp}`;
+      ipLimited = !(await rateLimiter.isAllowed(ipRateKey, 300, 60, null));
+    } catch (err) {
+      console.error('[Proxy] Rate limiter unavailable, allowing request:', err);
+    }
     if (ipLimited) {
       logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'rate_limit_violation', 'medium', clientIp, { path: pathname, reason: 'IP rate limit exceeded in proxy' });
       return new NextResponse(JSON.stringify({ error: 'Rate limit exceeded. Please slow down.' }), { status: 429, headers: { 'Content-Type': 'application/json' } });
     }
 
-    const uaResult = analyzeUserAgent(req.headers.get('user-agent') || '');
-    if (uaResult.isBot) {
-      await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
-      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-    }
+    try {
+      const uaResult = analyzeUserAgent(req.headers.get('user-agent') || '');
+      if (uaResult.isBot) {
+        await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
+        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      }
 
-    const pathCheck = checkRequestPattern(clientIp, pathname, method);
-    if (pathCheck.isAbusive) {
-      logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'api_abuse_detected', 'high', clientIp, { path: pathname, reason: pathCheck.reason });
-      await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
-      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-    }
+      const pathCheck = checkRequestPattern(clientIp, pathname, method);
+      if (pathCheck.isAbusive) {
+        logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'api_abuse_detected', 'high', clientIp, { path: pathname, reason: pathCheck.reason });
+        await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
+        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      }
 
-    const rep = await checkReputation(clientIp, token?.hotel_id as string || undefined);
-    if (rep.isBlocked) {
-      return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-    }
+      const rep = await checkReputation(clientIp, token?.hotel_id as string || undefined);
+      if (rep.isBlocked) {
+        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      }
 
-    if (uaResult.isSuspicious) {
-      await updateReputation(clientIp, false, true, token?.hotel_id as string || undefined);
+      if (uaResult.isSuspicious) {
+        await updateReputation(clientIp, false, true, token?.hotel_id as string || undefined);
+      }
+    } catch (err) {
+      console.error('[Proxy] Bot detection unavailable, allowing request:', err);
     }
   }
 
-  // 7. Security HTTP Headers injection
   const response = NextResponse.next({
     request: {
       headers: requestHeaders,
     },
   });
 
-  // Nonce-based CSP — strict in production, allowing Next.js dev server tools in development
   const isDev = process.env.NODE_ENV === 'development' || isLocal;
   const scriptSrc = isDev
     ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com`
@@ -361,7 +347,6 @@ export async function proxy(req: NextRequest) {
   response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
   response.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
 
-  // CSP Report-To / report-uri for violation monitoring
   if (!isDev) {
     const reportUri = `${url.origin}/api/security/csp-report`;
     response.headers.set(
@@ -380,11 +365,6 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for:
-     * - static assets (files in public/ like images)
-     * - Next.js metadata/configs
-     */
     '/((?!_next/static|_next/image|images|favicon.ico).*)',
   ],
 };

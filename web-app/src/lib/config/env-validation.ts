@@ -166,7 +166,7 @@ export function validateEnvironment(): void {
     console.error(lines.join('\n'));
 
     if (isProduction) {
-      process.exit(1);
+      throw new Error(`Startup validation failed: ${criticalErrors.join('; ')}`);
     }
   }
 
