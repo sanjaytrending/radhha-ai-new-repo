@@ -31,14 +31,33 @@ export interface EvaluationQuery {
 const DEFAULT_SIMILARITY_THRESHOLD = 0.7;
 
 function cosineSimilarity(a: string, b: string): number {
-  const tokensA = a.toLowerCase().split(/\W+/);
-  const tokensB = b.toLowerCase().split(/\W+/);
-  const setA = new Set(tokensA);
-  const setB = new Set(tokensB);
-  const intersection = new Set([...setA].filter(x => setB.has(x)));
-  const denominator = Math.sqrt(setA.size) * Math.sqrt(setB.size);
+  const tokensA = a.toLowerCase().split(/\W+/).filter(Boolean);
+  const tokensB = b.toLowerCase().split(/\W+/).filter(Boolean);
+
+  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+
+  const vocab = new Set([...tokensA, ...tokensB]);
+  const freqA: Record<string, number> = {};
+  const freqB: Record<string, number> = {};
+
+  for (const t of tokensA) freqA[t] = (freqA[t] || 0) + 1;
+  for (const t of tokensB) freqB[t] = (freqB[t] || 0) + 1;
+
+  let dotProduct = 0;
+  let magA = 0;
+  let magB = 0;
+
+  for (const word of vocab) {
+    const valA = freqA[word] || 0;
+    const valB = freqB[word] || 0;
+    dotProduct += valA * valB;
+    magA += valA * valA;
+    magB += valB * valB;
+  }
+
+  const denominator = Math.sqrt(magA) * Math.sqrt(magB);
   if (denominator === 0) return 0;
-  return intersection.size / denominator;
+  return dotProduct / denominator;
 }
 
 function detectPotentialHallucinations(response: string, context: string[]): string[] {

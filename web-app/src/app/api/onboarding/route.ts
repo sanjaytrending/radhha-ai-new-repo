@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 7. Create trial subscription record
-    const trialPlanRes = await client.query(`SELECT id FROM plans WHERE name = 'trial' LIMIT 1`);
+    const trialPlanRes = await client.query(`SELECT id FROM billing_plans WHERE plan_code = 'trial' LIMIT 1`);
     const trialPlanId = trialPlanRes.rows[0]?.id;
     if (!trialPlanId) {
       throw new Error("Default 'trial' plan not found in database.");
@@ -230,8 +230,8 @@ export async function POST(req: NextRequest) {
 
     const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000); // 14-day trial
     await client.query(
-      `INSERT INTO subscriptions (hotel_id, plan_type, plan_id, status, trial_ends_at, current_period_start, current_period_end)
-       VALUES ($1, 'trial', $2, 'active', $3, CURRENT_TIMESTAMP, $4)`,
+      `INSERT INTO subscriptions (hotel_id, plan_id, status, trial_end, current_period_start, current_period_end)
+       VALUES ($1, $2, 'active', $3, CURRENT_DATE, $4)`,
       [hotelId, trialPlanId, trialEndsAt, trialEndsAt]
     );
 

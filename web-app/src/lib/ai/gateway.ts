@@ -144,11 +144,14 @@ export async function executeAIAgent(
     }
   }
 
-  // Prepend the explicitly requested provider if it's not already in the queue and has keys
-  const isAlreadyQueued = queue.some(q => q.provider === provider || (provider === 'grok' && q.provider === 'xai'));
-  if (!isAlreadyQueued && apiKey) {
-    queue.unshift({
-      provider: provider === 'grok' ? 'xai' : provider,
+  // Filter out any default instance of the requested provider from the fallback queue
+  // so we can prepend the custom model/provider configuration at the head of the queue.
+  const targetProvider = provider === 'grok' ? 'xai' : provider;
+  const filteredQueue = queue.filter(q => q.provider !== targetProvider);
+
+  if (apiKey) {
+    filteredQueue.unshift({
+      provider: targetProvider,
       model,
       apiKey
     });
@@ -157,7 +160,7 @@ export async function executeAIAgent(
   // Dedup queue based on provider to avoid duplicate calls
   const uniqueQueue: typeof queue = [];
   const seenProviders = new Set<string>();
-  for (const item of queue) {
+  for (const item of filteredQueue) {
     const key = item.provider === 'xai' ? 'grok' : item.provider;
     if (!seenProviders.has(key)) {
       seenProviders.add(key);

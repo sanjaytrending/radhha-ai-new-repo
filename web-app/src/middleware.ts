@@ -2,20 +2,117 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { verifyOrigin, verifyCsrfToken } from './lib/security/csrf';
 import { getClientIp } from './lib/security/proxy';
-import {
-  getCachedSessionValidity,
-  setCachedSessionValidity,
-} from './lib/redis/cache';
-import { rateLimiter } from './lib/security/rate-limiter';
-import { RATE_LIMIT_RULES, getRateLimitKey, getIpRateLimitKey } from './lib/security/rate-limiter-config';
-import { analyzeUserAgent, checkRequestPattern, checkReputation, updateReputation } from './lib/security/bot-detection';
-import { logSecurityEvent } from './lib/security/audit';
 
 const MANAGER_ROUTES = ['/api/analytics', '/dashboard/analytics', '/api/settings', '/dashboard/settings'];
 const ADMIN_ROUTES = ['/api/whatsapp/accounts', '/dashboard/security'];
 
+// 1. Edge-safe in-memory session cache
+const sessionCache = new Map<string, { valid: boolean; cachedAt: number }>();
 
-export async function proxy(req: NextRequest) {
+async function getCachedSessionValidity(sessionToken: string): Promise<boolean | null> {
+  const cached = sessionCache.get(sessionToken);
+  if (!cached) return null;
+  if (Date.now() - cached.cachedAt > 30_000) {
+    sessionCache.delete(sessionToken);
+    return null;
+  }
+  return cached.valid;
+}
+
+async function setCachedSessionValidity(sessionToken: string, valid: boolean): Promise<void> {
+  sessionCache.set(sessionToken, { valid, cachedAt: Date.now() });
+}
+
+// 2. Edge-safe in-memory sliding window IP rate limiter
+const rateLimitMap = new Map<string, number[]>();
+
+function checkIpRateLimit(ip: string, maxRequests = 300, windowSeconds = 60): boolean {
+  const now = Date.now();
+  const windowMs = windowSeconds * 1000;
+  
+  let timestamps = rateLimitMap.get(ip) || [];
+  // Filter out timestamps outside the window
+  timestamps = timestamps.filter(ts => now - ts < windowMs);
+  
+  if (timestamps.length >= maxRequests) {
+    rateLimitMap.set(ip, timestamps);
+    return false;
+  }
+  
+  timestamps.push(now);
+  rateLimitMap.set(ip, timestamps);
+  return true;
+}
+
+// 3. Edge-safe Bot Detection rules and helper functions
+const KNOWN_BOT_UA_PATTERNS = [
+  /googlebot/i, /bingbot/i, /slurp/i, /duckduckbot/i, /baiduspider/i,
+  /yandexbot/i, /facebookexternalhit/i, /facebot/i, /twitterbot/i,
+  /rogerbot/i, /linkedinbot/i, /embedly/i, /quora\s+link/i,
+  /showyoubot/i, /outbrain/i, /pinterest/i, /slackbot/i, /vkshare/i,
+  /w3c_validator/i, /redditbot/i, /applebot/i, /whatsapp/i,
+  /flipboard/i, /tumblr/i, /bitlybot/i, /semrush/i, /ahrefsbot/i,
+  /dotbot/i, /mj12bot/i, /crawler/i, /spider/i, /scanner/i,
+];
+
+const SUSPICIOUS_UA_PATTERNS = [
+  /curl\//i, /wget/i, /python-requests/i, /python-urllib/i,
+  /go-http-client/i, /java\/[\d.]+/i, /libwww-perl/i, /perl/i,
+  /ruby/i, /php\/[\d.]+/i, /httpie/i, /axios/i, /node-fetch/i,
+  /postman/i, /insomnia/i, /scrapy/i, /^$/, /^[\s]*$/,
+  /powershell/i, /nmap/i, /sqlmap/i, /nikto/i, /masscan/i,
+];
+
+function checkBotUA(userAgent: string): { isBot: boolean; isSuspicious: boolean; reason?: string } {
+  if (!userAgent || userAgent.trim().length === 0) {
+    return { isBot: false, isSuspicious: true, reason: 'Empty or missing User-Agent' };
+  }
+  
+  if (userAgent.length > 500) {
+    return { isBot: false, isSuspicious: true, reason: 'Excessively long User-Agent' };
+  }
+
+  for (const pattern of KNOWN_BOT_UA_PATTERNS) {
+    if (pattern.test(userAgent)) {
+      return { isBot: true, isSuspicious: false, reason: `Known crawler/bot: ${pattern}` };
+    }
+  }
+
+  for (const pattern of SUSPICIOUS_UA_PATTERNS) {
+    if (pattern.test(userAgent)) {
+      return { isBot: false, isSuspicious: true, reason: `Suspicious client: ${pattern}` };
+    }
+  }
+
+  if (!/Mozilla/i.test(userAgent)) {
+    return { isBot: false, isSuspicious: true, reason: 'Non-Mozilla User-Agent' };
+  }
+
+  return { isBot: false, isSuspicious: false };
+}
+
+function checkRequestPattern(path: string) {
+  const suspiciousPaths = [
+    '/admin', '/wp-admin', '/wp-login', '/.env', '/.git',
+    '/api/admin', '/api/debug', '/api/test', '/api/internal',
+    '/phpmyadmin', '/sqlite', '/backup',
+  ];
+
+  for (const sp of suspiciousPaths) {
+    if (path.toLowerCase().startsWith(sp)) {
+      return { isAbusive: true, reason: `Targeted restricted path: ${sp}` };
+    }
+  }
+
+  const methodOverride = path.includes('_method=') || path.includes('X-HTTP-Method-Override');
+  if (methodOverride) {
+    return { isAbusive: true, reason: 'HTTP method override attempt detected' };
+  }
+
+  return { isAbusive: false };
+}
+
+export async function middleware(req: NextRequest) {
   const nonce = crypto.randomUUID();
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-nonce', nonce);
@@ -50,10 +147,12 @@ export async function proxy(req: NextRequest) {
     }
   }
 
+  // CSRF Protection checks
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const origin = req.headers.get('origin');
     const host = req.headers.get('host');
     if (origin && !verifyOrigin(origin, host)) {
+      // Non-blocking log to internal endpoint
       fetch(`${url.origin}/api/security/log-event`, {
         method: 'POST',
         headers: {
@@ -85,6 +184,7 @@ export async function proxy(req: NextRequest) {
       const csrfHeader = req.headers.get('x-csrf-token');
 
       if (!token || !csrfHeader || !(await verifyCsrfToken(token.sessionToken as string, csrfHeader))) {
+        // Non-blocking log to internal endpoint
         fetch(`${url.origin}/api/security/log-event`, {
           method: 'POST',
           headers: {
@@ -272,46 +372,89 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-
+  // Security checks: Rate limiting & Bot detection
   if (!pathname.startsWith('/_next') && !pathname.startsWith('/api/health') && !isPublicPath) {
-    let ipLimited = false;
-    try {
-      const ipRateKey = `proxy:ip:${clientIp}`;
-      ipLimited = !(await rateLimiter.isAllowed(ipRateKey, 300, 60, null));
-    } catch (err) {
-      console.error('[Proxy] Rate limiter unavailable, allowing request:', err);
+    // 1. Edge-safe IP Rate Limiting (300 req/min)
+    const allowed = checkIpRateLimit(clientIp, 300, 60);
+    if (!allowed) {
+      fetch(`${url.origin}/api/security/log-event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': process.env.INTERNAL_API_SECRET || '',
+        },
+        body: JSON.stringify({
+          hotelId: token?.hotel_id || null,
+          userId: token?.id || null,
+          eventType: 'rate_limit_violation',
+          severity: 'medium',
+          ipAddress: clientIp,
+          details: { path: pathname, reason: 'IP rate limit exceeded in edge proxy' }
+        })
+      }).catch(() => {});
+
+      return new NextResponse(
+        JSON.stringify({ error: 'Rate limit exceeded. Please slow down.' }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } }
+      );
     }
-    if (ipLimited) {
-      logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'rate_limit_violation', 'medium', clientIp, { path: pathname, reason: 'IP rate limit exceeded in proxy' });
-      return new NextResponse(JSON.stringify({ error: 'Rate limit exceeded. Please slow down.' }), { status: 429, headers: { 'Content-Type': 'application/json' } });
+
+    // 2. Edge-safe Bot Detection
+    const userAgent = req.headers.get('user-agent') || '';
+    const botCheck = checkBotUA(userAgent);
+    if (botCheck.isBot) {
+      fetch(`${url.origin}/api/security/log-event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': process.env.INTERNAL_API_SECRET || '',
+        },
+        body: JSON.stringify({
+          hotelId: token?.hotel_id || null,
+          userId: token?.id || null,
+          eventType: 'api_abuse_detected',
+          severity: 'high',
+          ipAddress: clientIp,
+          details: { path: pathname, reason: botCheck.reason }
+        })
+      }).catch(() => {});
+
+      return new NextResponse(
+        JSON.stringify({ error: 'Access denied' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
     }
 
-    try {
-      const uaResult = analyzeUserAgent(req.headers.get('user-agent') || '');
-      if (uaResult.isBot) {
-        await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
-        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-      }
+    // 3. Edge-safe Request Pattern scan
+    const pathCheck = checkRequestPattern(pathname);
+    if (pathCheck.isAbusive) {
+      fetch(`${url.origin}/api/security/log-event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': process.env.INTERNAL_API_SECRET || '',
+        },
+        body: JSON.stringify({
+          hotelId: token?.hotel_id || null,
+          userId: token?.id || null,
+          eventType: 'api_abuse_detected',
+          severity: 'high',
+          ipAddress: clientIp,
+          details: { path: pathname, reason: pathCheck.reason }
+        })
+      }).catch(() => {});
 
-      const pathCheck = checkRequestPattern(clientIp, pathname, method);
-      if (pathCheck.isAbusive) {
-        logSecurityEvent(token?.hotel_id as string || null, token?.id as string || null, 'api_abuse_detected', 'high', clientIp, { path: pathname, reason: pathCheck.reason });
-        await updateReputation(clientIp, true, true, token?.hotel_id as string || undefined);
-        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-      }
-
-      const rep = await checkReputation(clientIp, token?.hotel_id as string || undefined);
-      if (rep.isBlocked) {
-        return new NextResponse(JSON.stringify({ error: 'Access denied' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-      }
-
-      if (uaResult.isSuspicious) {
-        await updateReputation(clientIp, false, true, token?.hotel_id as string || undefined);
-      }
-    } catch (err) {
-      console.error('[Proxy] Bot detection unavailable, allowing request:', err);
+      return new NextResponse(
+        JSON.stringify({ error: 'Access denied' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
     }
   }
+
+  const isRsc = req.headers.has('RSC') || req.headers.has('rsc');
+  const isApi = pathname.startsWith('/api/');
+  const acceptHeader = req.headers.get('accept') || '';
+  const isHtml = acceptHeader.includes('text/html');
 
   const response = NextResponse.next({
     request: {
@@ -319,45 +462,55 @@ export async function proxy(req: NextRequest) {
     },
   });
 
-  const isDev = process.env.NODE_ENV === 'development' || isLocal;
-  const scriptSrc = isDev
-    ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com`
-    : `script-src 'self' 'nonce-${nonce}' https://checkout.razorpay.com`;
+  if (!isRsc && !isApi && isHtml) {
+    const isDev = process.env.NODE_ENV === 'development' || isLocal;
+    
+    // Check if the current page path is public.
+    // Static public pages (like /login or /pricing) can have 'unsafe-inline' for compatibility,
+    // while authenticated routes (like /dashboard/*) are protected with the cryptographically secure nonce.
+    const isPublicPage = pathname === '/' || pathname === '/login' || pathname === '/pricing' || pathname === '/onboarding' || pathname === '/widget';
+    
+    const scriptSrc = isDev
+      ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com`
+      : isPublicPage
+        ? `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com`
+        : `script-src 'self' 'nonce-${nonce}' https://checkout.razorpay.com`;
 
-  const cspHeaderValue = [
-    `default-src 'self'`,
-    scriptSrc,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
-    `img-src 'self' data: https:`,
-    isDev
-      ? `connect-src 'self' http: ws: https: wss: https://api.razorpay.com`
-      : `connect-src 'self' https: wss: https://api.razorpay.com`,
-    `font-src 'self' https://fonts.gstatic.com data:`,
-    `frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com`,
-    `frame-ancestors 'none'`,
-  ].join('; ');
+    const cspHeaderValue = [
+      `default-src 'self'`,
+      scriptSrc,
+      `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
+      `img-src 'self' data: https:`,
+      isDev
+        ? `connect-src 'self' http: ws: https: wss: https://api.razorpay.com`
+        : `connect-src 'self' https: wss: https://api.razorpay.com`,
+      `font-src 'self' https://fonts.gstatic.com data:`,
+      `frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com`,
+      `frame-ancestors 'none'`,
+    ].join('; ');
 
-  response.headers.set('Content-Security-Policy', cspHeaderValue);
-  response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
-  response.headers.set('X-Frame-Options', 'DENY');
-  response.headers.set('X-Content-Type-Options', 'nosniff');
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
-  response.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+    response.headers.set('Content-Security-Policy', cspHeaderValue);
+    response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+    response.headers.set('X-Frame-Options', 'DENY');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    // COEP removed: app does not use SharedArrayBuffer, and require-corp blocks cross-origin fonts/scripts
 
-  if (!isDev) {
-    const reportUri = `${url.origin}/api/security/csp-report`;
-    response.headers.set(
-      'Content-Security-Policy',
-      `${cspHeaderValue}; report-uri ${reportUri}; report-to csp-endpoint`
-    );
-    response.headers.set('Report-To', JSON.stringify({
-      group: 'csp-endpoint',
-      max_age: 10886400,
-      endpoints: [{ url: reportUri }],
-    }));
+    if (!isDev) {
+      const reportUri = `${url.origin}/api/security/csp-report`;
+      response.headers.set(
+        'Content-Security-Policy',
+        `${cspHeaderValue}; report-uri ${reportUri}; report-to csp-endpoint`
+      );
+      response.headers.set('Report-To', JSON.stringify({
+        group: 'csp-endpoint',
+        max_age: 10886400,
+        endpoints: [{ url: reportUri }],
+      }));
+    }
   }
 
   return response;

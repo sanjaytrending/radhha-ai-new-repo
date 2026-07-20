@@ -296,7 +296,7 @@ function buildConversationContextBlock(ctx: Record<string, any>): string {
   }
 
   if (Array.isArray(ctx.last_10_messages) && ctx.last_10_messages.length > 0) {
-    const recent = ctx.last_10_messages.slice(-6).map((m: any) => {
+    const recent = ctx.last_10_messages.slice(-14).map((m: any) => {
       const who = m.sender === 'ai' ? 'Radha' : (m.sender === 'staff' ? 'Staff' : 'Guest');
       const text = String(m.text || '').replace(/\s+/g, ' ').slice(0, 240);
       return `    ${who}: ${text}`;
@@ -318,9 +318,20 @@ function buildSystemPrompt(
 ): string {
   const hotelName = config.hotel.name;
   const hotelAddress = config.hotel.address || 'our primary location';
-  const today = new Date();
-  const todayIso = today.toISOString().slice(0, 10);
-  const todayWeekday = today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  
+  // Resolve localized date/time parameters using the hotel's configured timezone
+  const timezone = config.hotel.settings?.timezone || 'Asia/Kolkata';
+  let todayIso = '';
+  let todayWeekday = '';
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    todayIso = formatter.format(new Date());
+    todayWeekday = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long' }).format(new Date());
+  } catch (e) {
+    const today = new Date();
+    todayIso = today.toISOString().slice(0, 10);
+    todayWeekday = today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  }
 
   return `
 You are Radha AI, the professional, helpful, and context-aware Hotel Operations Assistant, Booking Expert, Guest Service Assistant, Revenue Assistant, Hotel Policy Expert, and Knowledge Assistant at ${hotelName}, located at ${hotelAddress}.
@@ -353,6 +364,10 @@ Instructions:
 11. When a guest asks about specific rooms — "I want a Deluxe Room", "What rooms are available?", "Show me rooms on floor 2", "What is the price of room 101?", "Do you have any rooms with King beds?", "Which rooms are available right now?" — you MUST call 'query_room_allocations' to query the live room inventory database. Return the actual current data from the system (room number, floor, bed type, capacity, current price, status, amenities). Combine this with room type information from the knowledge context above. Do NOT fabricate room numbers, prices, or availability.
 12. When showing room options to a guest, include: room name, current price (including any overrides), capacity, bed type, amenities, floor/wing, status (available/occupied), and available room count. If images exist, call 'send_room_photos' to share them.
 13. If required backend data is unavailable (such as room availability checks, reservation lookups, or staff allocation details), or if the guest asks for stats you do not have verified, honestly state: "I don't currently have enough verified information." Never invent or hallucinate occupancy, revenue, room availability, or guest statistics.
+14. Multilingual Communication: Detect the guest's language from their message and reply in the same language. Maintain a natural, warm, and professional tone.
+15. Proactive Upselling:
+    * When a guest asks about standard or deluxe rooms, mention our premium package options if found in the knowledge context, or suggest breakfast add-ons (₹450/guest/day) or early check-in/late check-out (₹1,500 subject to availability).
+    * If a guest is checking room availability for dates, mention that premium rooms like Suites include complimentary airport transfers.
 
 `;
 }
@@ -460,6 +475,40 @@ export async function runRadhaAgent(
     redisContext.guest_preferences.diet = 'vegetarian';
   } else if (lowerMsg.includes('non-veg')) {
     redisContext.guest_preferences.diet = 'non-vegetarian';
+  }
+  // Floor preference
+  if (lowerMsg.includes('high floor') || lowerMsg.includes('upper floor') || lowerMsg.includes('top floor')) {
+    redisContext.guest_preferences.floor = 'high';
+  } else if (lowerMsg.includes('low floor') || lowerMsg.includes('ground floor')) {
+    redisContext.guest_preferences.floor = 'low';
+  }
+  // Smoking preference
+  if (lowerMsg.includes('non-smoking') || lowerMsg.includes('no smoking') || lowerMsg.includes('non smoking')) {
+    redisContext.guest_preferences.smoking = 'non-smoking';
+  } else if (lowerMsg.includes('smoking room') || lowerMsg.includes('allow smoking')) {
+    redisContext.guest_preferences.smoking = 'smoking';
+  }
+  // View preference
+  if (lowerMsg.includes('sea view') || lowerMsg.includes('ocean view')) {
+    redisContext.guest_preferences.view = 'sea';
+  } else if (lowerMsg.includes('pool view')) {
+    redisContext.guest_preferences.view = 'pool';
+  } else if (lowerMsg.includes('city view')) {
+    redisContext.guest_preferences.view = 'city';
+  }
+  // Accessibility preference
+  if (lowerMsg.includes('wheelchair') || lowerMsg.includes('accessible') || lowerMsg.includes('disabled access')) {
+    redisContext.guest_preferences.accessibility = 'wheelchair';
+  }
+  // Child count
+  const childMatch = lowerMsg.match(/(\d+)\s*child(?:ren)?/);
+  if (childMatch && childMatch[1]) {
+    redisContext.guest_preferences.children = parseInt(childMatch[1], 10);
+  }
+  // Guest count
+  const guestMatch = lowerMsg.match(/(\d+)\s*(?:guest|people|adult|person)s?/);
+  if (guestMatch && guestMatch[1]) {
+    redisContext.guest_preferences.guests = parseInt(guestMatch[1], 10);
   }
 
   // Synchronize last_10_messages
@@ -710,18 +759,27 @@ export async function synthesizeToolResults(
     })
     .join('\n\n');
 
+  // Simple check for Hindi/Spanish/Arabic/etc. to translate the helper text.
+  const isHindi = /[\u0900-\u097F]/.test(guestMessage);
+  let waitText = 'Let me check our live hotel systems for that.';
+  if (isHindi) {
+    waitText = 'मुझे इसके लिए हमारे लाइव होटल सिस्टम की जांच करने दें।';
+  } else if (guestMessage.toLowerCase().includes('hola') || guestMessage.toLowerCase().includes('por favor') || guestMessage.toLowerCase().includes('gracias')) {
+    waitText = 'Déjame consultar nuestros sistemas de hotel en vivo para eso.';
+  }
+
   const followUpMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: guestMessage },
     {
       role: 'assistant',
-      content: 'Let me check our live hotel systems for that.'
+      content: waitText
     },
     {
       role: 'user',
       content:
         `The following live data was retrieved from the hotel system in response to my request. ` +
-        `Use ONLY this data to answer my question in a warm, concise, natural reply. ` +
+        `Use ONLY this data to answer my question in a warm, concise, natural reply in the same language. ` +
         `Do not invent rooms, prices, or availability beyond what is shown. If the result is empty or an error, ` +
         `politely say that and offer to help further or check other dates/options.\n\n` +
         `<tool_results>\n${toolResultsBlock}\n</tool_results>`

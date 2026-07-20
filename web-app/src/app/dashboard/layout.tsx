@@ -4,8 +4,16 @@ import React, { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { SessionProvider, useSession, signOut } from 'next-auth/react';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider';
-import { NotificationCenter } from '@/components/dashboard/notifications/NotificationCenter';
-import { CommandPalette } from '@/components/dashboard/search/CommandPalette';
+import dynamic from 'next/dynamic';
+
+const NotificationCenter = dynamic(
+  () => import('@/components/dashboard/notifications/NotificationCenter').then(m => m.NotificationCenter),
+  { ssr: false }
+);
+const CommandPalette = dynamic(
+  () => import('@/components/dashboard/search/CommandPalette').then(m => m.CommandPalette),
+  { ssr: false }
+);
 import { 
   LayoutDashboard, 
   MessageSquare, 

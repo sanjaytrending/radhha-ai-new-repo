@@ -9,8 +9,10 @@ import {
   getHotelConfig,
   updateMessageDeliveryStatus
 } from '@/lib/db';
-import { runRadhaAgent } from '@/lib/ai/agent';
+import { runRadhaAgent, synthesizeToolResults, ToolTurnResult } from '@/lib/ai/agent';
 import { getContext } from '@/lib/rag/services/retrieval';
+import { classifyIntent, executeStructuredQuery, assignHumanEscalation } from '@/lib/ai/intent';
+import { getConversationContext, setConversationContext } from '@/lib/redis/context';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { sendWhatsAppMessage, logWhatsAppMessagingCost } from '@/lib/whatsapp/api';
 import { rateLimiter } from '@/lib/security/rate-limiter';
@@ -65,15 +67,106 @@ async function processWhatsAppAIResponse(
       is_typing: true
     });
 
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'understanding'
+    });
+
+    // ── 1. Intent Classification Bypass ──
+    const intent = classifyIntent(guestMessage);
+    logger.info({ intent, conversationId: conversation.id }, '[WhatsApp Webhook] Classified intent');
+
+    if (intent !== 'general') {
+      await relaySocketEvent(hotelId, 'pipeline', {
+        conversation_id: conversation.id,
+        step: 'knowledge_search'
+      });
+      
+      const structuredResponse = await executeStructuredQuery(hotelId, intent, guestMessage);
+      
+      const savedMsg = await saveMessage(
+        conversation.id,
+        'ai',
+        'Radha AI',
+        structuredResponse,
+        null,
+        { intent_classified: intent, source: 'postgres_direct' }
+      );
+
+      // Update Redis/Postgres context memory for structured intent bypass
+      try {
+        const redisContext = await getConversationContext(conversation.id);
+        redisContext.last_10_messages = redisContext.last_10_messages || [];
+        redisContext.intent_history = redisContext.intent_history || [];
+        redisContext.intent_history.push(intent);
+        if (redisContext.intent_history.length > 5) redisContext.intent_history.shift();
+        redisContext.last_10_messages.push({ sender: 'guest', text: guestMessage, timestamp: new Date().toISOString() });
+        redisContext.last_10_messages.push({ sender: 'ai', text: structuredResponse, timestamp: new Date().toISOString() });
+        if (redisContext.last_10_messages.length > 10) redisContext.last_10_messages.splice(0, redisContext.last_10_messages.length - 10);
+        await setConversationContext(conversation.id, redisContext);
+      } catch (ctxErr) {
+        logger.error({ err: ctxErr }, '[WhatsApp Early Context Update Failed]');
+      }
+
+      // Send structured response over WhatsApp
+      try {
+        await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+          type: 'text',
+          text: structuredResponse
+        }, savedMsg.id);
+
+        const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+        const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
+
+        await relaySocketEvent(hotelId, 'new_message', {
+          conversation_id: conversation.id,
+          message: finalMsg
+        });
+      } catch (sendErr: any) {
+        logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Direct Intent Send Failed] Setting state to failed');
+        await updateMessageDeliveryStatus(savedMsg.id, 'failed');
+        const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+        const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
+        await relaySocketEvent(hotelId, 'new_message', {
+          conversation_id: conversation.id,
+          message: finalMsg
+        });
+      }
+
+      await relaySocketEvent(hotelId, 'typing_indicator', {
+        conversation_id: conversation.id,
+        sender_type: 'ai',
+        is_typing: false
+      });
+
+      await relaySocketEvent(hotelId, 'pipeline', {
+        conversation_id: conversation.id,
+        step: 'complete'
+      });
+      return;
+    }
+
+    // ── 2. General RAG Lookup ──
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'knowledge_search'
+    });
+
     const { context: ragContext } = await getContext(hotelId, guestMessage, {
       source: 'whatsapp_webhook_ai_response',
     });
 
-    // Call Agent
+    // ── 3. General AI execution ──
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'generating_response'
+    });
+
     const agentResult = await runRadhaAgent(
       { hotel, conversation, guestName },
       guestMessage,
-      ragContext
+      ragContext,
+      intent
     );
 
     // Turn off typing indicator
@@ -84,7 +177,6 @@ async function processWhatsAppAIResponse(
     });
 
     if (agentResult.text.trim()) {
-      // Save AI message to db first (re-use agentResult.savedMessage if available to prevent double save)
       const savedMsg = agentResult.savedMessage || await saveMessage(
         conversation.id,
         'ai',
@@ -92,18 +184,15 @@ async function processWhatsAppAIResponse(
         agentResult.text
       );
 
-      // Send Outbound WhatsApp text reply
       try {
         await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
           type: 'text',
           text: agentResult.text
         }, savedMsg.id);
 
-        // Fetch refreshed message containing status & Meta message ID
         const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
         const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
 
-        // Broadcast to Dashboard via Socket.io
         await relaySocketEvent(hotelId, 'new_message', {
           conversation_id: conversation.id,
           message: finalMsg
@@ -111,8 +200,6 @@ async function processWhatsAppAIResponse(
       } catch (sendErr: any) {
         logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Send Failed] Setting state to failed');
         await updateMessageDeliveryStatus(savedMsg.id, 'failed');
-        
-        // Broadcast the failed message to dashboard so the UI reflects the failure
         const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
         const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
         await relaySocketEvent(hotelId, 'new_message', {
@@ -122,11 +209,31 @@ async function processWhatsAppAIResponse(
       }
     }
 
-    // Handle automated tool triggers with secure executor
-    if (agentResult.toolCalls) {
+    // ── 4. Handle automated tool triggers ──
+    if (agentResult.toolCalls && agentResult.toolCalls.length > 0) {
+      await relaySocketEvent(hotelId, 'pipeline', {
+        conversation_id: conversation.id,
+        step: 'calling_tools'
+      });
+
       const { executeAITool } = await import('@/lib/ai/tool-executor');
+      const READONLY_TOOLS = new Set(['check_room_availability', 'query_room_allocations']);
+      const readonlyResults: ToolTurnResult[] = [];
+
       for (const tc of agentResult.toolCalls) {
         const toolResult = await executeAITool(hotelId, conversation.id, tc.name, tc.arguments);
+
+        if (READONLY_TOOLS.has(tc.name)) {
+          readonlyResults.push({
+            name: tc.name,
+            arguments: tc.arguments,
+            success: toolResult.success,
+            result: toolResult.result,
+            error: toolResult.error
+          });
+          continue;
+        }
+
         if (toolResult.success && toolResult.result) {
           if (tc.name === 'create_reservation') {
             const replyText = `✅ Booking Confirmed! Reference: ${toolResult.result.booking_reference}. Room: ${toolResult.result.room_number}. Total: ₹${toolResult.result.total_amount}.`;
@@ -179,7 +286,55 @@ async function processWhatsAppAIResponse(
           }
         }
       }
+
+      // ── Bounded 2nd LLM turn: turn read-only tool data into a guest reply ──
+      if (readonlyResults.length > 0) {
+        await relaySocketEvent(hotelId, 'pipeline', {
+          conversation_id: conversation.id,
+          step: 'generating_response'
+        });
+        const synthesis = await synthesizeToolResults(
+          { hotel, conversation, guestName },
+          guestMessage,
+          ragContext,
+          readonlyResults
+        );
+        if (synthesis.text.trim()) {
+          const savedMsg = synthesis.savedMessage || await saveMessage(
+            conversation.id,
+            'ai',
+            'Radha AI',
+            synthesis.text
+          );
+          try {
+            await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+              type: 'text',
+              text: synthesis.text
+            }, savedMsg.id);
+            const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+            const finalMsg = refreshedMsgRes.rows[0] || savedMsg;
+            await relaySocketEvent(hotelId, 'new_message', {
+              conversation_id: conversation.id,
+              message: finalMsg
+            });
+          } catch (sendErr: any) {
+            logger.error({ err: sendErr, msgId: savedMsg.id }, '[WhatsApp Outbound Tool Synthesis Send Failed] Setting state to failed');
+            await updateMessageDeliveryStatus(savedMsg.id, 'failed');
+            const refreshedMsgRes = await db.tenantQuery(hotelId, 'SELECT * FROM messages WHERE id = $1', [savedMsg.id]);
+            const finalMsg = refreshedMsgRes.rows[0] || { ...savedMsg, delivery_status: 'failed' };
+            await relaySocketEvent(hotelId, 'new_message', {
+              conversation_id: conversation.id,
+              message: finalMsg
+            });
+          }
+        }
+      }
     }
+
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'complete'
+    });
 
   } catch (err) {
     logger.error({ err, hotelId, conversationId: conversation.id }, '[WhatsApp Background AI processing failed]');
@@ -187,6 +342,51 @@ async function processWhatsAppAIResponse(
       conversation_id: conversation.id,
       sender_type: 'ai',
       is_typing: false
+    });
+
+    // ── 5. Honest failure handling & handoff escalation ──
+    try {
+      const assignedStaffId = await assignHumanEscalation(hotelId, conversation.id);
+      const fallbackMsg = "I'm having a little trouble processing that right now. I've alerted our hotel team, and a staff member will assist you shortly.";
+      const savedMsg = await saveMessage(
+        conversation.id,
+        'ai',
+        'Radha AI',
+        fallbackMsg,
+        null,
+        { fallback: true, error: true, source: 'ai_failure_fallback' }
+      );
+
+      try {
+        await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
+          type: 'text',
+          text: fallbackMsg
+        }, savedMsg.id);
+      } catch (sendErr) {
+        logger.error({ err: sendErr }, '[WhatsApp Outbound Fallback Send Failed]');
+      }
+
+      await relaySocketEvent(hotelId, 'new_message', {
+        conversation_id: conversation.id,
+        message: savedMsg
+      });
+      await relaySocketEvent(hotelId, 'takeover', {
+        conversation_id: conversation.id,
+        responder_mode: 'human',
+        assigned_staff_id: assignedStaffId
+      });
+      await relaySocketEvent(hotelId, 'escalation', {
+        conversation_id: conversation.id,
+        reason: 'AI processing failure on WhatsApp',
+        guest_name: guestName
+      });
+    } catch (escErr) {
+      logger.error({ err: escErr }, '[WhatsApp Background AI escalation failure]');
+    }
+
+    await relaySocketEvent(hotelId, 'pipeline', {
+      conversation_id: conversation.id,
+      step: 'error'
     });
   }
 }

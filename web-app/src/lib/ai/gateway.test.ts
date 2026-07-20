@@ -73,9 +73,9 @@ describe('AI Gateway', () => {
       const mockResponse = { text: 'groq success', usage: { promptTokens: 10, completionTokens: 10 } };
       vi.mocked(callGroq).mockResolvedValueOnce(mockResponse);
 
-      const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
+      const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
-      expect(callGroq).toHaveBeenCalledWith('mock-groq-key', 'llama-3.3-70b-versatile', [], undefined);
+      expect(callGroq).toHaveBeenCalledWith('some-key', 'llama-3.3-70b-versatile', [], undefined);
       expect(callGemini).not.toHaveBeenCalled();
       expect(callOpenAI).not.toHaveBeenCalled();
       expect(callXAI).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('AI Gateway', () => {
       const mockGeminiResponse = { text: 'gemini success', usage: { promptTokens: 8, completionTokens: 8 } };
       vi.mocked(callGemini).mockResolvedValueOnce(mockGeminiResponse);
 
-      const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
+      const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
       expect(callGroq).toHaveBeenCalled();
       expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-2.0-flash', [], undefined);
@@ -104,7 +104,7 @@ describe('AI Gateway', () => {
       const mockOpenAIResponse = { text: 'openai success', usage: { promptTokens: 5, completionTokens: 5 } };
       vi.mocked(callOpenAI).mockResolvedValueOnce(mockOpenAIResponse);
 
-      const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', []);
+      const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
       expect(callGroq).toHaveBeenCalled();
       expect(callGemini).toHaveBeenCalled();
