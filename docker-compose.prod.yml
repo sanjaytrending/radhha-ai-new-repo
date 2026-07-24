@@ -209,14 +209,20 @@ services:
     container_name: radha-nginx
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # Mount TLS certificates (fullchain.pem + privkey.pem). Issue/renew via
+      # certbot and place them here, or mount /etc/letsencrypt/live/<domain>/.
+      - ./nginx/certs:/etc/nginx/certs:ro
     depends_on:
       - web-app
       - websocket-server-1
       - websocket-server-2
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost/api/health || exit 1"]
+      # -k tolerates self-signed certs; :443 is the TLS listener defined in
+      # nginx.conf. The :80 server now 301-redirects everything to HTTPS.
+      test: ["CMD-SHELL", "curl -sfk https://localhost/api/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

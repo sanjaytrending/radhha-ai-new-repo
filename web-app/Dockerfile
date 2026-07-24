@@ -28,4 +28,4 @@ USER node
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "npm run db:setup && npm run start"]
+CMD ["sh", "-c", "npm run db:migrate && npm run start"]

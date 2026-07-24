@@ -494,6 +494,14 @@ export async function sendPostCheckout(
       [guestId, hotelId]
     );
 
+    // Auto-accrue stay-completion loyalty points (non-fatal, idempotent).
+    try {
+      const { awardBookingPoints } = await import('../loyalty');
+      await awardBookingPoints(hotelId, guestId, booking.total_amount, bookingId, 'stay_completed');
+    } catch (loyaltyErr: any) {
+      logger.warn({ loyaltyErr, hotelId, bookingId }, 'Stay-completion loyalty accrual failed (non-fatal)');
+    }
+
     logger.info({ messageId: result.messageId, couponCode }, 'Post-checkout messages sent');
   } catch (err: any) {
     logger.error({ err, hotelId, bookingId }, 'Failed to send post-checkout messages');
@@ -543,4 +551,107 @@ export async function sendFeedbackRequest(
     logger.error({ err, hotelId, bookingId }, 'Failed to send feedback request');
     throw err;
   }
+}
+
+/**
+ * Daily sweep: finds bookings checking out on the target date (default tomorrow)
+ * and sends an automated checkout reminder. Resolves or creates the guest's
+ * WhatsApp conversation so the reminder always reaches them.
+ */
+export async function sweepCheckoutReminders(
+  hotelId: string,
+  targetDate?: string
+): Promise<{ processed: number; sent: number; failed: number }> {
+  const checkoutDate = targetDate || (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  })();
+
+  const result = await db.tenantQuery(
+    hotelId,
+    `SELECT b.id, b.guest_id, b.room_number, b.payment_status, g.phone AS guest_phone
+     FROM bookings b
+     JOIN guests g ON g.id = b.guest_id AND g.hotel_id = b.hotel_id
+     WHERE b.hotel_id = $1
+       AND b.check_out = $2
+       AND b.status IN ('confirmed', 'checked_in')
+       AND NOT EXISTS (
+         SELECT 1 FROM scheduled_jobs sj
+         WHERE sj.hotel_id = $1
+           AND sj.tags @> ARRAY['checkout_reminder']
+           AND sj.payload->>'bookingId' = b.id::text
+       )`,
+    [hotelId, checkoutDate]
+  );
+
+  let sent = 0;
+  let failed = 0;
+
+  for (const row of result.rows) {
+    try {
+      const { conversationId } = await getOrCreateConversation(hotelId, row.guest_id, row.guest_phone);
+      await sendCheckoutReminder(hotelId, row.id, conversationId);
+      sent++;
+    } catch (err: any) {
+      logger.error({ err, hotelId, bookingId: row.id }, 'Checkout reminder failed for booking');
+      failed++;
+    }
+  }
+
+  logger.info({ hotelId, checkoutDate, processed: result.rows.length, sent, failed }, 'Checkout reminder sweep completed');
+  return { processed: result.rows.length, sent, failed };
+}
+
+/**
+ * Daily housekeeping turnover sweep. For every room with a booking checking out
+ * on the target date (default today), creates a housekeeping cleaning task so
+ * the room is turned over for the next guest. Idempotent: a room that already
+ * has an auto-turnover task created today is skipped.
+ *
+ * Reuses the same NOT EXISTS dedup pattern as sweepCheckoutReminders and the
+ * housekeeping_tasks table (task_type constrained to the existing enum, so we
+ * use 'cleaning'). Safe to run repeatedly from the background scheduler.
+ */
+export async function sweepHousekeepingTurnover(
+  hotelId: string,
+  targetDate?: string
+): Promise<{ processed: number; created: number }> {
+  const checkoutDate = targetDate || new Date().toISOString().slice(0, 10);
+
+  const result = await db.tenantQuery(
+    hotelId,
+    `SELECT b.id AS booking_id, b.room_id, b.guest_id, b.room_number
+     FROM bookings b
+     WHERE b.hotel_id = $1
+       AND b.check_out = $2
+       AND b.room_id IS NOT NULL
+       AND b.status IN ('confirmed', 'checked_in', 'checked_out')
+       AND NOT EXISTS (
+         SELECT 1 FROM housekeeping_tasks hk
+         WHERE hk.hotel_id = $1
+           AND hk.room_id = b.room_id
+           AND hk.notes LIKE 'Auto-turnover:%'
+           AND hk.created_at::date = CURRENT_DATE
+       )`,
+    [hotelId, checkoutDate]
+  );
+
+  let created = 0;
+  for (const row of result.rows) {
+    try {
+      await db.tenantQuery(
+        hotelId,
+        `INSERT INTO housekeeping_tasks (hotel_id, room_id, guest_id, task_type, priority, status, notes)
+         VALUES ($1, $2, $3, 'cleaning', 'high', 'pending', $4)`,
+        [hotelId, row.room_id, row.guest_id || null, `Auto-turnover: checkout ${checkoutDate}, room ${row.room_number || row.room_id}`]
+      );
+      created++;
+    } catch (err: any) {
+      logger.error({ err, hotelId, roomId: row.room_id }, 'Housekeeping turnover task creation failed');
+    }
+  }
+
+  logger.info({ hotelId, checkoutDate, processed: result.rows.length, created }, 'Housekeeping turnover sweep completed');
+  return { processed: result.rows.length, created };
 }

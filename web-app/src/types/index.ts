@@ -39,6 +39,7 @@ export interface Conversation {
   escalation_reason: string | null;
   assigned_staff_id: string | null;
   platform: 'webchat' | 'whatsapp';
+  title: string | null;
   last_guest_message_at: string | null; // for Meta 24-hour conversation window tracking
   created_at: string;
   updated_at: string;

@@ -15,6 +15,9 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp/api';
 import { notifyBookingCreated } from '@/lib/notifications';
 import { enqueueBackgroundJob } from '@/lib/jobs/worker';
 import { createEmailLogEntry } from '@/lib/email/email';
+import { triggerOutboundSync } from '@/lib/channel-manager/sync';
+import { createPaymentLink } from '@/lib/payments/links';
+import { sendPaymentRequest } from '@/lib/payments/notifications';
 
 const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -381,27 +384,41 @@ export async function POST(req: Request) {
         logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Notification Failed]: ${err.message}`);
       });
 
+      // 6. Auto-push OTA / channel-manager outbound sync so availability stays consistent
+      runWithRetry(() => triggerOutboundSync(
+        hotel_id,
+        room_type_id,
+        'availability',
+        check_in,
+        check_out
+      )).catch((err) => {
+        logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit OTA Sync Failed]: ${err.message}`);
+      });
+
+      // Helper: resolve or create a WhatsApp conversation for the guest (idempotent)
+      const getOrCreateWhatsAppConversation = async (): Promise<string | null> => {
+        const convQuery = `
+          SELECT id FROM conversations
+          WHERE hotel_id = $1 AND guest_id = $2 AND platform = 'whatsapp'
+          LIMIT 1
+        `;
+        const convRes = await db.tenantQuery(hotel_id, convQuery, [hotel_id, resolvedGuestId]);
+        if (convRes.rowCount && convRes.rowCount > 0) {
+          return convRes.rows[0].id;
+        }
+        const createConv = await db.tenantQuery(
+          hotel_id,
+          "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) VALUES ($1, $2, 'whatsapp', 'active', 'ai') RETURNING id",
+          [hotel_id, resolvedGuestId]
+        );
+        return createConv.rows[0].id;
+      };
+
       // 5. Optional WhatsApp confirmation dispatch
       if (guest_phone && (bookingSource === 'whatsapp' || bookingSource === 'website')) {
         runWithRetry(async () => {
-          const convQuery = `
-            SELECT id FROM conversations 
-            WHERE hotel_id = $1 AND guest_id = $2 AND platform = 'whatsapp' 
-            LIMIT 1
-          `;
-          const convRes = await db.tenantQuery(hotel_id, convQuery, [hotel_id, resolvedGuestId]);
-          
-          let conversationId;
-          if (convRes.rowCount && convRes.rowCount > 0) {
-            conversationId = convRes.rows[0].id;
-          } else {
-            const createConv = await db.tenantQuery(
-              hotel_id,
-              "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) VALUES ($1, $2, 'whatsapp', 'active', 'ai') RETURNING id",
-              [hotel_id, resolvedGuestId]
-            );
-            conversationId = createConv.rows[0].id;
-          }
+          const conversationId = await getOrCreateWhatsAppConversation();
+          if (!conversationId) return;
 
           console.log(`[Auto WhatsApp Confirmation] Triggering template for reference: ${bookingRef}`);
           await sendWhatsAppMessage(
@@ -426,6 +443,49 @@ export async function POST(req: Request) {
           );
         }).catch((err) => {
           logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit WhatsApp Failed]: ${err.message}`);
+        });
+      }
+
+      // 7. Auto-create + send payment link for any outstanding balance
+      const amountPaidNum = amount_paid ? parseFloat(amount_paid) : 0;
+      const dueAmount = Math.max(0, pricing.totalAmount - amountPaidNum);
+      if (dueAmount > 0) {
+        runWithRetry(async () => {
+          const conversationId = await getOrCreateWhatsAppConversation();
+          const purpose: 'balance' | 'full_payment' = amountPaidNum > 0 ? 'balance' : 'full_payment';
+
+          const link = await createPaymentLink(
+            hotel_id,
+            booking.id,
+            resolvedGuestId as string,
+            conversationId,
+            dueAmount,
+            purpose,
+            48
+          );
+
+          if (guest_phone && conversationId) {
+            await sendPaymentRequest(hotel_id, conversationId, guest_phone, dueAmount, purpose, link.paymentUrl || '');
+          }
+
+          if (guest_email) {
+            const paymentLogId = await createEmailLogEntry(
+              hotel_id,
+              guest_email,
+              `Payment Request — ${guest_name || 'Guest'}`
+            );
+            await enqueueBackgroundJob(hotel_id, 'send_email', {
+              emailType: 'notification',
+              recipient: guest_email,
+              payload: {
+                subject: `Payment Request — ${guest_name || 'Guest'}`,
+                body: `Dear ${guest_name || 'Guest'},\n\nA ${purpose === 'balance' ? 'balance' : 'full'} payment of ₹${dueAmount.toFixed(2)} is requested for booking ${bookingRef}.\n\nPlease complete your payment here: ${link.paymentUrl}\n\nThis link expires in 48 hours. If you have any questions, please contact the front desk.`,
+              },
+              logId: paymentLogId,
+            });
+          }
+        }).catch((err) => {
+          logger.error({ type: 'post_commit_error', error: err.message }, `[Post Commit Payment Link Failed]: ${err.message}`);
         });
       }
     })();

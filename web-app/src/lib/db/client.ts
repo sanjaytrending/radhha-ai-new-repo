@@ -16,18 +16,25 @@ if (!connectionString) {
 let writerPool: Pool;
 let readerPool: Pool;
 
+// NOTE: pg Pool does NOT support `statement_timeout` as a constructor option.
+// It must be enforced per-connection via SET in the on('connect') handler below.
+const STATEMENT_TIMEOUT_MS = parseInt(process.env.DB_STATEMENT_TIMEOUT_MS || '15000', 10);
+
 const poolConfig = {
   connectionString,
-  max: parseInt(process.env.DB_POOL_MAX || '20', 10),
+  max: parseInt(process.env.DB_POOL_MAX || '10', 10),
   connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '3000', 10),
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10),
+  // Release idle connections in low-traffic periods to conserve server resources
+  allowExitOnIdle: true,
 };
 
 const readerPoolConfig = {
   connectionString: readConnectionString || connectionString,
-  max: parseInt(process.env.DB_READ_POOL_MAX || '20', 10),
+  max: parseInt(process.env.DB_READ_POOL_MAX || '10', 10),
   connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT_MS || '3000', 10),
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '10000', 10),
+  allowExitOnIdle: true,
 };
 
 if (process.env.NODE_ENV === 'production') {
@@ -61,9 +68,19 @@ if (process.env.NODE_ENV === 'production') {
   }
 }
 
-// 2. Pool telemetry and alert logging
+// 2. Pool telemetry, statement_timeout enforcement, and alert logging
 function attachPoolTelemetry(pool: Pool, poolName: string) {
-  pool.on('connect', () => {
+  // ── CRITICAL: Enforce statement_timeout per connection ──
+  // pg Pool does NOT support `statement_timeout` as a constructor option.
+  // We MUST SET it on each new connection. This prevents any single hung
+  // query from occupying a pool slot indefinitely (cascade pool exhaustion).
+  pool.on('connect', (client) => {
+    client.query(`SET statement_timeout = ${STATEMENT_TIMEOUT_MS}`).catch((err: Error) => {
+      logger.error(
+        { type: 'db_statement_timeout_set_error', pool: poolName, error: err.message },
+        `Failed to set statement_timeout on ${poolName} connection`
+      );
+    });
     logger.info({ type: 'db_pool_connect', pool: poolName }, `New database connection established in ${poolName} pool`);
   });
 
@@ -112,11 +129,13 @@ async function executeQuery<T extends QueryResult['rows'] = any[]>(
     const res = await pool.query(text, params);
     const duration = Date.now() - start;
 
+    // Redact bound parameters. Even for non-PII tables, bound values may
+    // include guest names, phone numbers or message text — never log them.
     logger.info({
       type: 'db_query',
       pool: poolName,
       query: text.substring(0, 150),
-      params,
+      paramCount: params?.length ?? 0,
       durationMs: duration,
       rowCount: res.rowCount,
     }, 'Database query executed');

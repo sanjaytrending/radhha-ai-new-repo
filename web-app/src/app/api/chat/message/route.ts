@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { db } from '@/lib/db/client';
 import {
   saveMessage,
@@ -459,6 +459,14 @@ export async function POST(req: Request) {
         [hotel_id, guest.id]
       );
       conversation = createRes.rows[0];
+
+      // Start SLA tracking for the new conversation (non-fatal).
+      try {
+        const { ensureConversationSLA } = await import('@/lib/automation/sla-manager');
+        await ensureConversationSLA(hotel_id, conversation.id);
+      } catch (slaErr: any) {
+        console.error('[Chat Message] SLA tracking failed (non-fatal):', slaErr?.message);
+      }
     }
 
     if (!isNewConversation) {
@@ -494,6 +502,21 @@ export async function POST(req: Request) {
       message: savedMsg
     });
 
+    // 6b. Auto-generate a conversation title from the guest's first messages.
+    // Fires once per untitled conversation (the task sets the title, so later
+    // messages skip this). Non-fatal: a trigger failure must not break the send.
+    if (finalSenderType === 'guest' && !conversation.title) {
+      try {
+        const { tasks } = await import('@trigger.dev/sdk/v3');
+        await tasks.trigger('auto-rename-conversation', {
+          conversationId: conversation.id,
+          hotelId: hotel_id,
+        });
+      } catch (renameErr: any) {
+        console.error('[Chat Message] Auto-rename trigger failed (non-fatal):', renameErr?.message);
+      }
+    }
+
     if (isNewConversation) {
       await relaySocketEvent(hotel_id, 'new_conversation', {
         conversation_id: conversation.id,
@@ -508,7 +531,13 @@ export async function POST(req: Request) {
     } as Conversation;
 
     if ((finalSenderType === 'guest' || is_ai_console) && conversation.responder_mode === 'ai') {
-      processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
+      after(async () => {
+        try {
+          await processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
+        } catch (err) {
+          console.error('[Background AI response generation failed]:', err);
+        }
+      });
     }
 
     // 8. Generate a new guest token if it was a new conversation

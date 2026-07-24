@@ -73,18 +73,21 @@ export async function POST(req: NextRequest) {
 
       await db.query(`UPDATE broadcasts SET status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [broadcast_id]);
 
-      let hotelWhere = '';
+      let hotelWhere = '1=1';
       const tf = bc.target_filter || {};
-      if (tf.all_hotels) { hotelWhere = '1=1'; }
-      else {
+      const hotelParams: any[] = [];
+      let hpIdx = 1;
+      if (tf.all_hotels) {
+        hotelWhere = '1=1';
+      } else {
         const conditions: string[] = [];
-        if (tf.plan) conditions.push(`plan_type = '${tf.plan}'`);
-        if (tf.country) conditions.push(`country = '${tf.country}'`);
-        if (tf.region) conditions.push(`region = '${tf.region}'`);
-        hotelWhere = conditions.join(' AND ') || '1=1';
+        if (tf.plan) { conditions.push(`plan_type = $${hpIdx++}`); hotelParams.push(tf.plan); }
+        if (tf.country) { conditions.push(`country = $${hpIdx++}`); hotelParams.push(tf.country); }
+        if (tf.region) { conditions.push(`region = $${hpIdx++}`); hotelParams.push(tf.region); }
+        hotelWhere = conditions.length ? conditions.join(' AND ') : '1=1';
       }
 
-      const hotels = await db.query(`SELECT id FROM hotels WHERE status = 'active' AND ${hotelWhere}`);
+      const hotels = await db.query(`SELECT id FROM hotels WHERE status = 'active' AND ${hotelWhere}`, hotelParams);
       for (const h of hotels.rows) {
         await db.query(
           `INSERT INTO broadcast_recipients (broadcast_id, hotel_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,

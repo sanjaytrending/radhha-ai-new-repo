@@ -332,7 +332,7 @@ export const hotelAuthOptions: AuthOptions = {
         }
 
         // Verify password hash
-        const passwordMatch = bcrypt.compareSync(credentials.password, user.password_hash);
+        const passwordMatch = await bcrypt.compare(credentials.password, user.password_hash);
         if (!passwordMatch) {
           const attempts = user.failed_login_attempts + 1;
           let lockedUntil: Date | null = null;

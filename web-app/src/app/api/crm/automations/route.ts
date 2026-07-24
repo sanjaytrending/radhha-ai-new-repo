@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { db } from '@/lib/db/client';
 import { z } from 'zod';
+import { getChildLogger } from '@/lib/logger';
+import { sendOccasionGreeting, buildGreetingText, sweepOccasionGreetings } from '@/lib/automation/proactive-triggers';
+
+const logger = getChildLogger('crm-automations');
 
 export async function GET(req: NextRequest) {
   try {
@@ -84,43 +88,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'auto_process') {
-      const days = Math.min(parseInt(body.days || '30'), 90);
-
-      const occasions = await db.tenantQuery(
-        hotelId,
-        `SELECT o.*, g.name AS guest_name
-         FROM guest_occasions o
-         JOIN guests g ON g.id = o.guest_id AND g.hotel_id = o.hotel_id
-         WHERE o.hotel_id = $1
-           AND o.occasion_date >= CURRENT_DATE
-           AND o.occasion_date <= CURRENT_DATE + $2::INTERVAL`,
-        [hotelId, `${days} days`]
-      );
-
-      let greetings = 0;
-      let coupons = 0;
-
-      for (const occ of occasions.rows) {
-        if (occ.occasion_type === 'birthday' || occ.occasion_type === 'anniversary') {
-          greetings++;
-          const couponCode = `OCC-${occ.occasion_type.toUpperCase().slice(0, 3)}-${occ.guest_id.slice(0, 6)}`;
-
-          await db.tenantQuery(
-            hotelId,
-            `INSERT INTO coupons (hotel_id, code, discount_type, discount_value, valid_from, valid_until, guest_id, is_active, usage_limit)
-             VALUES ($1, $2, 'percentage', 10, CURRENT_DATE, CURRENT_DATE + 30, $3, true, 1)
-             ON CONFLICT (code) DO NOTHING`,
-            [hotelId, couponCode, occ.guest_id]
-          );
-          coupons++;
-        }
-      }
-
+      const sweep = await sweepOccasionGreetings(hotelId);
       return NextResponse.json({
         success: true,
-        processed: occasions.rows.length,
-        greetings_sent: greetings,
-        coupons_generated: coupons,
+        processed: sweep.processed,
+        greetings_sent: sweep.greetingsSent,
+        greetings_failed: sweep.greetingsFailed,
+        coupons_generated: sweep.couponsGenerated,
       });
     }
 
@@ -128,7 +102,7 @@ export async function POST(req: NextRequest) {
 
     const occasion = await db.tenantQuery(
       hotelId,
-      `SELECT o.*, g.name AS guest_name, g.email AS guest_email
+      `SELECT o.*, g.name AS guest_name, g.email AS guest_email, g.phone AS guest_phone
        FROM guest_occasions o
        JOIN guests g ON g.id = o.guest_id AND g.hotel_id = o.hotel_id
        WHERE o.id = $1 AND o.hotel_id = $2`,
@@ -143,12 +117,15 @@ export async function POST(req: NextRequest) {
     let result: Record<string, any> = {};
 
     if (action === 'send_greeting') {
+      const greetingText = buildGreetingText(occ.occasion_type, occ.guest_name);
+      const sendResult = await sendOccasionGreeting(hotelId, occ.guest_id, occ.guest_phone, greetingText);
       result = {
-        message_sent: true,
-        template: occ.occasion_type === 'birthday'
-          ? `Happy Birthday, ${occ.guest_name}! 🎂`
-          : `Happy Anniversary, ${occ.guest_name}! 💐`,
-        recipient: occ.guest_email,
+        message_sent: sendResult.sent,
+        channel: sendResult.channel,
+        message_id: sendResult.messageId,
+        template: greetingText,
+        recipient: occ.guest_phone || occ.guest_email,
+        error: sendResult.error,
       };
     }
 

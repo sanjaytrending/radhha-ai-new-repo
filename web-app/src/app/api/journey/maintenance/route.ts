@@ -35,8 +35,9 @@ export async function GET(req: NextRequest) {
       SELECT
         mt.id, mt.hotel_id, mt.guest_id, mt.conversation_id, mt.room_id,
         mt.title, mt.description, mt.category, mt.priority, mt.status,
-        mt.assigned_to, mt.resolution_notes, mt.guest_notified,
+        mt.assigned_to AS assigned_tech, mt.resolution_notes, mt.guest_notified,
         mt.created_at, mt.resolved_at, mt.updated_at,
+        NULL AS sla_deadline,
         r.room_number,
         g.name AS guest_name,
         u.name AS assigned_name
@@ -120,7 +121,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { ticket_id, status, resolution_notes, assigned_to } = body;
+    const { hotel_id, action, ticket_id, tech_id, status, resolution_notes, assigned_to } = body;
+    const hotelId = hotel_id || (token as any).hotel_id;
 
     if (!ticket_id) {
       return NextResponse.json({ error: 'ticket_id is required' }, { status: 400 });
@@ -133,12 +135,42 @@ export async function PATCH(req: NextRequest) {
     if (lookupRes.rowCount === 0) {
       return NextResponse.json({ error: 'Ticket not found' }, { status: 404 });
     }
-    const hotelId = lookupRes.rows[0].hotel_id;
+    const resolvedHotelId = lookupRes.rows[0].hotel_id;
 
-    if ((token as any).role !== 'Super Admin' && (token as any).hotel_id !== hotelId) {
+    if (!hotelId) {
+      return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
+    }
+    if ((token as any).role !== 'Super Admin' && (token as any).hotel_id !== resolvedHotelId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    // Support the dashboard's action-based PATCH (assign | resolve | close)
+    // as well as the legacy field-based PATCH.
+    const effectiveAction = action || status;
+    switch (effectiveAction) {
+      case 'assign': {
+        if (!tech_id && !assigned_to) {
+          return NextResponse.json({ error: 'tech_id is required' }, { status: 400 });
+        }
+        await db.tenantQuery(
+          resolvedHotelId,
+          `UPDATE maintenance_tickets SET assigned_to = $1, status = 'assigned', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [tech_id || assigned_to, ticket_id]
+        );
+        await relaySocketEvent(resolvedHotelId, 'pipeline', { type: 'maintenance_ticket_updated', ticketId: ticket_id, status: 'assigned' });
+        return NextResponse.json({ success: true });
+      }
+      case 'resolve':
+        await updateTaskStatus(ticket_id, 'maintenance_tickets', 'resolved', resolution_notes || undefined);
+        return NextResponse.json({ success: true });
+      case 'close':
+        await updateTaskStatus(ticket_id, 'maintenance_tickets', 'closed', resolution_notes || undefined);
+        return NextResponse.json({ success: true });
+      default:
+        break;
+    }
+
+    // Legacy field-based update
     const updates: string[] = [];
     const params: any[] = [];
     let paramIndex = 1;
@@ -168,7 +200,7 @@ export async function PATCH(req: NextRequest) {
 
     params.push(ticket_id);
     await db.tenantQuery(
-      hotelId,
+      resolvedHotelId,
       `UPDATE maintenance_tickets SET ${updates.join(', ')} WHERE id = $${paramIndex}`,
       params
     );
@@ -176,7 +208,7 @@ export async function PATCH(req: NextRequest) {
     if (status === 'resolved' || status === 'closed' || status === 'cancelled') {
       await updateTaskStatus(ticket_id, 'maintenance_tickets', status, resolution_notes || undefined);
     } else {
-      await relaySocketEvent(hotelId, 'pipeline', {
+      await relaySocketEvent(resolvedHotelId, 'pipeline', {
         type: 'maintenance_ticket_updated',
         ticketId: ticket_id,
         status,

@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { 
-  generatePMSReport, 
-  exportReportToCSV, 
-  exportReportToExcel
+import {
+  generatePMSReport,
+  exportReportToCSV,
+  exportReportToExcel,
+  exportReportToPDF
 } from '@/lib/analytics/reports';
 
 const MANAGER_ROLES = ['Manager', 'Hotel Admin', 'Super Admin'];
@@ -84,13 +85,14 @@ export async function GET(req: Request) {
       }
 
       if (exportFormat === 'pdf') {
-        return new Response(JSON.stringify({ 
-          error: 'PDF export not yet implemented. Please use the Print feature in your browser to print the report directly.' 
-        }), {
-          status: 501,
+        const pdf = exportReportToPDF(report);
+        // `Buffer` is a valid `Response` body at runtime, but the current TS lib
+        // types `BodyInit` against `ArrayBuffer` only. Cast at the boundary.
+        return new Response(pdf as unknown as BodyInit, {
           headers: {
-            'Content-Type': 'application/json; charset=utf-8'
-          }
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename=${filename}.pdf`,
+          },
         });
       }
     }

@@ -17,21 +17,45 @@
  */
 
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { processPendingJobs, recoverStuckJobs } from '@/lib/jobs/worker';
 import { getChildLogger } from '@/lib/logger';
 
 const logger = getChildLogger('cron');
 
-export async function GET(req: Request) {
-  // 1. Verify x-internal-secret to block external invocation
-  const secret = req.headers.get('x-internal-secret') || req.headers.get('authorization');
-  const expected = process.env.INTERNAL_API_SECRET;
+/**
+ * Constant-time string comparison to prevent timing side-channels on
+ * secret validation.  Returns false when either operand is empty/null.
+ */
+function timingSafeCompare(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b || a.length === 0 || b.length === 0) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
-  // Also allow Vercel Cron's built-in Authorization header: Bearer <CRON_SECRET>
-  const cronSecret = process.env.CRON_SECRET;
+export async function GET(req: Request) {
+  // ── FAIL-CLOSED: At least one authentication secret MUST be configured ──
+  // If neither INTERNAL_API_SECRET nor CRON_SECRET is set (non-empty),
+  // refuse to execute — never silently allow unauthenticated invocation.
+  const expected = process.env.INTERNAL_API_SECRET || '';
+  const cronSecret = process.env.CRON_SECRET || '';
+
+  if (expected.length === 0 && cronSecret.length === 0) {
+    logger.error('[Cron] CRITICAL: Neither INTERNAL_API_SECRET nor CRON_SECRET is configured. Refusing to execute.');
+    return NextResponse.json(
+      { error: 'Server misconfiguration: cron authentication secrets missing' },
+      { status: 500 }
+    );
+  }
+
+  // 1. Verify credentials using constant-time comparison
+  const internalHeader = req.headers.get('x-internal-secret') || '';
   const authHeader = req.headers.get('authorization') || '';
-  const isCronAuth = cronSecret && authHeader === `Bearer ${cronSecret}`;
-  const isInternalAuth = expected && secret === expected;
+
+  const isCronAuth = cronSecret.length > 0 && timingSafeCompare(authHeader, `Bearer ${cronSecret}`);
+  const isInternalAuth = expected.length > 0 && timingSafeCompare(internalHeader, expected);
 
   if (!isCronAuth && !isInternalAuth) {
     logger.warn('[Cron] Unauthorized cron trigger attempt blocked');

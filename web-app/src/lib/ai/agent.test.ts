@@ -4,7 +4,16 @@ import { RADHA_AGENT_TOOLS } from './agent';
 describe('AI Agent', () => {
   describe('RADHA_AGENT_TOOLS', () => {
     it('should define the correct number of tools', () => {
-      expect(RADHA_AGENT_TOOLS.length).toBe(9);
+      // 10 tools: check_room_availability, create_reservation, cancel_booking,
+      // escalate_to_human, send_room_photos, query_room_allocations,
+      // get_document_by_id, review_document, summarize_document, trigger_workflow.
+      expect(RADHA_AGENT_TOOLS.length).toBe(10);
+    });
+
+    it('should include trigger_workflow tool (agent → workflow trigger)', () => {
+      const tool = RADHA_AGENT_TOOLS.find((t) => t.function.name === 'trigger_workflow');
+      expect(tool).toBeDefined();
+      expect(tool!.function.parameters.required).toContain('workflow_id');
     });
 
     it('should include query_room_allocations tool', () => {

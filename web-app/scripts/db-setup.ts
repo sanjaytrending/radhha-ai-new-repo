@@ -90,7 +90,25 @@ async function setup() {
       await sysClient.end();
     }
   } else {
-    // Connect to target DB directly and clean schema
+    // PRODUCTION / REMOTE DATABASE.
+    // The legacy behaviour here was to DROP SCHEMA public CASCADE on every run,
+    // which destroys all production data on any container restart. That is now
+    // opt-in behind RADHA_ALLOW_DB_RESET=true. By default we delegate to the
+    // idempotent migrator, which never drops data.
+    const allowReset = process.env.RADHA_ALLOW_DB_RESET === 'true';
+    if (!allowReset) {
+      console.log('[db:setup] Non-destructive mode (RADHA_ALLOW_DB_RESET is not "true").');
+      console.log('[db:setup] Delegating to the idempotent migrator: npm run db:migrate');
+      const r = spawnSync('npx', ['tsx', 'scripts/db-migrate.ts'], {
+        stdio: 'inherit',
+        shell: true,
+        env: process.env,
+      });
+      if (r.status !== 0) process.exit(r.status ?? 1);
+      return;
+    }
+
+    // Connect to target DB directly and clean schema (explicit reset only)
     const sysClient = new Client({ connectionString: targetDbConnectionString });
     try {
       console.log(`[db:setup] Connecting to remote database to reset public schema...`);
@@ -160,6 +178,30 @@ async function setup() {
     const migrationsDir = path.join(process.cwd(), 'src/lib/db/migrations');
     if (!fs.existsSync(migrationsDir)) {
       throw new Error(`Migrations directory not found at: ${migrationsDir}`);
+    }
+
+    // Bootstrap base schema if absent. The migrations under src/lib/db/migrations
+    // are additive and assume the core tables from scripts/init-database.sql exist.
+    // On a fresh database, apply that base first (idempotent) so the subsequent
+    // additive migrations succeed. Mirrors the production db:migrate flow.
+    const baseCheck = await dbClient.query(`
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'hotels' LIMIT 1
+    `);
+    if ((baseCheck.rowCount ?? 0) === 0) {
+      const initPath = path.join(process.cwd(), 'scripts', 'init-database.sql');
+      if (fs.existsSync(initPath)) {
+        console.log('[db:setup] No base schema — applying init-database.sql...');
+        let initSql = fs.readFileSync(initPath, 'utf8');
+        initSql = initSql.replace(/CREATE EXTENSION (IF NOT EXISTS )?("?vector"?);?/gi, '-- CREATE EXTENSION vector;');
+        initSql = initSql.replace(/VECTOR\(1536\)/gi, 'vector');
+        initSql = initSql.replace(/VECTOR\(768\)/gi, 'vector');
+        initSql = initSql.split('\n').map((line) => line.toLowerCase().includes('using hnsw') ? '-- ' + line : line).join('\n');
+        await dbClient.query(initSql);
+        console.log('[db:setup] Base schema applied.');
+      } else {
+        console.warn('[db:setup] init-database.sql not found — additive migrations may fail.');
+      }
     }
 
     const files = fs.readdirSync(migrationsDir)

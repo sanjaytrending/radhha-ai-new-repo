@@ -149,6 +149,53 @@ export async function updateGuestPreferences(
   return result.rows[0];
 }
 
+/**
+ * Persists AI-extracted guest preferences (parsed by the agent during a turn and
+ * held in the conversation context) into the durable CRM guest_preferences record.
+ *
+ * Maps the agent's in-memory preference keys onto the existing CRM columns and
+ * reuses updateGuestPreferences — no schema change, no new table. Only mapped,
+ * non-empty fields are written so existing values are never clobbered with blanks.
+ * Returns the number of fields persisted (0 if nothing to write). Never throws
+ * on caller's behalf — callers on hot paths should still guard.
+ */
+export async function persistExtractedPreferences(
+  hotelId: string,
+  guestId: string,
+  extracted: Record<string, any>
+): Promise<number> {
+  if (!extracted || typeof extracted !== 'object') return 0;
+
+  const update: {
+    food_preferences?: string[];
+    language_preference?: string;
+    bed_type?: string;
+    floor_preference?: string;
+    special_requests?: string;
+  } = {};
+
+  if (extracted.bed_type) update.bed_type = String(extracted.bed_type);
+  if (extracted.floor) update.floor_preference = String(extracted.floor);
+  if (extracted.diet) update.food_preferences = [String(extracted.diet)];
+  if (extracted.language) update.language_preference = String(extracted.language);
+
+  // Fold preferences that have no dedicated column into a compact, structured
+  // special_requests note (smoking / view / accessibility / guest counts).
+  const noteBits: string[] = [];
+  if (extracted.smoking) noteBits.push(`smoking=${extracted.smoking}`);
+  if (extracted.view) noteBits.push(`view=${extracted.view}`);
+  if (extracted.accessibility) noteBits.push(`accessibility=${extracted.accessibility}`);
+  if (extracted.guests) noteBits.push(`guests=${extracted.guests}`);
+  if (extracted.children) noteBits.push(`children=${extracted.children}`);
+  if (noteBits.length > 0) update.special_requests = `AI-extracted: ${noteBits.join(', ')}`;
+
+  const fieldCount = Object.keys(update).length;
+  if (fieldCount === 0) return 0;
+
+  await updateGuestPreferences(hotelId, guestId, update);
+  return fieldCount;
+}
+
 export async function addGuestOccasion(
   hotelId: string,
   guestId: string,

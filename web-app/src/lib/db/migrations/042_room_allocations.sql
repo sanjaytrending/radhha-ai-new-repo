@@ -46,22 +46,23 @@ CREATE INDEX IF NOT EXISTS idx_room_allocations_floor ON room_allocations(floor)
 CREATE INDEX IF NOT EXISTS idx_room_allocations_display_order ON room_allocations(hotel_id, display_order);
 CREATE INDEX IF NOT EXISTS idx_room_allocations_active ON room_allocations(hotel_id, is_active) WHERE is_active = TRUE AND is_deleted = FALSE;
 
--- 5. Function to sync room_allocations to the legacy rooms table
 CREATE OR REPLACE FUNCTION sync_room_allocation_to_rooms()
 RETURNS TRIGGER AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     -- Insert into rooms table if not exists (for backward compatibility with bookings/calendar)
-    INSERT INTO rooms (hotel_id, room_number, room_type_id, status)
-    VALUES (NEW.hotel_id, NEW.room_number, NEW.room_type_id, NEW.status)
+    INSERT INTO rooms (id, hotel_id, room_number, room_type_id, status)
+    VALUES (NEW.id, NEW.hotel_id, NEW.room_number, NEW.room_type_id, NEW.status)
     ON CONFLICT (hotel_id, room_number) DO UPDATE SET
+      id = EXCLUDED.id,
       room_type_id = EXCLUDED.room_type_id,
       status = EXCLUDED.status;
     RETURN NEW;
   ELSIF TG_OP = 'UPDATE' THEN
     -- Update rooms table
     UPDATE rooms
-    SET room_type_id = NEW.room_type_id,
+    SET id = NEW.id,
+        room_type_id = NEW.room_type_id,
         status = NEW.status
     WHERE hotel_id = NEW.hotel_id AND room_number = NEW.room_number;
     RETURN NEW;

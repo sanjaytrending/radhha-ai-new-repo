@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
         hotel_name.trim(),
         data.hotel_address?.trim() || null,
         JSON.stringify(hotelSettings),
-        JSON.stringify({ provider: 'xai', model: 'grok-2-1212' }),
+        JSON.stringify({ provider: 'gemini', model: 'gemini-2.0-flash' }),
       ]
     );
     const hotelId = hotelRes.rows[0].id;
@@ -151,13 +151,27 @@ export async function POST(req: NextRequest) {
     );
 
     // 4. Create room types
+    let defaultRoomCounter = 101;
     for (const rt of room_types) {
       if (!rt.name?.trim()) continue;
-      await client.query(
+      const basePrice = rt.base_price || 2000;
+      const rtRes = await client.query(
         `INSERT INTO room_types (hotel_id, name, capacity, base_price)
-         VALUES ($1, $2, $3, $4)`,
-        [hotelId, rt.name.trim(), rt.capacity || 2, rt.base_price || 2000]
+         VALUES ($1, $2, $3, $4)
+         RETURNING id`,
+        [hotelId, rt.name.trim(), rt.capacity || 2, basePrice]
       );
+      
+      const rtId = rtRes.rows[0].id;
+      
+      // Auto-create a default room allocation so the sync trigger creates a record in the 'rooms' table
+      // (Required for availability and bookings to work)
+      await client.query(
+        `INSERT INTO room_allocations (hotel_id, room_type_id, room_number, floor, bed_type, capacity, base_price, status)
+         VALUES ($1, $2, $3, $4, 'King Bed', $5, $6, 'available')`,
+        [hotelId, rtId, String(defaultRoomCounter), Math.floor(defaultRoomCounter / 100), rt.capacity || 2, basePrice]
+      );
+      defaultRoomCounter++;
     }
 
     // 5. Set up WhatsApp account if provided
@@ -313,6 +327,26 @@ export async function POST(req: NextRequest) {
     }).catch((jobErr) => {
       console.error('[Queue Onboarding Welcome Email Error]:', jobErr);
     });
+
+    // Fire the background provisioning task (creates the hotel's default SLA
+    // policy, emits a provisioning-completed notification, etc.). Deferred so it
+    // never blocks onboarding; the call is non-fatal if Trigger.dev is offline
+    // or unconfigured. Uses the same trigger-enabled guard as the other
+    // Trigger.dev tasks (process-correction, auto-rename-conversation).
+    try {
+      const triggerKey = process.env.TRIGGER_SECRET_KEY;
+      const triggerEnabled = !!triggerKey && triggerKey.length > 10 && !triggerKey.includes('placeholder');
+      if (triggerEnabled) {
+        const { tasks } = await import('@trigger.dev/sdk/v3');
+        await tasks.trigger('provision-hotel', {
+          hotelId,
+          adminId: adminId || null,
+          hotelName: hotel_name,
+        });
+      }
+    } catch (provisionErr: any) {
+      console.error('[Onboarding] provision-hotel trigger failed (non-fatal):', provisionErr?.message);
+    }
 
     // Queue staff invitation emails for each invited staff member
     for (const invite of staffInvites) {

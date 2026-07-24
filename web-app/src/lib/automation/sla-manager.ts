@@ -71,6 +71,46 @@ export async function startSLATracking(params: {
   return result.rows[0].id;
 }
 
+/**
+ * Returns the hotel's default SLA policy, creating a "Standard Guest Response"
+ * policy on first use if none exists. Keeps SLA wiring zero-config per hotel.
+ */
+export async function ensureDefaultSLAPolicy(hotelId: string): Promise<{ id: string }> {
+  const existing = await db.tenantQuery<any>(
+    hotelId,
+    `SELECT id FROM sla_policies WHERE hotel_id = $1 ORDER BY created_at ASC LIMIT 1`,
+    [hotelId]
+  );
+  if (existing.rowCount && existing.rowCount > 0) {
+    return existing.rows[0];
+  }
+  return createSLAPolicy({
+    hotelId,
+    name: 'Standard Guest Response',
+    description: 'Default SLA applied to every new guest conversation.',
+    entityType: 'conversation',
+    priority: 'normal',
+    responseTimeMinutes: 15,
+    resolutionTimeMinutes: 240,
+    notificationChannels: ['in_app'],
+  });
+}
+
+/**
+ * Starts SLA tracking for a freshly created conversation using the hotel's
+ * default policy. Callers should catch and log failures — SLA tracking must
+ * never block message delivery or conversation creation.
+ */
+export async function ensureConversationSLA(hotelId: string, conversationId: string): Promise<void> {
+  const policy = await ensureDefaultSLAPolicy(hotelId);
+  await startSLATracking({
+    hotelId,
+    slaPolicyId: policy.id,
+    entityType: 'conversation',
+    entityId: conversationId,
+  });
+}
+
 export async function markFirstResponse(hotelId: string, trackingId: string): Promise<void> {
   const trackRes = await db.tenantQuery<any>(hotelId, 'SELECT * FROM sla_tracking WHERE id = $1', [trackingId]);
   const track = trackRes.rows[0];

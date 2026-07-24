@@ -4,6 +4,126 @@ import { callXAI } from './xai';
 import { callGroq } from './groq';
 import { logger } from '@/lib/logger';
 
+/**
+ * Provider Health & Reliability Layer
+ * -----------------------------------
+ * Each provider is tracked in-memory with a circuit-breaker-style health state.
+ * Failed calls trip the breaker; successful calls reset it. When a provider is
+ * "unhealthy" it is skipped in the fallback queue so the gateway never wastes
+ * latency on a provider that is known to be down. State is per-process (Node
+ * serverless instance) with a short TTL so it recovers automatically.
+ */
+
+interface ProviderHealth {
+  state: 'healthy' | 'degraded' | 'unhealthy';
+  consecutiveFailures: number;
+  lastFailureAt: number;
+  lastSuccessAt: number;
+}
+
+const providerHealth: Record<string, ProviderHealth> = {};
+const HEALTH_TTL_MS = 60_000; // re-attempt after 60s
+const FAILURE_THRESHOLD = 3;
+
+function getHealth(provider: string): ProviderHealth {
+  if (!providerHealth[provider]) {
+    providerHealth[provider] = {
+      state: 'healthy',
+      consecutiveFailures: 0,
+      lastFailureAt: 0,
+      lastSuccessAt: Date.now(),
+    };
+  }
+  return providerHealth[provider];
+}
+
+function isProviderHealthy(provider: string): boolean {
+  const h = getHealth(provider);
+  if (h.state === 'healthy') return true;
+  // Allow a retry after TTL elapsed (half-open probe)
+  if (Date.now() - h.lastFailureAt >= HEALTH_TTL_MS) {
+    h.state = 'healthy';
+    h.consecutiveFailures = 0;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Snapshot of the in-memory circuit-breaker state for every provider tracked in
+ * this process. Read-only; used by health/observability endpoints to surface
+ * whether the gateway is currently skipping a provider in the fallback queue.
+ */
+export interface ProviderHealthSnapshot extends ProviderHealth {
+  provider: string;
+  isHealthy: boolean;
+}
+
+export function getProviderHealthSnapshot(): ProviderHealthSnapshot[] {
+  return Object.keys(providerHealth).map((provider) => {
+    const h = providerHealth[provider];
+    const isHealthy =
+      h.state === 'healthy' || (Date.now() - h.lastFailureAt >= HEALTH_TTL_MS);
+    return { provider, ...h, isHealthy };
+  });
+}
+
+function recordProviderSuccess(provider: string): void {
+  const h = getHealth(provider);
+  h.state = 'healthy';
+  h.consecutiveFailures = 0;
+  h.lastSuccessAt = Date.now();
+}
+
+function recordProviderFailure(provider: string): void {
+  const h = getHealth(provider);
+  h.consecutiveFailures += 1;
+  h.lastFailureAt = Date.now();
+  if (h.consecutiveFailures >= FAILURE_THRESHOLD) {
+    h.state = 'unhealthy';
+    logger.warn({ type: 'ai_provider_unhealthy', provider }, `Provider ${provider} marked unhealthy after ${h.consecutiveFailures} consecutive failures`);
+  } else if (h.consecutiveFailures >= 1) {
+    h.state = 'degraded';
+  }
+}
+
+/** Per-call retry with exponential backoff + jitter (only on transient errors). */
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  provider: string,
+  opts: { retries?: number; baseDelayMs?: number; timeoutMs?: number } = {}
+): Promise<T> {
+  const retries = opts.retries ?? 2;
+  const baseDelay = opts.baseDelayMs ?? 400;
+  let lastErr: any;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const result = await fn();
+      recordProviderSuccess(provider);
+      return result;
+    } catch (err: any) {
+      lastErr = err;
+      const isTransient =
+        err?.code === 'ECONNRESET' ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'ENOTFOUND' ||
+        err?.message?.includes('timeout') ||
+        err?.message?.includes('network') ||
+        err?.status === 429 ||
+        (err?.status >= 500 && err?.status < 600);
+      if (!isTransient || attempt === retries) {
+        recordProviderFailure(provider);
+        throw err;
+      }
+      const jitter = Math.random() * 100;
+      const backoff = baseDelay * Math.pow(2, attempt) + jitter;
+      logger.warn({ type: 'ai_provider_retry', provider, attempt: attempt + 1, backoffMs: Math.round(backoff) }, `Retrying provider ${provider} after transient error`);
+      await new Promise((r) => setTimeout(r, backoff));
+    }
+  }
+  throw lastErr;
+}
+
 // Pricing table (Cost per token in USD)
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
   'gpt-4o': {
@@ -71,7 +191,7 @@ export function calculateAICost(
 /**
  * Detects common placeholder/dummy API key patterns that will never authenticate.
  */
-function isPlaceholderKey(key: string): boolean {
+export function isPlaceholderKey(key: string): boolean {
   if (process.env.NODE_ENV === 'test') return false;
   if (!key || key.length < 20) return true;
   const lower = key.toLowerCase();
@@ -100,7 +220,10 @@ export async function executeAIAgent(
   const grokEnabled = process.env.GROK_ENABLED !== 'false';
   const groqApiKey = process.env.GROQ_API_KEY || '';
   const geminiApiKey = process.env.GEMINI_API_KEY || '';
-  const openaiApiKey = process.env.OPENAI_API_KEY || '';
+  let openaiApiKey = process.env.OPENAI_API_KEY || '';
+  if (!openaiApiKey || isPlaceholderKey(openaiApiKey)) {
+    openaiApiKey = process.env.OPENROUTER_API_KEY || '';
+  }
 
   // Use hotel priority order if provided, otherwise default priority order:
   // 1. Groq, 2. Gemini, 3. OpenAI, 4. Grok (xAI)
@@ -115,6 +238,15 @@ export async function executeAIAgent(
 
   for (const prov of finalOrder) {
     const cleanProv = prov.toLowerCase().trim();
+    const providerKey = cleanProv === 'grok' ? 'xai' : cleanProv;
+
+    // Skip providers that are currently marked unhealthy (circuit-breaker half-open
+    // probe window). This avoids wasting latency on a known-down provider.
+    if (!isProviderHealthy(providerKey)) {
+      logger.warn({ type: 'ai_gateway_provider_skipped', provider: providerKey }, `Skipping ${providerKey} — currently unhealthy`);
+      continue;
+    }
+
     if (cleanProv === 'groq' && groqApiKey && !isPlaceholderKey(groqApiKey)) {
       queue.push({
         provider: 'groq',
@@ -171,26 +303,49 @@ export async function executeAIAgent(
   const startTime = Date.now();
   let fallbackCount = 0;
   let lastError: any = null;
-  
+
+  // Provider timeout: configurable via AI_GATEWAY_TIMEOUT_MS, default 8000ms (5–8s range).
+  const timeoutMs = parseInt(process.env.AI_GATEWAY_TIMEOUT_MS || '8000', 10);
+
   if (uniqueQueue.length > 0) {
     logger.info({ type: 'ai_gateway_queue', queue: uniqueQueue.map(q => q.provider).join(' -> ') }, 'Provider queue selected');
   }
 
   for (const item of uniqueQueue) {
+    // AbortController cancels the underlying provider fetch on timeout so requests
+    // never hang after the gateway has already moved on to the next provider.
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
     try {
-      let result: AIResponse;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`Timeout: Provider ${item.provider} exceeded ${timeoutMs}ms`));
+        }, timeoutMs);
+      });
+
       logger.info({ type: 'ai_gateway_request', provider: item.provider, model: item.model }, `Sending request to ${item.provider}`);
-      if (item.provider === 'openai') {
-        result = await callOpenAI(item.apiKey, item.model, messages, tools);
-      } else if (item.provider === 'gemini') {
-        result = await callGemini(item.apiKey, item.model, messages, tools);
-      } else if (item.provider === 'xai' || item.provider === 'grok') {
-        result = await callXAI(item.apiKey, item.model, messages, tools);
-      } else if (item.provider === 'groq') {
-        result = await callGroq(item.apiKey, item.model, messages, tools);
-      } else {
-        throw new Error(`Unsupported AI Provider: ${item.provider}`);
-      }
+
+      const callPromise = withRetry(
+        () => {
+          if (item.provider === 'openai') {
+            return callOpenAI(item.apiKey, item.model, messages, tools, controller.signal);
+          } else if (item.provider === 'gemini') {
+            return callGemini(item.apiKey, item.model, messages, tools, controller.signal);
+          } else if (item.provider === 'xai' || item.provider === 'grok') {
+            return callXAI(item.apiKey, item.model, messages, tools, controller.signal);
+          } else if (item.provider === 'groq') {
+            return callGroq(item.apiKey, item.model, messages, tools, controller.signal);
+          } else {
+            throw new Error(`Unsupported AI Provider: ${item.provider}`);
+          }
+        },
+        item.provider === 'xai' ? 'grok' : item.provider,
+        { retries: 2, baseDelayMs: 400, timeoutMs }
+      );
+
+      const result = await Promise.race([callPromise, timeoutPromise]);
 
       const totalLatency = Date.now() - startTime;
 
@@ -218,6 +373,10 @@ export async function executeAIAgent(
       logger.error({ type: 'ai_gateway_fallback', provider: item.provider, error: err.message || String(err) }, `Provider ${item.provider} failed, fallback #${fallbackCount + 1}`);
       lastError = err;
       fallbackCount++;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      // Cancel any still-pending underlying request (no-op if already settled).
+      if (!controller.signal.aborted) controller.abort();
     }
   }
 

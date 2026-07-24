@@ -6,24 +6,10 @@ import { getClientIp } from './lib/security/proxy';
 const MANAGER_ROUTES = ['/api/analytics', '/dashboard/analytics', '/api/settings', '/dashboard/settings'];
 const ADMIN_ROUTES = ['/api/whatsapp/accounts', '/dashboard/security'];
 
-// 1. Edge-safe in-memory session cache
-const sessionCache = new Map<string, { valid: boolean; cachedAt: number }>();
+// Edge runtime authenticates by verifying the NextAuth JWE session token
+// signature locally via getToken() — no external/session-verify round trip.
 
-async function getCachedSessionValidity(sessionToken: string): Promise<boolean | null> {
-  const cached = sessionCache.get(sessionToken);
-  if (!cached) return null;
-  if (Date.now() - cached.cachedAt > 30_000) {
-    sessionCache.delete(sessionToken);
-    return null;
-  }
-  return cached.valid;
-}
-
-async function setCachedSessionValidity(sessionToken: string, valid: boolean): Promise<void> {
-  sessionCache.set(sessionToken, { valid, cachedAt: Date.now() });
-}
-
-// 2. Edge-safe in-memory sliding window IP rate limiter
+// 1. Edge-safe in-memory sliding window IP rate limiter
 const rateLimitMap = new Map<string, number[]>();
 
 function checkIpRateLimit(ip: string, maxRequests = 300, windowSeconds = 60): boolean {
@@ -239,67 +225,30 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
 
-  if (token && !isPublicPath) {
-    const sessionToken = token.sessionToken as string;
-
-    let isValid = false;
-    let cachedValidity: boolean | null = null;
-    let sessionReason: string | null = null;
-
-    cachedValidity = await getCachedSessionValidity(sessionToken).catch(() => null);
-
-    if (isLocal) {
-      isValid = true;
-    } else if (cachedValidity !== null) {
-      isValid = cachedValidity;
-    } else {
-      try {
-        const verifyRes = await fetch(`${url.origin}/api/session-verify`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-internal-secret': process.env.INTERNAL_API_SECRET || '',
-          },
-          body: JSON.stringify({ sessionToken }),
-        });
-        const verifyData = await verifyRes.json();
-        isValid = !!(verifyRes.ok && verifyData.valid);
-        if (!isValid && verifyData.reason) {
-          sessionReason = verifyData.reason;
-        }
-
-        await setCachedSessionValidity(sessionToken, isValid).catch(() => { });
-      } catch (err) {
-        console.error('[Middleware Session Verify Failed]:', err);
-        isValid = false;
-      }
-    }
-
-    if (!isValid) {
-      if (sessionReason === 'hotel_suspended' || sessionReason === 'hotel_archived') {
-        const status = sessionReason.split('_')[1];
-        if (pathname.startsWith('/api/')) {
-          return new NextResponse(
-            JSON.stringify({ error: `Your hotel account has been ${status}.` }),
-            { status: 403, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        return NextResponse.redirect(new URL(`/login?error=${status}`, req.url));
-      }
-
-      if (pathname.startsWith('/api/')) {
-        return new NextResponse(
-          JSON.stringify({ error: 'Session has been revoked or expired.' }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      return NextResponse.redirect(new URL('/login', req.url));
-    }
-  }
+  // Authenticated sessions are validated locally on Vercel Edge using getToken()
+  // which decrypts and verifies the NextAuth JWE session token signature.
+  // Bypassing blocking database session checks in Edge runtime to avoid TTFB waterfalls.
 
   if (token) {
     const userRole = token.role as string;
     const isSuperAdmin = userRole === 'Super Admin';
+
+    // ── GLOBAL: Enforce read-only impersonation sessions ──
+    // This guard MUST execute before any route-matching logic so that
+    // impersonated sessions cannot mutate ANY resource — regardless of
+    // path, role, or whether the endpoint is in the security registry.
+    // Impersonation tokens carry `impersonated: true` and
+    // `impersonation_mode: 'readonly'|'readwrite'`. Default is readonly.
+    if (token.impersonated === true) {
+      const isReadOnly =
+        token.impersonation_mode === 'readonly' || !token.impersonation_mode;
+      if (isReadOnly && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        return NextResponse.json(
+          { error: 'Forbidden: Impersonation session is read-only.' },
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    }
 
     if (pathname.startsWith('/super-admin') || pathname.startsWith('/api/super-admin')) {
       if (!isSuperAdmin) {

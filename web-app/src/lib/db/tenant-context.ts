@@ -46,7 +46,11 @@ export async function verifyTenantAccess(
   userId: string
 ): Promise<boolean> {
   if (hotelId !== targetHotelId) {
-    await db.query(
+    // Use tenantQuery with the caller's hotelId so the security_events
+    // insert executes with proper RLS context (the violation is logged
+    // under the attacker's tenant, not without any tenant context).
+    await db.tenantQuery(
+      hotelId,
       `INSERT INTO security_events (hotel_id, user_id, event_type, severity, details, created_at)
        VALUES ($1, $2, $3, $4, $5, NOW())`,
       [

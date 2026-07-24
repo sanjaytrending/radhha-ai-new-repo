@@ -29,7 +29,8 @@ export async function callOpenAI(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  tools?: any[]
+  tools?: any[],
+  signal?: AbortSignal
 ): Promise<AIResponse> {
   const isOpenRouter = apiKey.startsWith('sk-or-');
   const baseURL = isOpenRouter ? 'https://openrouter.ai/api/v1' : (process.env.OPENAI_BASE_URL || undefined);
@@ -49,8 +50,8 @@ export async function callOpenAI(
     })),
     tools: tools,
     tool_choice: tools ? 'auto' : undefined,
-    max_tokens: isOpenRouter ? 2048 : undefined
-  });
+    max_tokens: isOpenRouter ? 2048 : undefined,
+  }, { signal });
   const ttftMs = Date.now() - startTime;
 
   const choice = response.choices[0];

@@ -8,7 +8,8 @@ export async function callXAI(
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  tools?: any[]
+  tools?: any[],
+  signal?: AbortSignal
 ): Promise<AIResponse> {
   // Initialize OpenAI client with xAI base URL
   const xai = new OpenAI({
@@ -24,7 +25,7 @@ export async function callXAI(
     })),
     tools: tools,
     tool_choice: tools ? 'auto' : undefined,
-  });
+  }, { signal });
 
   const choice = response.choices[0];
   const text = choice.message.content || '';

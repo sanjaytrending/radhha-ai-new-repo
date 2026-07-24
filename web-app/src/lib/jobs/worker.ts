@@ -7,6 +7,8 @@ import { saveMessage } from '../db';
 import { calculateDailyPMSMetrics } from '../analytics';
 import { generatePMSReport } from '../analytics/reports';
 import { notifyJobCompleted, notifyJobFailed } from '../notifications';
+import { runProactiveAutomationForAllHotels } from '../automation/proactive-triggers';
+import { processDueScheduledJobs } from '../automation/scheduled-jobs-worker';
 import { getChildLogger } from '../logger';
 import {
   sendOnboardingWelcomeEmail,
@@ -14,7 +16,8 @@ import {
   sendBookingConfirmationEmail,
   sendPaymentReceiptEmail,
   sendVerificationEmail,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  sendNotificationEmail
 } from '../email/email';
 
 const logger = getChildLogger('jobs-worker');
@@ -458,10 +461,15 @@ export function startScheduler() {
     } catch (err) {
       logger.error({ err }, 'Background Scheduler Loop Error');
     }
+    try {
+      await processDueScheduledJobs();
+    } catch (err) {
+      logger.error({ err }, 'Scheduled Jobs Worker Loop Error');
+    }
   }, 30 * 1000);
 }
 
-async function runScheduledTasks() {
+export async function runScheduledTasks() {
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
@@ -515,13 +523,52 @@ async function runScheduledTasks() {
             logger.info({ count }, 'Background Worker: Recovered stuck channel sync jobs');
           }
           await client.query(`
-            UPDATE scheduled_tasks 
-            SET last_run_at = CURRENT_TIMESTAMP, 
-                next_run_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes' 
+            UPDATE scheduled_tasks
+            SET last_run_at = CURRENT_TIMESTAMP,
+                next_run_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes'
             WHERE task_id = 'recover_stuck_channel_sync_jobs'
           `);
         } catch (taskErr) {
           logger.error({ err: taskErr, taskId }, 'Background Scheduler recover_stuck_channel_sync_jobs task failed');
+        }
+      } else if (taskId === 'proactive_sweep') {
+        try {
+          const result = await runProactiveAutomationForAllHotels();
+          logger.info({ result }, 'Background Scheduler: proactive_sweep completed');
+          await client.query(`
+            UPDATE scheduled_tasks
+            SET last_run_at = CURRENT_TIMESTAMP,
+                next_run_at = CURRENT_TIMESTAMP + INTERVAL '1 hour'
+            WHERE task_id = 'proactive_sweep'
+          `);
+        } catch (taskErr) {
+          logger.error({ err: taskErr, taskId }, 'Background Scheduler proactive_sweep task failed');
+        }
+      } else if (taskId === 'loyalty_expire') {
+        try {
+          const summary = await runLoyaltyExpiryForAllHotels();
+          logger.info({ summary }, 'Background Scheduler: loyalty_expire completed');
+          await client.query(`
+            UPDATE scheduled_tasks
+            SET last_run_at = CURRENT_TIMESTAMP,
+                next_run_at = CURRENT_TIMESTAMP + INTERVAL '24 hours'
+            WHERE task_id = 'loyalty_expire'
+          `);
+        } catch (taskErr) {
+          logger.error({ err: taskErr, taskId }, 'Background Scheduler loyalty_expire task failed');
+        }
+      } else if (taskId === 'housekeeping_turnover') {
+        try {
+          const summary = await runHousekeepingTurnoverForAllHotels();
+          logger.info({ summary }, 'Background Scheduler: housekeeping_turnover completed');
+          await client.query(`
+            UPDATE scheduled_tasks
+            SET last_run_at = CURRENT_TIMESTAMP,
+                next_run_at = CURRENT_TIMESTAMP + INTERVAL '24 hours'
+            WHERE task_id = 'housekeeping_turnover'
+          `);
+        } catch (taskErr) {
+          logger.error({ err: taskErr, taskId }, 'Background Scheduler housekeeping_turnover task failed');
         }
       }
     }
@@ -575,6 +622,59 @@ async function checkAndEnqueueDailyReports(client: any) {
 }
 
 /**
+ * Daily loyalty point expiry across all hotels. Reuses the existing
+ * processExpiringPoints (loyalty module) per hotel; RLS context is set per
+ * iteration exactly like checkAndEnqueueDailyReports.
+ */
+async function runLoyaltyExpiryForAllHotels(): Promise<{ hotels: number; expired: number }> {
+  const { processExpiringPoints } = await import('../loyalty');
+  const client = await db.getClient();
+  let expired = 0;
+  let hotels = 0;
+  try {
+    const hotelsRes = await client.query('SELECT id FROM hotels');
+    for (const hotel of hotelsRes.rows) {
+      hotels++;
+      try {
+        const count = await processExpiringPoints(hotel.id);
+        expired += count;
+      } catch (err: any) {
+        logger.error({ err, hotelId: hotel.id }, 'Loyalty expiry failed for hotel');
+      }
+    }
+  } finally {
+    client.release();
+  }
+  return { hotels, expired };
+}
+
+/**
+ * Daily housekeeping turnover across all hotels. Reuses sweepHousekeepingTurnover
+ * (journey module) per hotel; idempotent per room/day.
+ */
+async function runHousekeepingTurnoverForAllHotels(): Promise<{ hotels: number; created: number }> {
+  const { sweepHousekeepingTurnover } = await import('../journey');
+  const client = await db.getClient();
+  let created = 0;
+  let hotels = 0;
+  try {
+    const hotelsRes = await client.query('SELECT id FROM hotels');
+    for (const hotel of hotelsRes.rows) {
+      hotels++;
+      try {
+        const res = await sweepHousekeepingTurnover(hotel.id);
+        created += res.created;
+      } catch (err: any) {
+        logger.error({ err, hotelId: hotel.id }, 'Housekeeping turnover failed for hotel');
+      }
+    }
+  } finally {
+    client.release();
+  }
+  return { hotels, created };
+}
+
+/**
  * Background worker task to deliver emails and log diagnostics.
  */
 async function handleSendEmailJob(job: BackgroundJob): Promise<void> {
@@ -597,6 +697,9 @@ async function handleSendEmailJob(job: BackgroundJob): Promise<void> {
       break;
     case 'payment_receipt':
       await sendPaymentReceiptEmail(job.hotel_id, recipient, payload, logId);
+      break;
+    case 'notification':
+      await sendNotificationEmail(job.hotel_id, recipient, payload.subject, payload.body, logId);
       break;
     case 'verification':
       await sendVerificationEmail(job.hotel_id, recipient, payload.name, payload.verifyUrl, logId);

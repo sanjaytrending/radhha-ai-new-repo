@@ -10,7 +10,7 @@ async function collectStats() {
   try {
     await pgClient.connect();
     console.log('--- Postgres standard database stats (port 5432) ---');
-    
+
     // Active connections count
     const connCount = await pgClient.query(`
       SELECT 
@@ -61,18 +61,18 @@ async function collectStats() {
     await pgClient.end();
   } catch (err: any) {
     console.error('Postgres stats collection failed:', err.message);
-    pgClient.end().catch(() => {});
+    pgClient.end().catch(() => { });
   }
 
   // 2. Query PgBouncer Admin console (Port 6433)
   // Connect to pgbouncer administrative database 'pgbouncer' using admin user 'postgres'
-  const bouncerClient = new Client({ 
-    connectionString: 'postgresql://postgres:password@localhost:6433/pgbouncer' 
+  const bouncerClient = new Client({
+    connectionString: 'postgresql://postgres:password@localhost:6433/pgbouncer'
   });
   try {
     await bouncerClient.connect();
     console.log('\n--- PgBouncer admin console stats (port 6433) ---');
-    
+
     const showPools = await bouncerClient.query('SHOW POOLS');
     console.log('PgBouncer Pools:');
     console.table(showPools.rows.map(row => ({
@@ -101,10 +101,11 @@ async function collectStats() {
       total_wait_time: row.total_wait_time,
     })));
 
+
     await bouncerClient.end();
   } catch (err: any) {
     console.error('PgBouncer stats collection failed:', err.message);
-    bouncerClient.end().catch(() => {});
+    bouncerClient.end().catch(() => { });
   }
 }
 

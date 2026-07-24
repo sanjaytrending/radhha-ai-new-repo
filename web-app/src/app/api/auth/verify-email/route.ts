@@ -2,10 +2,20 @@ import { NextResponse, NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { db } from '@/lib/db/client';
 import { writeAuditLog } from '@/lib/security/audit';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 export async function GET(req: NextRequest) {
   const appUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
   try {
+    // Rate-limit verification-link consumption to prevent token brute force.
+    // Aligned to forgot-password: 3 attempts / 15 min per IP, and a neutral
+    // redirect on limit to avoid leaking the rate-limit state.
+    const ipAddress = req.headers.get('x-forwarded-for') || '0.0.0.0';
+    const rl = await rateLimiter.isRateLimited(`verify_email:${ipAddress}`, 3, 900, null, ipAddress);
+    if (rl.limited) {
+      return NextResponse.redirect(`${appUrl}/login`);
+    }
+
     const token = new URL(req.url).searchParams.get('token');
     if (!token) return NextResponse.redirect(`${appUrl}/login?error=invalid_verification_link`);
 

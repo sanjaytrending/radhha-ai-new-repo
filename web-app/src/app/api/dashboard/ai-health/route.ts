@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
+import { getProviderHealthSnapshot } from '@/lib/ai/gateway';
 
 export async function GET() {
   try {
@@ -70,6 +71,9 @@ export async function GET() {
         dailyCost: Number(metrics.total_cost.toFixed(6)),
         errorRate,
         fallbackCount: metrics.total_fallback_count,
+        // Live in-memory circuit-breaker state per provider (from the gateway
+        // fallback queue). Empty until the process has made at least one call.
+        circuitBreaker: getProviderHealthSnapshot(),
       }
     });
 

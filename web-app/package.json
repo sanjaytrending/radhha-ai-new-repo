@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": "24.x"
+    "node": "20.x"
   },
 
   "scripts": {
     "dev": "next dev",
     "db:setup": "npx tsx scripts/db-setup.ts",
+    "db:migrate": "npx tsx scripts/db-migrate.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -25,6 +26,7 @@
     "security:gitleaks": "gitleaks detect --source . --report-path security-reports/gitleaks-report.json",
     "security:all": "npm run security:audit && npm run security:test && npm run security:test:phase10 && npm run security:sbom",
     "validate:arch": "node ../scripts/validate-architecture.mjs",
+    "trigger:deploy": "npx trigger.dev@latest deploy",
     "docs:generate": "node ../docs/generate-docs.mjs",
     "docs:check": "node ../docs/generate-docs.mjs --check",
     "enterprise:test": "npx tsx tests/enterprise/runner.ts",

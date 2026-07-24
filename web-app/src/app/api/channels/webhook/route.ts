@@ -126,8 +126,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Webhook received' });
     }
 
-    // Verify webhook signature
-    if (connection.webhook_secret) {
+    // Verify webhook signature — REQUIRED. We never process an unauthenticated
+    // booking/modify/cancel webhook, because that would let anyone forge
+    // reservations against the hotel's availability.
+    if (!connection.webhook_secret) {
+      await db.tenantQuery(
+        hotelId,
+        `INSERT INTO channel_logs (hotel_id, provider, event_type, severity, message, request_data)
+         VALUES ($1, $2, 'webhook_rejected', 'critical', 'Webhook secret not configured for connection', $3)`,
+        [hotelId, provider, JSON.stringify({ headers, body: bodyJson })]
+      );
+      return NextResponse.json({ error: 'Webhook secret not configured; refusing unauthenticated webhook' }, { status: 401 });
+    }
+
+    {
       const adapter = getAdapter(provider as ChannelProvider);
       const signature = headers['x-booking-signature'] || headers['x-signature'] || headers['authorization'] || headers['x-hmac-signature'] || headers['x-webhook-signature'];
 

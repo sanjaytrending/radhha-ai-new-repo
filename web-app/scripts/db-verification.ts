@@ -15,6 +15,8 @@ async function dbVerification() {
     return;
   }
   const hotelId = hotelRes.rows[0].id;
+
+
   await client.query("SELECT set_config('app.current_hotel_id', $1, false)", [hotelId]);
 
   const queries = [
@@ -28,7 +30,7 @@ async function dbVerification() {
       const res = await client.query(q.sql);
       console.log(`\nTable: ${q.name}`);
       console.table(res.rows);
-    } catch(e) {
+    } catch (e) {
       console.error(`Error querying ${q.name}:`, e);
     }
   }
@@ -36,3 +38,4 @@ async function dbVerification() {
   await client.end();
 }
 dbVerification();
+

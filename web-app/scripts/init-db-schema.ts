@@ -41,24 +41,14 @@ const pool = new Pool({ connectionString });
 async function initSchema() {
   const client = await pool.connect();
   try {
-    console.log('[Init DB Schema] Reading database_schema.md...');
-    const schemaPath = path.join(process.cwd(), '../database_schema.md');
+    console.log('[Init DB Schema] Reading init-database.sql...');
+    const schemaPath = path.join(process.cwd(), 'scripts/init-database.sql');
     if (!fs.existsSync(schemaPath)) {
-      throw new Error(`database_schema.md not found at: ${schemaPath}`);
+      throw new Error(`init-database.sql not found at: ${schemaPath}`);
     }
     let content = fs.readFileSync(schemaPath, 'utf8');
     
-    // Extract SQL code blocks using regex
-    const sqlBlocks: string[] = [];
-    const regex = /```sql\r?\n([\s\S]*?)```/g;
-    let match;
-    while ((match = regex.exec(content)) !== null) {
-      sqlBlocks.push(match[1]);
-    }
-
-    if (sqlBlocks.length === 0) {
-      throw new Error('No SQL blocks found in database_schema.md');
-    }
+    const sqlBlocks: string[] = [content];
 
     console.log(`Found ${sqlBlocks.length} SQL code blocks. Preparing mock vector type...`);
 
@@ -128,7 +118,12 @@ async function initSchema() {
       sql = sql.replace(/CREATE EXTENSION IF NOT EXISTS "vector";/g, '-- CREATE EXTENSION IF NOT EXISTS "vector";');
       sql = sql.replace(/VECTOR\(1536\)/gi, 'vector');
       sql = sql.replace(/VECTOR\(768\)/gi, 'vector');
-      sql = sql.replace(/CREATE INDEX idx_embeddings_vector ON embeddings USING hnsw \(embedding vector_cosine_ops\);/gi, '-- CREATE INDEX idx_embeddings_vector ON embeddings USING hnsw (embedding vector_cosine_ops);');
+      sql = sql.split('\n').map(line => {
+        if (line.toLowerCase().includes('using hnsw')) {
+          return '-- ' + line;
+        }
+        return line;
+      }).join('\n');
       sql = sql.replace(/CREATE INDEX (?!IF NOT EXISTS)/gi, 'CREATE INDEX IF NOT EXISTS ');
       
       console.log(`Executing SQL block ${i + 1}/${sqlBlocks.length}...`);

@@ -1,5 +1,6 @@
 {
     "files.readonlyInclude": {
         "{**/.c4z/.extsrcs/*.PROTSYM.cbl,**/.c4z/.extsrcs/*.PROTSYM.listing}": true
-    }
+    },
+    "openrouter.apiKey": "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..."
 }

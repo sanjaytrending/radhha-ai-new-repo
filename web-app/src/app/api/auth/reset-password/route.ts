@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { db } from '@/lib/db/client';
 import { writeAuditLog } from '@/lib/security/audit';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 /**
  * POST /api/auth/reset-password
@@ -11,6 +12,13 @@ import { writeAuditLog } from '@/lib/security/audit';
 export async function POST(req: Request) {
   const ipAddress = req.headers.get('x-forwarded-for') || '0.0.0.0';
   try {
+    // Rate-limit token-reset attempts to prevent reset-token brute force.
+    // Aligned to forgot-password: 3 attempts / 15 min per IP.
+    const rl = await rateLimiter.isRateLimited(`reset_password:${ipAddress}`, 3, 900, null, ipAddress);
+    if (rl.limited) {
+      return NextResponse.json({ error: 'Too many attempts. Please try again later.' }, { status: 429 });
+    }
+
     const body = await req.json();
     const { token, new_password } = body;
 

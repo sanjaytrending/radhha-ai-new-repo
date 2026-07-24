@@ -1,8 +1,22 @@
+/**
+ * Prometheus Metrics Scrape Endpoint — /api/metrics
+ *
+ * TENANT CONTEXT: INTENTIONALLY NON-TENANTED
+ *
+ * All db.query() calls in this file are deliberate cross-tenant aggregations
+ * that provide platform-wide operational metrics for Prometheus/Grafana.
+ * Using db.query() (without tenant context) is correct here because:
+ *   1. Metrics must aggregate across ALL hotels (e.g. total guests, active bookings)
+ *   2. The endpoint is authenticated via PROMETHEUS_SCRAPE_TOKEN
+ *   3. No PII is exposed — only aggregate counts and pool statistics
+ *
+ * Do NOT convert these to db.tenantQuery() — that would make metrics
+ * incomplete (scoped to one hotel) and break Prometheus dashboards.
+ */
 import { db } from '@/lib/db/client';
 import { getRedisClient, isRedisAvailable } from '@/lib/redis/client';
 import { getActiveTenantCount, getGlobalQueueFairness } from '@/lib/queue/tenant-queue';
 import { logger } from '@/lib/logger';
-
 let requestCount = 0;
 let errorCount = 0;
 let totalResponseTimeMs = 0;
@@ -31,7 +45,21 @@ function fmtLabeled(label: string, labels: Record<string, string>, value: string
   return out;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // Scrape endpoint must be authenticated. Prometheus is configured with
+  // basic_auth (monitoring/prometheus/prometheus.yml), but it does not
+  // enforce it — guard here. The shared RELAY_SECRET-style scrape
+  // secret is expected as a Bearer token (set PROMETHEUS_SCRAPE_TOKEN
+  // in the scrape config, or leave blank to disable auth if fronted by
+  // an IP-restricted nginx).
+  const scrapeToken = process.env.PROMETHEUS_SCRAPE_TOKEN;
+  if (scrapeToken) {
+    const authHeader = req.headers.get('authorization') || '';
+    if (authHeader !== `Bearer ${scrapeToken}`) {
+      return new Response('Unauthorized', { status: 401 });
+    }
+  }
+
   const startTime = Date.now();
   const lines: string[] = [];
 

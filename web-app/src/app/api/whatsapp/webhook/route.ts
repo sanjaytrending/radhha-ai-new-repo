@@ -16,6 +16,7 @@ import { getConversationContext, setConversationContext } from '@/lib/redis/cont
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { sendWhatsAppMessage, logWhatsAppMessagingCost } from '@/lib/whatsapp/api';
 import { rateLimiter } from '@/lib/security/rate-limiter';
+import { enqueueConversationEvent } from '@/lib/redis/conversation-queue';
 
 import { enqueueBackgroundJob } from '@/lib/jobs/worker';
 import { Conversation } from '@/types';
@@ -404,7 +405,12 @@ export async function POST(req: Request) {
 
     const rawBody = await req.clone().text();
     const payload = JSON.parse(rawBody);
-    logger.info({ payload }, '[WhatsApp Webhook Received POST Payload]');
+    // Do NOT log the raw payload — it contains guest PII (phone numbers,
+    // profile names, message bodies). Log only non-PII envelope metadata.
+    logger.info({
+      object: payload?.object,
+      entryCount: Array.isArray(payload?.entry) ? payload.entry.length : 0,
+    }, '[WhatsApp Webhook Received POST Payload]');
 
     // 2. HMAC-SHA256 Webhook Signature Verification
     const signature = req.headers.get('x-hub-signature-256');
@@ -580,6 +586,15 @@ export async function POST(req: Request) {
           [hotelId, guestId]
         );
         conversation = createConv.rows[0];
+
+        // Start SLA tracking for the new conversation (non-fatal — must never
+        // block inbound message handling or response delivery).
+        try {
+          const { ensureConversationSLA } = await import('@/lib/automation/sla-manager');
+          await ensureConversationSLA(hotelId, conversation.id);
+        } catch (slaErr: any) {
+          console.error('[WhatsApp Webhook] SLA tracking failed (non-fatal):', slaErr?.message);
+        }
       } else {
         conversation = convRes.rows[0];
         // Update 24h conversation window tracker timestamp
@@ -634,6 +649,24 @@ export async function POST(req: Request) {
         messageId,
         messageId
       );
+
+      // 5b. Redundant backup of the conversation event (Redis-primary, PG-fallback).
+      // Ensures inbound messages survive a Redis outage and can be replayed.
+      enqueueConversationEvent({
+        hotelId,
+        conversationId: conversation.id,
+        type: 'guest_message',
+        payload: {
+          messageId: savedMsg.id,
+          guestName,
+          phone,
+          text: messageText,
+          wabaType: type,
+        },
+        createdAt: Date.now(),
+      }).catch((err) => {
+        logger.error({ err, conversationId: conversation.id }, '[Webhook] Redundant event enqueue failed');
+      });
 
       // 6. Broadcast new conversation alert if applicable
       if (isNewConv) {

@@ -1,6 +1,7 @@
 import { db } from '@/lib/db/client';
 import { generateCorrelationId } from './utils';
 import { relaySocketEvent } from '@/lib/socket/relay';
+import { assertSafeOutboundUrl } from '@/lib/security/ssrf';
 
 export type EventStatus = 'pending' | 'delivered' | 'failed' | 'expired' | 'replayed';
 
@@ -74,6 +75,8 @@ async function deliverToSubscription(event: any, subscription: any): Promise<voi
   switch (destType) {
     case 'webhook':
       if (config.url) {
+        // SSRF guard: reject internal/private/metadata destinations before fetch.
+        await assertSafeOutboundUrl(config.url);
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 30000);
         try {

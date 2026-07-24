@@ -94,7 +94,13 @@ const getMonthName = (date: Date) => {
 export default function BookingCalendar() {
   const { data: session } = useSession();
   const hotelId = (session?.user as any)?.hotel_id;
+
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [scrollTop, setScrollTop] = useState(0);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    setScrollTop(e.currentTarget.scrollTop);
+  };
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
   const [loading, setLoading] = useState(true);
@@ -984,17 +990,15 @@ export default function BookingCalendar() {
             ))}
           </select>
         </div>
-      </div>
-
-      {/* Grid Table Container */}
+      </div>      {/* Grid Table Container */}
       <div 
         ref={containerRef}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="w-full overflow-x-auto border border-neutral-200 dark:border-neutral-800 rounded-xl bg-white dark:bg-neutral-950 relative select-none"
+        onScroll={handleScroll}
+        className="w-full overflow-auto border border-neutral-200 dark:border-neutral-800 rounded-xl bg-white dark:bg-neutral-950 relative select-none"
         style={{ maxHeight: '70vh' }}
       >
-        {/* Relative wrapper size matches grid metrics */}
         <div 
           className="relative" 
           style={{ 
@@ -1002,250 +1006,107 @@ export default function BookingCalendar() {
             height: `${headerHeight + filteredRooms.length * rowHeight}px` 
           }}
         >
-          {/* Background Grid Table */}
-          <table className="w-full border-collapse table-fixed text-xs select-none">
-            <thead>
-              <tr className="bg-neutral-50/50 dark:bg-neutral-900/30 border-b border-neutral-200 dark:border-neutral-800" style={{ height: `${headerHeight}px` }}>
-                {/* Fixed Room Sidebar Header */}
-                <th 
-                  className="sticky left-0 top-0 z-30 border-r border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 text-left font-bold text-neutral-700 dark:text-neutral-300"
-                  style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
-                >
-                  <div className="px-3">Room</div>
-                </th>
-                {dates.map((date) => {
-                  const isToday = formatDateISO(date) === formatDateISO(new Date());
-                  return (
-                    <th
-                      key={date.toISOString()}
-                      className={`sticky top-0 z-20 border-r border-neutral-200 dark:border-neutral-800 font-medium text-center ${
-                        isToday 
-                          ? 'bg-neutral-250 dark:bg-neutral-800/80 font-bold text-neutral-950 dark:text-white' 
-                          : 'bg-neutral-50 dark:bg-neutral-950 text-neutral-500'
-                      }`}
-                      style={{ width: `${colWidth}px` }}
-                    >
-                      <div className="text-[10px] uppercase tracking-wider">{getDayName(date)}</div>
-                      <div className="text-sm mt-0.5">{getDayNumber(date)}</div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-              {loading ? (
-                <tr>
-                  <td colSpan={viewDays + 1} className="py-12 text-center text-neutral-500 font-mono">
-                    Syncing timeline reservations...
-                  </td>
-                </tr>
-              ) : filteredRooms.length === 0 ? (
-                <tr>
-                  <td colSpan={viewDays + 1} className="py-12 text-center text-neutral-500">
-                    No rooms found matching filters.
-                  </td>
-                </tr>
-              ) : (
-                filteredRooms.map((room, rowIndex) => (
-                  <tr 
-                    key={room.id} 
-                    className="hover:bg-neutral-50/20 dark:hover:bg-neutral-900/5"
-                    style={{ height: `${rowHeight}px` }}
-                  >
-                    {/* Fixed Room Sidebar Item */}
-                    <td 
-                      className="sticky left-0 z-20 border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-left font-semibold"
-                      style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
-                    >
-                      <div className="px-3 py-1.5">
-                        <div className="text-xs font-bold">{room.room_number}</div>
-                        <div className="text-[9px] text-neutral-400 font-normal truncate max-w-[130px]" title={room.room_type_name}>
-                          {room.room_type_name}
-                        </div>
-                      </div>
-                    </td>
-                    {dates.map((date, dayIndex) => {
-                      const dateStr = formatDateISO(date);
-                      const isOccupied = isCellOccupied(room.id, dateStr);
-                      const isHovered = dragHoverCell && dragHoverCell.roomIndex === rowIndex && dragHoverCell.dayIndex === dayIndex;
-                      return (
-                        <td
-                          key={dateStr}
-                          onClick={isOccupied ? undefined : () => handleCellClick(room, dateStr)}
-                          className={`border-r border-neutral-200 dark:border-neutral-800 transition-colors relative ${
-                            isOccupied 
-                              ? 'bg-neutral-50/10 dark:bg-neutral-900/5' 
-                              : `hover:bg-neutral-50 dark:hover:bg-neutral-900/40 cursor-pointer ${isHovered ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : ''}`
-                          }`}
-                          style={{ width: `${colWidth}px` }}
-                        >
-                          {!isOccupied && (
-                            <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                              <Plus className="h-4 w-4 text-neutral-400" />
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-
-          {/* OVERLAY RESERVATION AND BLOCK PILLS */}
-          {!loading && filteredRooms.length > 0 && (
-            <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-10 overflow-hidden">
-              {/* Absolute Positioned Booking Pills */}
-              {bookings.map((booking) => {
-                if (booking.status === 'cancelled') return null;
-                const rowIndex = filteredRooms.findIndex(r => r.id === booking.room_id);
-                if (rowIndex === -1) return null;
-
-                const leftDays = getDayOffset(booking.check_in, anchorDate);
-                const durationNights = getDaysBetween(booking.check_in, booking.check_out);
-
-                // Bounds checking
-                if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
-
-                const visibleStart = Math.max(0, leftDays);
-                const visibleEnd = Math.min(viewDays, leftDays + durationNights);
-                const pillLeft = sidebarWidth + visibleStart * colWidth;
-                const pillWidth = (visibleEnd - visibleStart) * colWidth;
-
-                const pillHeight = 44;
-                const pillTop = headerHeight + rowIndex * rowHeight + (rowHeight - pillHeight) / 2;
-
-                const isDragged = draggedBooking?.id === booking.id;
-
-                const customStyle: React.CSSProperties = {
-                  position: 'absolute',
-                  left: `${pillLeft}px`,
-                  width: `${pillWidth}px`,
-                  top: `${pillTop}px`,
-                  height: `${pillHeight}px`,
-                  pointerEvents: 'auto',
-                };
-
-                if (isDragged && dragStartPos && dragCurrentPos && dragOffset) {
-                  const dx = dragCurrentPos.x - dragStartPos.x;
-                  const dy = dragCurrentPos.y - dragStartPos.y;
-                  customStyle.transform = `translate(${dx}px, ${dy}px)`;
-                  customStyle.opacity = 0.7;
-                  customStyle.zIndex = 100;
-                }
-
-                const startsBefore = leftDays < 0;
-                const endsAfter = leftDays + durationNights > viewDays;
-
-                return (
-                  <div
-                    key={booking.id}
-                    onPointerDown={(e) => handlePointerDown(e, booking, false)}
-                    onContextMenu={(e) => handleContextMenu(e, booking, false)}
-                    onClick={() => setSelectedBooking(booking)}
-                    className={`group rounded-lg border p-1 text-xs font-semibold cursor-grab select-none shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center relative ${getStatusColor(booking.status)} ${
-                      startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
-                    } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
-                    style={customStyle}
-                  >
-                    {startsBefore && (
-                      <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
-                    )}
-                    {endsAfter && (
-                      <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-1 pl-1.5 pr-1.5">
-                      <span className="truncate">{booking.guest_name}</span>
-                      <span className="text-[8px] font-mono opacity-80 shrink-0">{booking.booking_reference}</span>
-                    </div>
-                    <div className="text-[8px] font-mono opacity-70 pl-1.5">
-                      {booking.check_in.slice(5)} to {booking.check_out.slice(5)} ({durationNights}n)
-                    </div>
-
-                    {/* Drag Resizer Handles */}
-                    {!startsBefore && (
-                      <div
-                        onPointerDown={(e) => handleResizeStart(e, booking, 'left')}
-                        className="resize-handle absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-l-lg z-10"
-                        title="Drag to resize check-in date"
-                      />
-                    )}
-                    {!endsAfter && (
-                      <div
-                        onPointerDown={(e) => handleResizeStart(e, booking, 'right')}
-                        className="resize-handle absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-r-lg z-10"
-                        title="Drag to resize check-out date"
-                      />
-                    )}
-                  </div>
-                );
-              })}
-
-              {/* Absolute Positioned Room Block Pills */}
-              {roomBlocks.map((block) => {
-                const rowIndex = filteredRooms.findIndex(r => r.id === block.room_id);
-                if (rowIndex === -1) return null;
-
-                const blockStartStr = formatDateISO(new Date(block.start_time));
-                const blockEndStr = formatDateISO(new Date(block.end_time));
-
-                const leftDays = getDayOffset(blockStartStr, anchorDate);
-                const durationNights = getDaysBetween(blockStartStr, blockEndStr);
-
-                // Bounds checking
-                if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
-
-                const visibleStart = Math.max(0, leftDays);
-                const visibleEnd = Math.min(viewDays, leftDays + durationNights);
-                const pillLeft = sidebarWidth + visibleStart * colWidth;
-                const pillWidth = (visibleEnd - visibleStart) * colWidth;
-
-                const pillHeight = 44;
-                const pillTop = headerHeight + rowIndex * rowHeight + (rowHeight - pillHeight) / 2;
-
-                const customStyle: React.CSSProperties = {
-                  position: 'absolute',
-                  left: `${pillLeft}px`,
-                  width: `${pillWidth}px`,
-                  top: `${pillTop}px`,
-                  height: `${pillHeight}px`,
-                  pointerEvents: 'auto',
-                };
-
-                const startsBefore = leftDays < 0;
-                const endsAfter = leftDays + durationNights > viewDays;
-
-                return (
-                  <div
-                    key={block.id}
-                    onContextMenu={(e) => handleContextMenu(e, block, true)}
-                    onClick={() => setSelectedBlock(block)}
-                    className={`group rounded-lg border p-1.5 text-xs font-semibold cursor-pointer shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center relative ${getBlockColor(block.block_type)} ${
-                      startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
-                    } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
-                    style={customStyle}
-                  >
-                    {startsBefore && (
-                      <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
-                    )}
-                    {endsAfter && (
-                      <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
-                    )}
-
-                    <div className="flex items-center gap-1">
-                      {block.block_type === 'maintenance' && <Hammer className="h-3 w-3 shrink-0" />}
-                      <span className="capitalize truncate">{block.block_type.replace('_', ' ')}</span>
-                    </div>
-                    <div className="text-[8px] opacity-75 mt-0.5 truncate">
-                      {block.reason || 'Blocked'}
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Timeline Dates Header */}
+          <div 
+            className="sticky top-0 z-30 flex border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900"
+            style={{ height: `${headerHeight}px`, width: '100%' }}
+          >
+            {/* Sticky Room Sidebar Header */}
+            <div 
+              className="sticky left-0 top-0 z-40 bg-neutral-100 dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 flex items-center px-3 font-bold text-xs text-neutral-700 dark:text-neutral-300"
+              style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px`, height: '105%' }}
+            >
+              Room
             </div>
-          )}
+            {dates.map((date) => {
+              const isToday = formatDateISO(date) === formatDateISO(new Date());
+              return (
+                <div
+                  key={date.toISOString()}
+                  className={`flex-shrink-0 border-r border-neutral-200 dark:border-neutral-800 flex flex-col justify-center items-center ${
+                    isToday 
+                      ? 'bg-neutral-250 dark:bg-neutral-800/80 font-bold text-neutral-950 dark:text-white' 
+                      : 'bg-neutral-50 dark:bg-neutral-950 text-neutral-500'
+                  }`}
+                  style={{ width: `${colWidth}px`, height: '100%' }}
+                >
+                  <div className="text-[10px] uppercase tracking-wider">{getDayName(date)}</div>
+                  <div className="text-sm font-semibold mt-0.5">{getDayNumber(date)}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Timeline Grid Body */}
+          <div 
+            className="relative"
+            style={{ 
+              height: `${filteredRooms.length * rowHeight}px`,
+              width: '100%',
+              overflow: 'visible'
+            }}
+          >
+            {loading ? (
+              <div 
+                className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500 font-mono"
+                style={{ height: '120px' }}
+              >
+                Syncing timeline reservations...
+              </div>
+            ) : filteredRooms.length === 0 ? (
+              <div 
+                className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500"
+                style={{ height: '120px' }}
+              >
+                No rooms found matching filters.
+              </div>
+            ) : (
+              (() => {
+                const visibleStartIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - 2);
+                const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((scrollTop + 600) / rowHeight) + 2);
+                return filteredRooms.slice(visibleStartIdx, visibleEndIdx).map((room, sliceIdx) => {
+                  const roomIndex = visibleStartIdx + sliceIdx;
+                  return (
+                    <MemoizedRoomRow
+                      key={room.id}
+                      room={room}
+                      roomIndex={roomIndex}
+                      rowHeight={rowHeight}
+                      sidebarWidth={sidebarWidth}
+                      colWidth={colWidth}
+                      dates={dates}
+                      bookings={bookings.filter(b => b.room_id === room.id && b.status !== 'cancelled')}
+                      roomBlocks={roomBlocks.filter(b => b.room_id === room.id)}
+                      anchorDate={anchorDate}
+                      viewDays={viewDays}
+                      isHoveredRow={dragHoverCell?.roomIndex === roomIndex}
+                      hoverDayIndex={dragHoverCell?.roomIndex === roomIndex ? dragHoverCell.dayIndex : null}
+                      draggedBooking={draggedBooking}
+                      dragStartPos={dragStartPos}
+                      dragCurrentPos={dragCurrentPos}
+                      dragOffset={dragOffset}
+                      resizedBooking={resizedBooking}
+                      resizeStartPos={resizeStartPos}
+                      resizeCurrentPos={resizeCurrentPos}
+                      resizeDirection={resizeDirection}
+                      handleCellClick={handleCellClick}
+                      handlePointerDown={handlePointerDown}
+                      handleContextMenu={handleContextMenu}
+                      setSelectedBooking={setSelectedBooking}
+                      setSelectedBlock={setSelectedBlock}
+                      handleResizeStart={handleResizeStart}
+                      isCellOccupied={isCellOccupied}
+                      formatDateISO={formatDateISO}
+                      getDaysBetween={getDaysBetween}
+                      getDayOffset={getDayOffset}
+                      getStatusColor={getStatusColor}
+                      getBlockColor={getBlockColor}
+                    />
+                  );
+                });
+              })()
+            )}
+          </div>
 
           {/* Right-click Context Menu */}
           {contextMenu && (
@@ -2141,3 +2002,274 @@ export default function BookingCalendar() {
     </div>
   );
 }
+
+interface MemoizedRoomRowProps {
+  room: any;
+  roomIndex: number;
+  rowHeight: number;
+  sidebarWidth: number;
+  colWidth: number;
+  dates: Date[];
+  bookings: any[];
+  roomBlocks: any[];
+  anchorDate: Date;
+  viewDays: number;
+  isHoveredRow: boolean;
+  hoverDayIndex: number | null;
+  draggedBooking: any | null;
+  dragStartPos: { x: number; y: number } | null;
+  dragCurrentPos: { x: number; y: number } | null;
+  dragOffset: { x: number; y: number } | null;
+  resizedBooking: any | null;
+  resizeStartPos: { x: number; y: number } | null;
+  resizeCurrentPos: { x: number; y: number } | null;
+  resizeDirection: 'left' | 'right' | null;
+  handleCellClick: (room: any, dateStr: string) => void;
+  handlePointerDown: (e: React.PointerEvent, item: any, isBlock: boolean) => void;
+  handleContextMenu: (e: React.MouseEvent, item: any, isBlock: boolean) => void;
+  setSelectedBooking: (booking: any | null) => void;
+  setSelectedBlock: (block: any | null) => void;
+  handleResizeStart: (e: React.PointerEvent, booking: any, direction: 'left' | 'right') => void;
+  isCellOccupied: (roomId: string, dateStr: string) => boolean;
+  formatDateISO: (d: Date) => string;
+  getDaysBetween: (d1: string, d2: string) => number;
+  getDayOffset: (d1: string, d2: Date) => number;
+  getStatusColor: (status: any) => string;
+  getBlockColor: (type: any) => string;
+}
+
+const RoomRowComponent: React.FC<MemoizedRoomRowProps> = ({
+  room,
+  roomIndex,
+  rowHeight,
+  sidebarWidth,
+  colWidth,
+  dates,
+  bookings,
+  roomBlocks,
+  anchorDate,
+  viewDays,
+  isHoveredRow,
+  hoverDayIndex,
+  draggedBooking,
+  dragStartPos,
+  dragCurrentPos,
+  dragOffset,
+  resizedBooking,
+  resizeStartPos,
+  resizeCurrentPos,
+  resizeDirection,
+  handleCellClick,
+  handlePointerDown,
+  handleContextMenu,
+  setSelectedBooking,
+  setSelectedBlock,
+  handleResizeStart,
+  isCellOccupied,
+  formatDateISO,
+  getDaysBetween,
+  getDayOffset,
+  getStatusColor,
+  getBlockColor,
+}) => {
+  return (
+    <div
+      className="absolute left-0 right-0 flex border-b border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50/20 dark:hover:bg-neutral-900/5 group"
+      style={{
+        top: `${roomIndex * rowHeight}px`,
+        height: `${rowHeight}px`,
+        width: '100%',
+        overflow: 'visible',
+      }}
+    >
+      {/* Sticky Room Sidebar Item */}
+      <div
+        className="sticky left-0 z-20 border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-left font-semibold flex-shrink-0 flex items-center"
+        style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px`, height: '100%' }}
+      >
+        <div className="px-3">
+          <div className="text-xs font-bold text-neutral-900 dark:text-white">{room.room_number}</div>
+          <div className="text-[9px] text-neutral-400 font-normal truncate max-w-[130px]" title={room.room_type_name}>
+            {room.room_type_name}
+          </div>
+        </div>
+      </div>
+
+      {/* Relative wrapper for day cells + booking pills for this room */}
+      <div
+        className="relative flex flex-shrink-0"
+        style={{ width: `${dates.length * colWidth}px`, height: '100%', overflow: 'visible' }}
+      >
+        {/* Background day cells */}
+        {dates.map((date, dayIndex) => {
+          const dateStr = formatDateISO(date);
+          const isOccupied = isCellOccupied(room.id, dateStr);
+          const isHovered = isHoveredRow && hoverDayIndex === dayIndex;
+          return (
+            <div
+              key={dateStr}
+              onClick={isOccupied ? undefined : () => handleCellClick(room, dateStr)}
+              className={`border-r border-neutral-200 dark:border-neutral-800 transition-colors flex-shrink-0 relative flex items-center justify-center ${
+                isOccupied
+                  ? 'bg-neutral-50/10 dark:bg-neutral-900/5'
+                  : `hover:bg-neutral-50 dark:hover:bg-neutral-900/40 cursor-pointer ${isHovered ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : ''}`
+              }`}
+              style={{ width: `${colWidth}px`, height: '100%' }}
+            >
+              {!isOccupied && (
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+                  <Plus className="h-4 w-4 text-neutral-400" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Absolute Positioned Booking Pills */}
+        {bookings.map((booking) => {
+          const leftDays = getDayOffset(booking.check_in, anchorDate);
+          const durationNights = getDaysBetween(booking.check_in, booking.check_out);
+
+          // Bounds checking
+          if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
+
+          const visibleStart = Math.max(0, leftDays);
+          const visibleEnd = Math.min(viewDays, leftDays + durationNights);
+          const pillLeft = visibleStart * colWidth;
+          const pillWidth = (visibleEnd - visibleStart) * colWidth;
+
+          const pillHeight = 44;
+          const pillTop = (rowHeight - pillHeight) / 2;
+
+          const isDragged = draggedBooking?.id === booking.id;
+
+          const customStyle: React.CSSProperties = {
+            position: 'absolute',
+            left: `${pillLeft}px`,
+            width: `${pillWidth}px`,
+            top: `${pillTop}px`,
+            height: `${pillHeight}px`,
+            pointerEvents: 'auto',
+            zIndex: isDragged ? 100 : 10,
+          };
+
+          if (isDragged && dragStartPos && dragCurrentPos && dragOffset) {
+            const dx = dragCurrentPos.x - dragStartPos.x;
+            const dy = dragCurrentPos.y - dragStartPos.y;
+            customStyle.transform = `translate(${dx}px, ${dy}px)`;
+            customStyle.opacity = 0.7;
+          }
+
+          const startsBefore = leftDays < 0;
+          const endsAfter = leftDays + durationNights > viewDays;
+
+          return (
+            <div
+              key={booking.id}
+              onPointerDown={(e) => handlePointerDown(e, booking, false)}
+              onContextMenu={(e) => handleContextMenu(e, booking, false)}
+              onClick={() => setSelectedBooking(booking)}
+              className={`group rounded-lg border p-1 text-xs font-semibold cursor-grab select-none shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center absolute ${getStatusColor(booking.status)} ${
+                startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
+              } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
+              style={customStyle}
+            >
+              {startsBefore && (
+                <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
+              )}
+              {endsAfter && (
+                <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
+              )}
+
+              <div className="flex items-center justify-between gap-1 pl-1.5 pr-1.5">
+                <span className="truncate">{booking.guest_name}</span>
+                <span className="text-[8px] font-mono opacity-80 shrink-0">{booking.booking_reference}</span>
+              </div>
+              <div className="text-[8px] font-mono opacity-70 pl-1.5">
+                {booking.check_in.slice(5)} to {booking.check_out.slice(5)} ({durationNights}n)
+              </div>
+
+              {/* Drag Resizer Handles */}
+              {!startsBefore && (
+                <div
+                  onPointerDown={(e) => handleResizeStart(e, booking, 'left')}
+                  className="resize-handle absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-l-lg z-10"
+                  title="Drag to resize check-in date"
+                />
+              )}
+              {!endsAfter && (
+                <div
+                  onPointerDown={(e) => handleResizeStart(e, booking, 'right')}
+                  className="resize-handle absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-neutral-400/30 rounded-r-lg z-10"
+                  title="Drag to resize check-out date"
+                />
+              )}
+            </div>
+          );
+        })}
+
+        {/* Absolute Positioned Room Block Pills */}
+        {roomBlocks.map((block) => {
+          const blockStartStr = formatDateISO(new Date(block.start_time));
+          const blockEndStr = formatDateISO(new Date(block.end_time));
+
+          const leftDays = getDayOffset(blockStartStr, anchorDate);
+          const durationNights = getDaysBetween(blockStartStr, blockEndStr);
+
+          // Bounds checking
+          if (leftDays + durationNights <= 0 || leftDays >= viewDays) return null;
+
+          const visibleStart = Math.max(0, leftDays);
+          const visibleEnd = Math.min(viewDays, leftDays + durationNights);
+          const pillLeft = visibleStart * colWidth;
+          const pillWidth = (visibleEnd - visibleStart) * colWidth;
+
+          const pillHeight = 44;
+          const pillTop = (rowHeight - pillHeight) / 2;
+
+          const customStyle: React.CSSProperties = {
+            position: 'absolute',
+            left: `${pillLeft}px`,
+            width: `${pillWidth}px`,
+            top: `${pillTop}px`,
+            height: `${pillHeight}px`,
+            pointerEvents: 'auto',
+            zIndex: 10,
+          };
+
+          const startsBefore = leftDays < 0;
+          const endsAfter = leftDays + durationNights > viewDays;
+
+          return (
+            <div
+              key={block.id}
+              onContextMenu={(e) => handleContextMenu(e, block, true)}
+              onClick={() => setSelectedBlock(block)}
+              className={`group rounded-lg border p-1.5 text-xs font-semibold cursor-pointer shadow-xs transition-shadow hover:shadow-md overflow-hidden truncate flex flex-col justify-center absolute ${getBlockColor(block.block_type)} ${
+                startsBefore ? 'rounded-l-none border-l-dashed border-l-neutral-400/50 pl-2' : ''
+              } ${endsAfter ? 'rounded-r-none border-r-dashed border-r-neutral-400/50 pr-2' : ''}`}
+              style={customStyle}
+            >
+              {startsBefore && (
+                <div className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">◀</div>
+              )}
+              {endsAfter && (
+                <div className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] opacity-70">▶</div>
+              )}
+
+              <div className="flex items-center gap-1">
+                {block.block_type === 'maintenance' && <Hammer className="h-3 w-3 shrink-0" />}
+                <span className="capitalize truncate">{block.block_type.replace('_', ' ')}</span>
+              </div>
+              <div className="text-[8px] opacity-75 mt-0.5 truncate">
+                {block.reason || 'Blocked'}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const MemoizedRoomRow = React.memo(RoomRowComponent);

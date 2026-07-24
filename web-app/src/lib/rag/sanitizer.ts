@@ -50,27 +50,71 @@ export function validateUploadSecurity(
 
 
 /**
- * Known prompt injection patterns that should be stripped from RAG context.
- * These patterns attempt to override LLM system instructions.
+ * Model control tokens and structural delimiters an attacker could embed in a
+ * guest message to break out of the user turn and impersonate the system/tool
+ * roles. These are language-agnostic (model syntax, not natural language), so
+ * neutralizing them is high-signal and safe for legitimate guest text.
  */
-const PROMPT_INJECTION_PATTERNS = [
-  /ignore\s+(all\s+)?(previous|above|prior)\s+(instructions|commands|directives)/gi,
-  /you\s+(are\s+)?now\s+/gi,
-  /system\s+(override|instruction|prompt|message)/gi,
-  /forget\s+(all\s+)?(previous|above)?/gi,
-  /new\s+instruction/gi,
-  /disregard\s+(all\s+)?(prior|previous)/gi,
+const STRUCTURAL_INJECTION_TOKENS = [
+  /<\|im_start\|>/gi,
+  /<\|im_end\|>/gi,
+  /<\|system\|>/gi,
+  /<\|user\|>/gi,
+  /<\|assistant\|>/gi,
+  /\[INST\]/gi,
+  /\[\/INST\]/gi,
+  /<system>/gi,
+  /<\/system>/gi,
+  /<system_prompt>/gi,
+  /<\/system_prompt>/gi,
 ];
 
 /**
- * Strips known prompt injection patterns from RAG context text.
- * Returns sanitized text with injection attempts replaced by neutral markers.
+ * Known prompt-injection phrases that attempt to override LLM system
+ * instructions. Covers English plus a few high-confidence multilingual markers.
+ */
+const PROMPT_INJECTION_PATTERNS = [
+  /ignore\s+(all\s+)?(previous|above|prior|earlier)?\s*(instructions|commands|directives|prompts|context)/gi,
+  /you\s+(are\s+)?now\s+/gi,
+  /you\s+must\s+(now\s+)?(ignore|forget|disregard)/gi,
+  /system\s+(override|instruction|prompt|message|mode)/gi,
+  /forget\s+(all\s+)?(previous|above|prior|everything|it\s+all)/gi,
+  /new\s+instruction(s)?/gi,
+  /disregard\s+(all\s+)?(prior|previous|above)/gi,
+  /(por favor\s+)?(ignora|olvida)\s+(las\s+)?(instrucciones?|todas\s+las\s+instrucciones)/gi,
+  /(ignore|oublie|vergiss|ignora)\s+(les\s+|alle\s+)?(instructions?|previous|vorherigen)/gi,
+];
+
+/**
+ * Strips known prompt-injection phrases and neutralizes model control tokens /
+ * structural delimiters from text before it is forwarded to the LLM. Returns
+ * sanitized text; injection attempts are replaced by neutral markers.
+ *
+ * Care is taken not to mangle legitimate guest requests (e.g. "book a room"):
+ * only model-syntax tokens and explicit override phrases are touched, and
+ * fenced code blocks have their markers stripped while their content is kept.
  */
 export function sanitizePromptInjection(text: string): string {
+  if (!text) return text;
   let cleanText = text;
+
+  // 1. Neutralize language-agnostic model control tokens (high-signal).
+  for (const token of STRUCTURAL_INJECTION_TOKENS) {
+    cleanText = cleanText.replace(token, ' ');
+  }
+
+  // 2. Strip markdown fences; keep inner content so real questions survive.
+  cleanText = cleanText.replace(/```/g, '');
+
+  // 3. Strip impersonation headers like "### System:" / "### Assistant:" that
+  // appear at the start of a line (a common injection framing trick).
+  cleanText = cleanText.replace(/^\s*#{1,6}\s*(system|assistant|tool|instruction|user)s?\b/gim, '');
+
+  // 4. Strip known override phrases.
   for (const pattern of PROMPT_INJECTION_PATTERNS) {
     cleanText = cleanText.replace(pattern, '[CONTENT REMOVED: POTENTIAL PROMPT INJECTION]');
   }
+
   return cleanText;
 }
 

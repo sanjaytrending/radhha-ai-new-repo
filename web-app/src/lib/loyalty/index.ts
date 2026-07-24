@@ -99,6 +99,52 @@ export async function awardPoints(
   return lp;
 }
 
+/**
+ * Points earned for a given spend amount. Default earn rate is 1 point per
+ * whole currency unit (configurable via LOYALTY_POINTS_PER_UNIT). Rounded down.
+ */
+export function pointsForAmount(amount: number): number {
+  const rate = parseFloat(process.env.LOYALTY_POINTS_PER_UNIT || '1');
+  const points = Math.floor((Number(amount) || 0) * rate);
+  return points > 0 ? points : 0;
+}
+
+/**
+ * Auto-accrues loyalty points for a completed booking / stay. Safe to call from
+ * hot paths: never throws, returns false if nothing was awarded (no guest, zero
+ * amount, or an internal error). Idempotency is enforced by the caller via the
+ * booking reference so the same booking is not awarded twice.
+ */
+export async function awardBookingPoints(
+  hotelId: string,
+  guestId: string | null | undefined,
+  amount: number,
+  bookingId: string,
+  reason: 'booking' | 'stay_completed' = 'booking'
+): Promise<boolean> {
+  try {
+    if (!guestId) return false;
+    const points = pointsForAmount(amount);
+    if (points <= 0) return false;
+
+    // Idempotency guard: skip if points were already awarded for this booking + reason.
+    const dup = await db.tenantQuery(
+      hotelId,
+      `SELECT 1 FROM loyalty_transactions
+       WHERE hotel_id = $1 AND guest_id = $2 AND reference_type = $3 AND reference_id = $4
+       LIMIT 1`,
+      [hotelId, guestId, reason, bookingId]
+    );
+    if (dup.rowCount && dup.rowCount > 0) return false;
+
+    await awardPoints(hotelId, guestId, points, 'earn', { type: reason, id: bookingId });
+    return true;
+  } catch {
+    // Loyalty accrual must never break booking/checkout flows.
+    return false;
+  }
+}
+
 export async function redeemPoints(
   hotelId: string,
   guestId: string,

@@ -10,6 +10,8 @@ export * from './sla-manager';
 export * from './integration-center';
 export * from './circuit-breaker';
 export * from './analytics';
+export * from './proactive-triggers';
+export * from './scheduled-jobs-worker';
 
 export type AutomationModule =
   | 'workflows'

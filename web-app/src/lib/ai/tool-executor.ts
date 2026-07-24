@@ -74,6 +74,11 @@ const summarizeDocumentSchema = z.object({
   document_id: z.string().regex(uuidRegex, 'Invalid document_id UUID'),
 });
 
+const triggerWorkflowSchema = z.object({
+  workflow_id: z.string().regex(uuidRegex, 'Invalid workflow_id UUID'),
+  trigger_data: z.record(z.string(), z.any()).optional().nullable(),
+});
+
 /**
  * Validates AI tool call arguments against the corresponding Zod schema.
  * Returns a sanitized/parsed args object or throws an error with a clear message.
@@ -98,6 +103,8 @@ function validateToolArgs(toolName: string, args: unknown): Record<string, unkno
       return reviewDocumentSchema.parse(args);
     case 'summarize_document':
       return summarizeDocumentSchema.parse(args);
+    case 'trigger_workflow':
+      return triggerWorkflowSchema.parse(args);
     default:
       return args as Record<string, unknown>;
   }
@@ -347,6 +354,14 @@ export async function executeAITool(
             total_amount: pricing.totalAmount
           });
           await notifyBookingCreated(hotelId, guest_name, booking.id, allocatedRoom.room_number, check_in);
+
+          // Auto-accrue loyalty points for the new booking (non-fatal, idempotent).
+          try {
+            const { awardBookingPoints } = await import('../loyalty');
+            await awardBookingPoints(hotelId, guestId, pricing.totalAmount, booking.id, 'booking');
+          } catch (loyaltyErr: any) {
+            console.error('[create_reservation] Loyalty accrual failed (non-fatal):', loyaltyErr?.message);
+          }
 
           // Log operational audit
           writeAuditLog(null, hotelId, 'AI_TOOL_CREATE_RESERVATION', 'bookings', booking.id, null, clientIp, null, {
@@ -822,6 +837,44 @@ Would you like me to reserve this room for you?`;
           result: {
             document_id,
             summary
+          }
+        };
+      }
+
+      case 'trigger_workflow': {
+        const { workflow_id, trigger_data } = args;
+
+        // Reuse the existing workflow engine — never spin up a second one.
+        const { getWorkflowById, executeWorkflow } = await import('../automation/workflow-engine');
+
+        const workflow = await getWorkflowById(hotelId, workflow_id);
+        if (!workflow) {
+          return { success: false, error: 'Workflow not found for this hotel.' };
+        }
+        // Guard against privilege escalation: only execute active workflows.
+        if (workflow.status !== 'active') {
+          return { success: false, error: 'Workflow is not active.' };
+        }
+
+        const executionId = await executeWorkflow({
+          hotelId,
+          workflowId: workflow_id,
+          triggerType: 'api',
+          triggerData: trigger_data || {},
+          createdBy: conversation.guest_id || null,
+        });
+
+        writeAuditLog(null, hotelId, 'AI_TOOL_TRIGGER_WORKFLOW', 'workflow_executions', executionId, null, clientIp, null, {
+          workflow_id,
+          workflow_name: workflow.name,
+        });
+
+        return {
+          success: true,
+          result: {
+            execution_id: executionId,
+            workflow_name: workflow.name,
+            status: 'started'
           }
         };
       }

@@ -1,5 +1,6 @@
 import { db } from '@/lib/db/client';
 import { generateCorrelationId } from './utils';
+import { assertSafeOutboundUrl } from '@/lib/security/ssrf';
 
 export type EndpointType = 'rest' | 'webhook' | 'oauth' | 'import' | 'export' | 'custom';
 export type AuthType = 'api_key' | 'oauth2' | 'basic' | 'bearer' | 'custom' | 'none';
@@ -71,6 +72,10 @@ export async function callEndpoint(params: {
   if (!endpoint) throw new Error('Endpoint not found');
 
   const url = `${endpoint.base_url || ''}${path || ''}`;
+
+  // SSRF guard: reject internal/private/metadata destinations before fetch.
+  await assertSafeOutboundUrl(url);
+
   const startTime = Date.now();
   let integrationStatus: IntegrationStatus = 'success';
   let responseStatus: number | undefined;

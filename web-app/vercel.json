@@ -1,3 +1,10 @@
 {
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "buildCommand": "npm run db:migrate && next build",
+  "crons": [
+    {
+      "path": "/api/cron/automation",
+      "schedule": "*/15 * * * *"
+    }
+  ]
 }

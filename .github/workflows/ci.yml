@@ -157,6 +157,35 @@ jobs:
           push: false
           tags: radha-ai-websocket:latest
 
+  deploy-trigger:
+    runs-on: ubuntu-latest
+    needs: [validate-and-test]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: web-app/package-lock.json
+
+      - name: Install Web App Dependencies
+        run: |
+          cd web-app
+          npm ci
+
+      - name: Deploy Trigger.dev tasks
+        run: |
+          cd web-app
+          npm run trigger:deploy
+        env:
+          TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+          # Optional: override the project reference if needed
+          TRIGGER_PROJECT_REF: ${{ secrets.TRIGGER_PROJECT_REF }}
+
   secret-scanning:
     runs-on: ubuntu-latest
     steps:

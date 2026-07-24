@@ -315,17 +315,17 @@ async function seed() {
         '450 sq ft'
       ]);
 
-      // Seed 2 rooms per hotel
+      // Seed 2 rooms per hotel into room_allocations (trigger will automatically sync to rooms)
       await client.query(`
-        INSERT INTO rooms (id, hotel_id, room_number, room_type_id, status)
-        VALUES ($1, $2, '101', $3, 'available')
-        ON CONFLICT DO NOTHING
+        INSERT INTO room_allocations (id, hotel_id, room_number, room_type_id, floor, capacity, base_price, status)
+        VALUES ($1, $2, '101', $3, 1, 2, 2500, 'available')
+        ON CONFLICT (hotel_id, room_number) DO NOTHING
       `, [crypto.randomUUID(), h.id, stdRoomTypeId]);
 
       await client.query(`
-        INSERT INTO rooms (id, hotel_id, room_number, room_type_id, status)
-        VALUES ($1, $2, '102', $3, 'available')
-        ON CONFLICT DO NOTHING
+        INSERT INTO room_allocations (id, hotel_id, room_number, room_type_id, floor, capacity, base_price, status)
+        VALUES ($1, $2, '102', $3, 1, 2, 6500, 'available')
+        ON CONFLICT (hotel_id, room_number) DO NOTHING
       `, [crypto.randomUUID(), h.id, dlxRoomTypeId]);
 
       // 6. Seed Guests & Bookings

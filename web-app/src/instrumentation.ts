@@ -22,6 +22,33 @@ export async function register() {
       }
     }, 5000); // Delay 5s to let DB pool initialize
 
+    // Ensure redundant conversation queue table exists and start the background
+    // scheduler so proactive automations (check-in reminders, abandoned booking
+    // follow-ups) and due scheduled jobs are processed. (non-blocking)
+    setTimeout(async () => {
+      try {
+        const { ensureConversationQueueTable } = await import('@/lib/redis/conversation-queue');
+        await ensureConversationQueueTable();
+      } catch (err) {
+        console.warn('[Startup] Conversation queue table ensure skipped:', err);
+      }
+      try {
+        // The in-process scheduler drives proactive automations, due scheduled
+        // jobs, report generation and stuck-job recovery. It is intended for
+        // stateful hosts (Docker / Railway). On Vercel (serverless) it does not
+        // survive between invocations — there the /api/cron/automation route
+        // (triggered by vercel.json crons) is the driver. Disable here with
+        // ENABLE_BACKGROUND_SCHEDULER=false if you run multiple replicas and
+        // prefer the cron/Trigger.dev path exclusively.
+        if (process.env.ENABLE_BACKGROUND_SCHEDULER !== 'false') {
+          const { startScheduler } = await import('@/lib/jobs/worker');
+          startScheduler();
+        }
+      } catch (err) {
+        console.warn('[Startup] Background scheduler start skipped:', err);
+      }
+    }, 6000); // Delay 6s to let DB pool + Redis initialize
+
     // Register process shutdown listeners
     const { closePools } = await import('@/lib/db/client');
     const { closeRedis } = await import('@/lib/redis/client');

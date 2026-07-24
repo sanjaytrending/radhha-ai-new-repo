@@ -16,6 +16,8 @@ export const processCorrectionTask = task({
     hotelId: string;
     userId: string;
     correctedResponse: string;
+    reason?: string;
+    category?: string;
   }) => {
     logger.log("Starting correction ingestion background task", { payload });
 
@@ -75,10 +77,10 @@ export const processCorrectionTask = task({
 
       // Update correction status
       await pgClient.query(
-        `UPDATE ai_corrections 
-         SET status = 'approved', corrected_response = $1, document_id = $2, updated_at = CURRENT_TIMESTAMP
-         WHERE id = $3 AND hotel_id = $4`,
-        [payload.correctedResponse, documentId, payload.correctionId, payload.hotelId]
+        `UPDATE ai_corrections
+         SET status = 'approved', corrected_response = $1, reason = $2, category = $3, document_id = $4, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $5 AND hotel_id = $6`,
+        [payload.correctedResponse, payload.reason || correction.reason, payload.category || correction.category, documentId, payload.correctionId, payload.hotelId]
       );
 
       await pgClient.query('COMMIT');

@@ -5,7 +5,8 @@ export async function callGemini(
   apiKey: string,
   modelName: string,
   messages: ChatMessage[],
-  tools?: any[]
+  tools?: any[],
+  signal?: AbortSignal
 ): Promise<AIResponse> {
   const genAI = new GoogleGenerativeAI(apiKey);
 
@@ -39,10 +40,13 @@ export async function callGemini(
     systemInstruction: systemInstruction,
   });
 
-  const result = await model.generateContent({
-    contents: chatHistory,
-    tools: geminiTools as any,
-  });
+  const result = await model.generateContent(
+    {
+      contents: chatHistory,
+      tools: geminiTools as any,
+    },
+    { signal }
+  );
 
   let text = '';
   try {

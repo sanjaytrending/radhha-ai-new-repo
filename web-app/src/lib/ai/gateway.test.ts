@@ -75,7 +75,7 @@ describe('AI Gateway', () => {
 
       const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
-      expect(callGroq).toHaveBeenCalledWith('some-key', 'llama-3.3-70b-versatile', [], undefined);
+      expect(callGroq).toHaveBeenCalledWith('some-key', 'llama-3.3-70b-versatile', [], undefined, expect.anything());
       expect(callGemini).not.toHaveBeenCalled();
       expect(callOpenAI).not.toHaveBeenCalled();
       expect(callXAI).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe('AI Gateway', () => {
       const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
       expect(callGroq).toHaveBeenCalled();
-      expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-2.0-flash', [], undefined);
+      expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-2.0-flash', [], undefined, expect.anything());
       expect(callOpenAI).not.toHaveBeenCalled();
       expect(result.provider).toBe('gemini');
       expect(result.model).toBe('gemini-2.0-flash');
@@ -108,7 +108,7 @@ describe('AI Gateway', () => {
 
       expect(callGroq).toHaveBeenCalled();
       expect(callGemini).toHaveBeenCalled();
-      expect(callOpenAI).toHaveBeenCalledWith('mock-openai-key', 'gpt-4o', [], undefined);
+      expect(callOpenAI).toHaveBeenCalledWith('mock-openai-key', 'gpt-4o', [], undefined, expect.anything());
       expect(callXAI).not.toHaveBeenCalled();
       expect(result.provider).toBe('openai');
       expect(result.model).toBe('gpt-4o');
@@ -120,7 +120,7 @@ describe('AI Gateway', () => {
 
       const result = await executeAIAgent('openai', 'gpt-4o', 'some-key', [], undefined, ['grok', 'groq']);
 
-      expect(callXAI).toHaveBeenCalledWith('mock-xai-key', 'grok-2-1212', [], undefined);
+      expect(callXAI).toHaveBeenCalledWith('mock-xai-key', 'grok-2-1212', [], undefined, expect.anything());
       expect(callGroq).not.toHaveBeenCalled();
       expect(result.provider).toBe('grok');
       expect(result.model).toBe('grok-2-1212');

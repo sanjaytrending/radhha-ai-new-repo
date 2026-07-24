@@ -6,6 +6,9 @@ import { verifyPaymentSignature } from '@/lib/payments/razorpay';
 import { writeAuditLog } from '@/lib/security/audit';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { notifyPaymentReceived } from '@/lib/notifications';
+import { enqueueBackgroundJob } from '@/lib/jobs/worker';
+import { sendPaymentConfirmation } from '@/lib/payments/notifications';
+import { createEmailLogEntry } from '@/lib/email/email';
 
 /**
  * POST /api/payments/verify
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
     // 2. Fetch payment row matching order
     const payRes = await db.tenantQuery(
       sessionHotelId,
-      `SELECT id, hotel_id, booking_id, amount, status FROM payments WHERE razorpay_order_id = $1`,
+      `SELECT id, hotel_id, booking_id, amount, status, method FROM payments WHERE razorpay_order_id = $1`,
       [razorpay_order_id]
     );
 
@@ -89,13 +92,22 @@ export async function POST(req: Request) {
       pgClient.release();
     }
 
-    // Fetch guest details for notification
-    const guestRes = await db.tenantQuery(
+    // Fetch guest + booking + hotel details for guest-facing receipt
+    const detailRes = await db.tenantQuery(
       payment.hotel_id,
-      `SELECT g.name FROM bookings b JOIN guests g ON b.guest_id = g.id WHERE b.id = $1`,
+      `SELECT g.name, g.phone, g.email, b.booking_reference, h.name as hotel_name
+       FROM bookings b
+       JOIN guests g ON b.guest_id = g.id
+       JOIN hotels h ON h.id = b.hotel_id
+       WHERE b.id = $1`,
       [payment.booking_id]
     );
-    const guestName = guestRes.rows[0]?.name || 'Guest';
+    const detail = detailRes.rows[0];
+    const guestName = detail?.name || 'Guest';
+    const guestPhone = detail?.phone;
+    const guestEmail = detail?.email;
+    const bookingRef = detail?.booking_reference || payment.id;
+    const hotelName = detail?.hotel_name || 'Hotel';
 
     // Audit Log
     writeAuditLog(
@@ -110,7 +122,7 @@ export async function POST(req: Request) {
       { razorpay_payment_id }
     );
 
-    // Wire Notification
+    // Staff dashboard notification (retained for staff visibility)
     await notifyPaymentReceived(
       payment.hotel_id,
       guestName,
@@ -118,6 +130,72 @@ export async function POST(req: Request) {
       'INR',
       payment.id
     );
+
+    // Guest-facing receipt: WhatsApp confirmation (fire-and-forget)
+    if (guestPhone) {
+      (async () => {
+        try {
+          const convRes = await db.tenantQuery(
+            payment.hotel_id,
+            `SELECT id FROM conversations WHERE hotel_id = $1 AND guest_id = (SELECT guest_id FROM bookings WHERE id = $2) AND platform = 'whatsapp' LIMIT 1`,
+            [payment.hotel_id, payment.booking_id]
+          );
+          let conversationId: string | null = null;
+          if (convRes.rowCount && convRes.rowCount > 0) {
+            conversationId = convRes.rows[0].id;
+          } else {
+            const createConv = await db.tenantQuery(
+              payment.hotel_id,
+              "INSERT INTO conversations (hotel_id, guest_id, platform, status, responder_mode) SELECT $1, guest_id, 'whatsapp', 'active', 'ai' FROM bookings WHERE id = $2 RETURNING id",
+              [payment.hotel_id, payment.booking_id]
+            );
+            conversationId = createConv.rows[0]?.id || null;
+          }
+          if (conversationId) {
+            await sendPaymentConfirmation(
+              payment.hotel_id,
+              conversationId,
+              guestPhone,
+              bookingRef,
+              parseFloat(payment.amount),
+              razorpay_payment_id
+            );
+          }
+        } catch (waErr: any) {
+          console.error('[Post Capture WhatsApp Receipt Failed]:', waErr);
+        }
+      })();
+    }
+
+    // Guest-facing receipt: email (queued to background worker)
+    if (guestEmail) {
+      (async () => {
+        try {
+          const receiptLogId = await createEmailLogEntry(
+            payment.hotel_id,
+            guestEmail,
+            `Payment Receipt — Booking ${bookingRef}`
+          );
+          await enqueueBackgroundJob(payment.hotel_id, 'send_email', {
+            emailType: 'payment_receipt',
+            recipient: guestEmail,
+            payload: {
+              guestName,
+              hotelName,
+              bookingRef,
+              paymentId: razorpay_payment_id,
+              amount: payment.amount.toString(),
+              currency: 'INR',
+              method: payment.method || 'Razorpay',
+              date: new Date().toISOString(),
+            },
+            logId: receiptLogId,
+          });
+        } catch (emailErr: any) {
+          console.error('[Post Capture Email Receipt Failed]:', emailErr);
+        }
+      })();
+    }
 
     // Relay Socket Event
     await relaySocketEvent(payment.hotel_id, 'booking_updated', {

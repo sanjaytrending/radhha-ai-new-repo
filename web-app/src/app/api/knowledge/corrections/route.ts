@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
-import { getHotelConfig } from '@/lib/db';
 import { generateEmbedding } from '@/lib/rag/embed';
 import { resolveEmbeddingConfig } from '@/lib/rag/config';
 
@@ -145,49 +144,64 @@ export async function PUT(req: Request) {
       const finalReason = reason || correction.reason;
       const finalCategory = category || correction.category;
 
-      // Format Text Block for RAG context embedding
+      // Dispatch embedding to the Trigger.dev worker when configured; otherwise
+      // (or if enqueue fails) process inline. Mirrors KnowledgeUploadService so
+      // the feature keeps working in environments without a worker.
+      const triggerKey = process.env.TRIGGER_SECRET_KEY;
+      const triggerEnabled = !!triggerKey && triggerKey.length > 10 && !triggerKey.includes('placeholder');
+
+      if (triggerEnabled) {
+        const marked = await pgClient.query(
+          `UPDATE ai_corrections
+           SET status = 'processing', corrected_response = $1, reason = $2, category = $3, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $4 RETURNING *`,
+          [finalResponse, finalReason, finalCategory, id]
+        );
+        await pgClient.query('COMMIT');
+        try {
+          const { tasks } = await import('@trigger.dev/sdk/v3');
+          await tasks.trigger('process-correction', {
+            correctionId: id,
+            hotelId: sessionHotelId,
+            userId: userId || null,
+            correctedResponse: finalResponse,
+            reason: finalReason,
+            category: finalCategory,
+          });
+          return NextResponse.json({ success: true, correction: marked.rows[0] });
+        } catch (triggerErr: any) {
+          console.error('[Approve Correction] Task enqueue failed; processing inline:', triggerErr);
+          await pgClient.query('BEGIN');
+        }
+      }
+
+      // Inline processing path (no worker configured, or worker-enqueue fallback).
       const textBlock = `Question: ${correction.guest_query}\nAnswer: ${finalResponse}`;
 
-      // Resolve embedding configurations
       const config = await resolveEmbeddingConfig(sessionHotelId);
-
-      // Generate embedding vector
       const embedRes = await generateEmbedding(config.provider, config.model, config.apiKey, textBlock, config.dim);
 
-      // Insert correction document
       const docTitle = `Correction: ${correction.guest_query.substring(0, 30)}`;
-      const insertDocQuery = `
-        INSERT INTO knowledge_documents (hotel_id, title, content, type, file_url, version, is_active, uploaded_by)
-        VALUES ($1, $2, $3, 'correction', '', 1, TRUE, $4)
-        RETURNING id
-      `;
-      const docInsertRes = await pgClient.query(insertDocQuery, [sessionHotelId, docTitle, textBlock, userId || null]);
+      const docInsertRes = await pgClient.query(
+        `INSERT INTO knowledge_documents (hotel_id, title, content, type, file_url, version, is_active, uploaded_by)
+         VALUES ($1, $2, $3, 'correction', '', 1, TRUE, $4) RETURNING id`,
+        [sessionHotelId, docTitle, textBlock, userId || null]
+      );
       const documentId = docInsertRes.rows[0].id;
 
-      // Insert embedding vector
-      const insertChunkQuery = `
-        INSERT INTO embeddings (
+      await pgClient.query(
+        `INSERT INTO embeddings (
           hotel_id, document_id, document_name, chunk_index, content, embedding, source_type, uploaded_by, version
-        ) VALUES ($1, $2, $3, 0, $4, $5::vector, 'correction', $6, 1)
-      `;
-      await pgClient.query(insertChunkQuery, [
-        sessionHotelId,
-        documentId,
-        docTitle,
-        textBlock,
-        JSON.stringify(embedRes.embedding),
-        userId || null
-      ]);
+        ) VALUES ($1, $2, $3, 0, $4, $5::vector, 'correction', $6, 1)`,
+        [sessionHotelId, documentId, docTitle, textBlock, JSON.stringify(embedRes.embedding), userId || null]
+      );
 
-      // Update correction status
-      const updateQuery = `
-        UPDATE ai_corrections 
-        SET status = 'approved', corrected_response = $1, reason = $2, category = $3, document_id = $4, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $5
-        RETURNING *
-      `;
-      const updated = await pgClient.query(updateQuery, [finalResponse, finalReason, finalCategory, documentId, id]);
-
+      const updated = await pgClient.query(
+        `UPDATE ai_corrections
+         SET status = 'approved', corrected_response = $1, reason = $2, category = $3, document_id = $4, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $5 RETURNING *`,
+        [finalResponse, finalReason, finalCategory, documentId, id]
+      );
       await pgClient.query('COMMIT');
       return NextResponse.json({ success: true, correction: updated.rows[0] });
 

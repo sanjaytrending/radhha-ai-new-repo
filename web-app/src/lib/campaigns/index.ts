@@ -17,9 +17,13 @@ export interface CampaignInput {
 }
 
 export async function createCampaign(hotelId: string, data: CampaignInput) {
+  // A campaign with a scheduled_at time is marked 'scheduled' so the scheduler
+  // (Trigger.dev scheduled-campaign task or the serverless cron) can auto-launch it.
+  // Otherwise it stays as a 'draft' the user launches manually.
+  const initialStatus = data.scheduled_at ? 'scheduled' : 'draft';
   const sql = `
     INSERT INTO campaigns (hotel_id, name, type, template_name, template_language, template_components, message_text, target_filter, scheduled_at, status, created_by)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
     RETURNING id, hotel_id, name, type, status, template_name, template_language, template_components, message_text, target_filter, scheduled_at, created_at
   `;
   const userId = null;
@@ -33,6 +37,7 @@ export async function createCampaign(hotelId: string, data: CampaignInput) {
     data.message_text || null,
     JSON.stringify(data.target_filter),
     data.scheduled_at || null,
+    initialStatus,
     userId,
   ]);
 
@@ -63,6 +68,11 @@ export async function updateCampaign(campaignId: string, data: Partial<CampaignI
   if (data.message_text !== undefined) { sets.push(`message_text = $${idx}`); params.push(data.message_text); idx++; }
   if (data.target_filter !== undefined) { sets.push(`target_filter = $${idx}`); params.push(JSON.stringify(data.target_filter)); idx++; }
   if (data.scheduled_at !== undefined) { sets.push(`scheduled_at = $${idx}`); params.push(data.scheduled_at); idx++; }
+  // If a scheduled_at was supplied but no explicit status override given, flip the
+  // campaign into 'scheduled' so the scheduler will auto-launch it.
+  if (data.scheduled_at !== undefined && data.status === undefined) {
+    sets.push(`status = 'scheduled'`);
+  }
   if (data.status !== undefined) { sets.push(`status = $${idx}`); params.push(data.status); idx++; }
 
   if (sets.length === 0) {
@@ -229,6 +239,38 @@ export async function launchCampaign(campaignId: string) {
     await db.tenantQuery(hotelId, `UPDATE campaigns SET status = 'failed' WHERE id = $1`, [campaignId]);
     throw err;
   }
+}
+
+/**
+ * Finds all campaigns that are marked 'scheduled' and whose scheduled_at has
+ * arrived, then launches them. Safe to call from any context (Trigger.dev
+ * scheduled-campaign task or the serverless cron) — it performs no external
+ * scheduling dependency, so campaigns launch reliably on every platform.
+ * Idempotent: a campaign is flipped to 'active'/'completed' by launchCampaign
+ * so it will not be picked up again.
+ */
+export async function processScheduledCampaigns(): Promise<{ triggeredCount: number; launched: string[] }> {
+  const res = await db.query(`
+    SELECT c.id, c.hotel_id, c.name
+    FROM campaigns c
+    WHERE c.status = 'scheduled'
+      AND c.scheduled_at IS NOT NULL
+      AND c.scheduled_at <= NOW()
+    ORDER BY c.scheduled_at ASC
+  `);
+
+  const launched: string[] = [];
+  for (const campaign of res.rows) {
+    try {
+      logger.info(`Launching scheduled campaign: ${campaign.name} (${campaign.id})`);
+      await launchCampaign(campaign.id);
+      launched.push(campaign.id);
+    } catch (err: any) {
+      logger.error({ err, campaignId: campaign.id }, 'Failed to launch scheduled campaign');
+    }
+  }
+
+  return { triggeredCount: res.rowCount ?? 0, launched };
 }
 
 export async function getCampaignAnalytics(campaignId: string) {

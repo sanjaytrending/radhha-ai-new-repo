@@ -189,6 +189,21 @@ export async function GET() {
     healthStatus.components.ai_providers.groq = 'CONFIGURED';
   }
 
+  // 6b. Surface the AI gateway circuit-breaker state (in-memory, per-process).
+  // Shows which providers the fallback queue is currently skipping.
+  try {
+    const { getProviderHealthSnapshot } = await import('@/lib/ai/gateway');
+    const snapshot = getProviderHealthSnapshot();
+    healthStatus.components.ai_gateway_circuit = snapshot.length > 0
+      ? snapshot.reduce((acc: Record<string, string>, p) => {
+          acc[p.provider] = p.isHealthy ? p.state.toUpperCase() : 'TRIPPED';
+          return acc;
+        }, {})
+      : { status: 'NO_CALLS_YET' };
+  } catch (err: any) {
+    healthStatus.components.ai_gateway_circuit = { status: 'UNKNOWN', error: err?.message };
+  }
+
   // 7. Verify Supabase Storage Connectivity
   const supabaseUrl = process.env.SUPABASE_URL;
   const storageProvider = process.env.STORAGE_PROVIDER || 'supabase';

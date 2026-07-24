@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 
-const storageProvider = process.env.STORAGE_PROVIDER || 'supabase';
+const isProduction = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -11,11 +11,17 @@ const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('real-supabase-pro
 const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key' || supabaseKey.includes('configured-for-production-real');
 const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 
+// Automatically use Supabase in production if configuration is valid.
+const storageProvider = (isProduction && !isSupabaseConfigInvalid) 
+  ? 'supabase' 
+  : (process.env.STORAGE_PROVIDER || 'supabase');
+
 // Local storage helper functions
 const localStorageHelper = {
   upload: async (bucketName: string, filePath: string, fileBuffer: Buffer) => {
     try {
-      const localPath = path.join(process.cwd(), 'public/uploads', bucketName, filePath);
+      const baseDir = isProduction ? '/tmp/uploads' : path.join(process.cwd(), 'public/uploads');
+      const localPath = path.join(baseDir, bucketName, filePath);
       fs.mkdirSync(path.dirname(localPath), { recursive: true });
       fs.writeFileSync(localPath, fileBuffer);
       return { data: { path: filePath }, error: null };
@@ -25,8 +31,9 @@ const localStorageHelper = {
   },
   remove: async (bucketName: string, paths: string[]) => {
     try {
+      const baseDir = isProduction ? '/tmp/uploads' : path.join(process.cwd(), 'public/uploads');
       for (const p of paths) {
-        const localPath = path.join(process.cwd(), 'public/uploads', bucketName, p);
+        const localPath = path.join(baseDir, bucketName, p);
         if (fs.existsSync(localPath)) {
           fs.unlinkSync(localPath);
         }

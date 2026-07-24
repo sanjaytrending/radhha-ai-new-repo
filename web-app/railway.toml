@@ -1,0 +1,14 @@
+# Railway Configuration for Radha AI Web App
+[build]
+builder = "dockerfile"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "npm run start"
+# Run idempotent migrations before each deploy so the DB schema stays current
+# without dropping data. The Docker CMD also runs db:migrate on container start.
+preDeployCommand = "npm run db:migrate"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 100
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

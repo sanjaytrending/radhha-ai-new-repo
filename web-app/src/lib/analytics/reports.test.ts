@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { exportReportToCSV, exportReportToExcel, exportReportToPrintable } from './reports';
+import { exportReportToCSV, exportReportToExcel, exportReportToPrintable, exportReportToPDF } from './reports';
 
 describe('Analytics Reports', () => {
   const mockReport = {
@@ -70,6 +70,27 @@ describe('Analytics Reports', () => {
     expect(html).toContain('78.50');
     expect(html).toContain('ADR Index');
     expect(html).toContain('Deflection rate');
+  });
+
+  it('exportReportToPDF should produce a valid, openable PDF document', () => {
+    const pdf = exportReportToPDF(mockReport);
+    expect(pdf).toBeInstanceOf(Uint8Array);
+    const header = Buffer.from(pdf.slice(0, 8)).toString('latin1');
+    expect(header).toBe('%PDF-1.4');
+    const tail = Buffer.from(pdf.slice(pdf.length - 6)).toString('latin1');
+    expect(tail).toContain('%%EOF');
+    const text = Buffer.from(pdf).toString('latin1');
+    expect(text).toContain('Radha AI - PMS Summary Report');
+    expect(text).toContain('15000.50');
+    expect(text).toContain('Booking Source: website');
+    expect(text).toContain('/Type /Catalog');
+    expect(text).toContain('startxref');
+  });
+
+  it('exportReportToPDF should handle null guest satisfaction gracefully', () => {
+    const pdf = exportReportToPDF(mockReportNoSatisfaction);
+    const text = Buffer.from(pdf).toString('latin1');
+    expect(text).toContain('No Data');
   });
 });
 

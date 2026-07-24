@@ -222,8 +222,8 @@ export class ProvisioningService {
         for (let i = 0; i < roomCount; i++) {
           const typeIdx = i % typesRes.rows.length;
           await db.query(
-            `INSERT INTO rooms (hotel_id, room_number, room_type_id, status)
-             VALUES ($1, $2, $3, 'available')`,
+            `INSERT INTO room_allocations (hotel_id, room_number, room_type_id, floor, status)
+             VALUES ($1, $2, $3, 1, 'available')`,
             [hotelId, String(roomNumber++), typesRes.rows[typeIdx].id]
           );
         }

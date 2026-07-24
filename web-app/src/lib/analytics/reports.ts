@@ -258,6 +258,90 @@ export function exportReportToExcel(report: any): string {
 }
 
 /**
+ * PMS PDF Export.
+ * Produces a real, self-contained PDF document (PDF 1.4) using only the
+ * built-in Helvetica font — no external library or native dependency required.
+ * The byte layout (object offsets + xref table) is computed explicitly so the
+ * output is a valid, openable PDF rather than a placeholder 501.
+ */
+export function exportReportToPDF(report: any): Buffer {
+  const data = report?.data ?? {};
+  const fmt = (v: any, d = 2): string =>
+    v === null || v === undefined || Number.isNaN(Number(v))
+      ? (d === 2 ? '0.00' : '0')
+      : Number(v).toFixed(d);
+
+  const rows: Array<[string, string]> = [
+    ['Report Type', String(report?.report_type ?? '').toUpperCase()],
+    ['Period From', String(report?.generated_from ?? '')],
+    ['Period To', String(report?.generated_to ?? '')],
+    ['Total Revenue ($)', fmt(data.total_revenue)],
+    ['Bookings Volume', String(data.bookings_count ?? 0)],
+    ['Outstanding Balance Avg ($)', fmt(data.outstanding_payments)],
+    ['Refunds Total ($)', fmt(data.refunds)],
+    ['Occupancy Rate Avg (%)', fmt(data.avg_occupancy)],
+    ['Average Daily Rate ($)', fmt(data.avg_adr)],
+    ['RevPAR ($)', fmt(data.avg_revpar)],
+    ['AI Deflection Rate (%)', fmt(data.avg_deflection)],
+    ['Staff Response Speed Avg (sec)', String(data.avg_staff_response_seconds ?? 0)],
+    [
+      'Guest Satisfaction Rating',
+      data.avg_guest_satisfaction !== null && data.avg_guest_satisfaction !== undefined
+        ? `${fmt(data.avg_guest_satisfaction)}/5.00`
+        : 'No Data',
+    ],
+    ['AI Completions Cost ($)', fmt(data.total_ai_cost)],
+    ['WhatsApp Cloud API Cost ($)', fmt(data.total_whatsapp_cost)],
+  ];
+
+  if (data.booking_sources && typeof data.booking_sources === 'object') {
+    Object.entries(data.booking_sources as Record<string, unknown>).forEach(([src, qty]) => {
+      rows.push([`Booking Source: ${src}`, String(qty)]);
+    });
+  }
+
+  const lines: string[] = ['Radha AI - PMS Summary Report', ''];
+  rows.forEach(([k, v]) => lines.push(`${k}: ${v}`));
+  lines.push('');
+  lines.push(`Generated: ${new Date().toISOString()}`);
+
+  const escapePdfText = (s: string): string =>
+    s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+
+  const content: string[] = ['BT', '/F1 11 Tf', '50 800 Td'];
+  lines.forEach((line, i) => {
+    if (i > 0) content.push('0 -16 Td');
+    content.push(`(${escapePdfText(line)}) Tj`);
+  });
+  content.push('ET');
+  const stream = content.join('\n');
+
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${Buffer.byteLength(stream, 'binary')} >>\nstream\n${stream}\nendstream`,
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((obj, idx) => {
+    offsets.push(Buffer.byteLength(pdf, 'binary'));
+    pdf += `${idx + 1} 0 obj\n${obj}\nendobj\n`;
+  });
+
+  const xrefStart = Buffer.byteLength(pdf, 'binary');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.forEach((off) => {
+    pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+  return Buffer.from(pdf, 'binary');
+}
+
+/**
  * PMS Printable HTML Export.
  * Renders HTML view intended for printing.
  */

@@ -8,10 +8,20 @@ const INACTIVITY_THRESHOLD_MINUTES = 15;
 
 export async function POST(req: Request) {
   try {
-    // Optional secure Cron API key check
-    const authHeader = req.headers.get('authorization');
+    // Mandatory cron/internal auth — fail closed. This endpoint performs
+    // cross-tenant state changes (handover reverts, message inserts, WhatsApp
+    // sends), so it must never run unauthenticated. Accept either the Vercel
+    // Cron bearer (CRON_SECRET) or the internal service secret.
+    const authHeader = req.headers.get('authorization') || '';
+    const internalSecret = req.headers.get('x-internal-secret') || '';
     const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    const expectedInternal = process.env.INTERNAL_API_SECRET;
+
+    const isCronAuth = !!cronSecret && authHeader === `Bearer ${cronSecret}`;
+    const isInternalAuth = !!expectedInternal &&
+      (internalSecret === expectedInternal || authHeader === expectedInternal);
+
+    if (!isCronAuth && !isInternalAuth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

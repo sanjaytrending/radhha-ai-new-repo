@@ -4,55 +4,74 @@ import { db } from '@/lib/db/client';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { createHousekeepingTask, updateTaskStatus } from '@/lib/journey/requests';
 
+function isAuthorized(token: any, hotelId: string): boolean {
+  if (!token) return false;
+  if (token.role === 'Super Admin') return true;
+  return token.hotel_id === hotelId;
+}
+
+/**
+ * Maps a room + its latest housekeeping task + occupancy into the
+ * HousekeepingRoom status the dashboard expects (clean | dirty | occupied |
+ * inspected | out-of-order). Only those five values are valid downstream.
+ */
+function deriveRoomStatus(roomStatus: string, bookingStatus: string | null, hkStatus: string | null): string {
+  if (bookingStatus === 'confirmed' || bookingStatus === 'checked_in') return 'occupied';
+  if (roomStatus === 'maintenance') return 'out-of-order';
+  if (hkStatus === 'completed') return 'clean';
+  if (hkStatus) return 'dirty'; // pending | assigned | in_progress
+  return 'clean';
+}
+
 export async function GET(req: NextRequest) {
   try {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
     const hotelId = searchParams.get('hotel_id') || (token as any).hotel_id;
+    if (!hotelId) return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
+    if (!isAuthorized(token, hotelId)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    if (!hotelId) {
-      return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
-    }
+    const result = await db.tenantQuery(
+      hotelId,
+      `SELECT
+         r.id, r.room_number, rt.name AS room_type, r.status AS room_status,
+         hk.id AS hk_id, hk.status AS hk_status, hk.assigned_to, hk.notes, hk.completed_at, hk.requested_at,
+         (SELECT b.status FROM bookings b
+          WHERE b.room_id = r.id AND b.hotel_id = r.hotel_id
+            AND b.status IN ('confirmed', 'checked_in')
+            AND b.check_out >= CURRENT_DATE
+          ORDER BY b.check_in DESC LIMIT 1) AS booking_status
+       FROM rooms r
+       JOIN room_types rt ON rt.id = r.room_type_id AND rt.hotel_id = r.hotel_id
+       LEFT JOIN LATERAL (
+         SELECT * FROM housekeeping_tasks h
+         WHERE h.room_id = r.id AND h.hotel_id = r.hotel_id
+         ORDER BY h.created_at DESC LIMIT 1
+       ) hk ON true
+       WHERE r.hotel_id = $1
+       ORDER BY r.room_number ASC`,
+      [hotelId]
+    );
 
-    if ((token as any).role !== 'Super Admin' && (token as any).hotel_id !== hotelId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const rooms = result.rows.map((row: any) => ({
+      id: row.id,
+      room_number: row.room_number,
+      room_type: row.room_type,
+      floor: 0,
+      status: deriveRoomStatus(row.room_status, row.booking_status, row.hk_status),
+      assigned_staff: row.assigned_to || null,
+      cleaned_at: row.completed_at || null,
+      inspected_at: null,
+      inspected_by: null,
+      inspection_approved: null,
+      notes: row.notes || null,
+    }));
 
-    const status = searchParams.get('status') || '';
-    const statusFilter = status ? `AND ht.status = $2` : '';
-    const params: any[] = [hotelId];
-    if (status) params.push(status);
-
-    const query = `
-      SELECT
-        ht.id, ht.hotel_id, ht.room_id, ht.guest_id, ht.conversation_id,
-        ht.task_type, ht.priority, ht.status, ht.assigned_to, ht.notes,
-        ht.guest_notified, ht.requested_at, ht.completed_at, ht.created_at, ht.updated_at,
-        r.room_number,
-        g.name AS guest_name
-      FROM housekeeping_tasks ht
-      LEFT JOIN rooms r ON ht.room_id = r.id
-      LEFT JOIN guests g ON ht.guest_id = g.id
-      WHERE ht.hotel_id = $1 ${statusFilter}
-      ORDER BY
-        CASE ht.priority
-          WHEN 'urgent' THEN 1
-          WHEN 'high' THEN 2
-          WHEN 'medium' THEN 3
-          WHEN 'low' THEN 4
-        END,
-        ht.created_at DESC
-      LIMIT 100
-    `;
-    const result = await db.tenantQuery(hotelId, query, params);
-
-    return NextResponse.json({ success: true, tasks: result.rows });
+    return NextResponse.json({ success: true, rooms });
   } catch (error: any) {
-    console.error('[Housekeeping GET Error]:', error);
+    console.error('[Journey Housekeeping GET Error]:', error);
     return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
   }
 }
@@ -60,21 +79,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
     const { hotel_id, room_id, guest_id, conversation_id, task_type, notes, priority } = body;
 
     const hotelId = hotel_id || (token as any).hotel_id;
-    if (!hotelId) {
-      return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
-    }
-
-    if ((token as any).role !== 'Super Admin' && (token as any).hotel_id !== hotelId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    if (!hotelId) return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
+    if (!isAuthorized(token, hotelId)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     if (!room_id || !task_type) {
       return NextResponse.json({ error: 'room_id and task_type are required' }, { status: 400 });
@@ -104,80 +116,75 @@ export async function POST(req: NextRequest) {
   }
 }
 
+async function resolveLatestHousekeepingTask(hotelId: string, roomId: string): Promise<string | null> {
+  const res = await db.tenantQuery(
+    hotelId,
+    `SELECT id FROM housekeeping_tasks WHERE hotel_id = $1 AND room_id = $2 ORDER BY created_at DESC LIMIT 1`,
+    [hotelId, roomId]
+  );
+  return res.rows[0]?.id || null;
+}
+
 export async function PATCH(req: NextRequest) {
   try {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
-    const { task_id, status, notes, assigned_to } = body;
+    const { hotel_id, action, room_id, staff_id } = body;
+    const hotelId = hotel_id || (token as any).hotel_id;
+    if (!hotelId) return NextResponse.json({ error: 'hotel_id is required' }, { status: 400 });
+    if (!isAuthorized(token, hotelId)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    if (!task_id) {
-      return NextResponse.json({ error: 'task_id is required' }, { status: 400 });
+    if (!room_id) return NextResponse.json({ error: 'room_id is required' }, { status: 400 });
+
+    // Ensure a housekeeping task exists for the room so actions can mutate it.
+    let taskId = await resolveLatestHousekeepingTask(hotelId, room_id);
+    if (!taskId) {
+      const created = await db.tenantQuery(
+        hotelId,
+        `INSERT INTO housekeeping_tasks (hotel_id, room_id, task_type, priority, status, notes)
+         VALUES ($1, $2, 'cleaning', 'medium', 'pending', 'Auto-created via dashboard')
+         RETURNING id`,
+        [hotelId, room_id]
+      );
+      taskId = created.rows[0].id;
     }
 
-    const lookupRes = await db.query(
-      `SELECT hotel_id FROM housekeeping_tasks WHERE id = $1`,
-      [task_id]
-    );
-    if (lookupRes.rowCount === 0) {
-      return NextResponse.json({ error: 'Task not found' }, { status: 404 });
-    }
-    const hotelId = lookupRes.rows[0].hotel_id;
-
-    if ((token as any).role !== 'Super Admin' && (token as any).hotel_id !== hotelId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!taskId) {
+      return NextResponse.json({ error: 'Failed to resolve or create housekeeping task' }, { status: 400 });
     }
 
-    const updates: string[] = [];
-    const params: any[] = [];
-    let paramIndex = 1;
-
-    if (status) {
-      updates.push(`status = $${paramIndex++}`);
-      params.push(status);
-    }
-    if (notes !== undefined) {
-      updates.push(`notes = $${paramIndex++}`);
-      params.push(notes);
-    }
-    if (assigned_to !== undefined) {
-      updates.push(`assigned_to = $${paramIndex++}`);
-      params.push(assigned_to);
-    }
-    if (status === 'completed' || status === 'cancelled') {
-      updates.push(`completed_at = $${paramIndex++}`);
-      params.push(new Date().toISOString());
-    }
-
-    updates.push(`updated_at = CURRENT_TIMESTAMP`);
-
-    if (updates.length === 1) {
-      return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
-    }
-
-    params.push(task_id);
-    await db.tenantQuery(
-      hotelId,
-      `UPDATE housekeeping_tasks SET ${updates.join(', ')} WHERE id = $${paramIndex}`,
-      params
-    );
-
-    if (status === 'completed' || status === 'cancelled') {
-      await updateTaskStatus(task_id, 'housekeeping_tasks', status, notes || undefined);
-    } else {
-      await relaySocketEvent(hotelId, 'pipeline', {
-        type: 'housekeeping_task_updated',
-        taskId: task_id,
-        status,
-      });
+    switch (action) {
+      case 'assign': {
+        if (!staff_id) return NextResponse.json({ error: 'staff_id is required' }, { status: 400 });
+        await db.tenantQuery(
+          hotelId,
+          `UPDATE housekeeping_tasks SET assigned_to = $1, status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [staff_id, taskId]
+        );
+        await relaySocketEvent(hotelId, 'pipeline', { type: 'housekeeping_task_updated', taskId, status: 'assigned' });
+        break;
+      }
+      case 'complete':
+        await updateTaskStatus(taskId, 'housekeeping_tasks', 'completed');
+        break;
+      case 'inspect':
+        await updateTaskStatus(taskId, 'housekeeping_tasks', 'completed', 'Inspected by staff');
+        break;
+      case 'approve':
+        await updateTaskStatus(taskId, 'housekeeping_tasks', 'completed', 'Approved');
+        break;
+      case 'reject':
+        await updateTaskStatus(taskId, 'housekeeping_tasks', 'cancelled', 'Rejected');
+        break;
+      default:
+        return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
     }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error('[Housekeeping PATCH Error]:', error);
+    console.error('[Journey Housekeeping PATCH Error]:', error);
     return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
   }
 }

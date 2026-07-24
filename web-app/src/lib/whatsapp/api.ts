@@ -264,53 +264,88 @@ export async function sendWhatsAppMessage(
   }
 
   const url = `https://graph.facebook.com/v20.0/${finalPhoneId}/messages`;
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${finalToken}`,
-      },
-      body: JSON.stringify(body),
-    });
+  const maxRetries = 3;
+  let attempt = 0;
+  const delay = 500; // ms
+  let responseData: any = null;
+  let responseStatus = 200;
+  let lastError: any = null;
 
-    const data = await response.json();
-    if (!response.ok) {
-      logger.error({ metaError: data }, 'Meta Graph API Outbound Error');
-      throw new Error(`Meta API error: ${data.error?.message || 'Unknown'}`);
+  while (attempt < maxRetries) {
+    try {
+      attempt++;
+      
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${finalToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      responseStatus = response.status;
+      responseData = await response.json().catch(() => null);
+
+      if (response.ok && responseData) {
+        break; // Success! Exit loop
+      }
+
+      // Check if error is transient (e.g. server error, rate limit)
+      const isTransientStatus = responseStatus >= 500 || responseStatus === 429;
+      const metaErrorCode = responseData?.error?.code;
+      const isTransientMetaCode = metaErrorCode === 130429 || metaErrorCode === 131030 || metaErrorCode === 131009;
+
+      if (!isTransientStatus && !isTransientMetaCode) {
+        throw new Error(responseData?.error?.message || `Meta API error: ${responseStatus}`);
+      }
+
+      throw new Error(`Transient error (${responseStatus}): ${responseData?.error?.message || 'Meta server error'}`);
+    } catch (err: any) {
+      lastError = err;
+      logger.warn({ err: err.message, attempt, conversationId }, 'Transient WhatsApp outbound send failure');
+      if (attempt >= maxRetries) {
+        break;
+      }
+      const jitter = Math.random() * 100;
+      const backoff = delay * Math.pow(2, attempt - 1) + jitter;
+      await new Promise((resolve) => setTimeout(resolve, backoff));
     }
+  }
 
-    const messageId = data.messages?.[0]?.id;
-
-    // Update message status to sent
-    await db.tenantQuery(
-      hotelId,
-      "UPDATE messages SET delivery_status = 'sent', message_uuid = $1, idempotency_key = $2 WHERE id = $3",
-      [messageId, messageId, messageRowId]
-    );
-
-    // Track Outbound Cost
-    await logWhatsAppMessagingCost(
-      hotelId,
-      conversationId,
-      messageRowId,
-      costMessageType,
-      'outbound',
-      category,
-      cost
-    );
-
-    return { success: true, messageId, cost };
-  } catch (err: any) {
-    logger.error({ err, conversationId, messageRowId }, 'WhatsApp HTTP Outbound Dispatch Failed');
+  if (!responseData || responseStatus >= 400) {
+    const errorMsg = lastError?.message || responseData?.error?.message || 'Outbound dispatch timed out / failed';
+    logger.error({ error: errorMsg, conversationId, messageRowId }, 'WhatsApp HTTP Outbound Dispatch Failed permanently after retries');
     // Update message status to failed
     await db.tenantQuery(
       hotelId,
       "UPDATE messages SET delivery_status = 'failed', meta = meta || $1::jsonb WHERE id = $2",
-      [JSON.stringify({ error: err.message }), messageRowId]
+      [JSON.stringify({ error: errorMsg }), messageRowId]
     );
-    throw err;
+    throw lastError || new Error(errorMsg);
   }
+
+  const messageId = responseData.messages?.[0]?.id;
+
+  // Update message status to sent
+  await db.tenantQuery(
+    hotelId,
+    "UPDATE messages SET delivery_status = 'sent', message_uuid = $1, idempotency_key = $2 WHERE id = $3",
+    [messageId, messageId, messageRowId]
+  );
+
+  // Track Outbound Cost
+  await logWhatsAppMessagingCost(
+    hotelId,
+    conversationId,
+    messageRowId,
+    costMessageType,
+    'outbound',
+    category,
+    cost
+  );
+
+  return { success: true, messageId, cost };
 }
 
 /**

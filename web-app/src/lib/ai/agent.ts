@@ -1,10 +1,12 @@
 import { getConversationHistory, saveMessage, logAITokenUsage } from '../db';
-import { executeAIAgent, calculateAICost, ChatMessage } from './gateway';
+import { executeAIAgent, calculateAICost, ChatMessage, isPlaceholderKey } from './gateway';
 import { Hotel, Conversation, Message } from '../../types';
 import { getChildLogger } from '../logger';
-import { scrubPIIAndSecrets } from '../rag/sanitizer';
+import { scrubPIIAndSecrets, sanitizePromptInjection } from '../rag/sanitizer';
 import { getConversationContext, setConversationContext } from '../redis/context';
+import { getOrCreateGuestPreferences, persistExtractedPreferences } from '@/lib/crm';
 import { classifyIntent, IntentType } from './intent';
+import { StageTimer } from '../observability/trace';
 
 const logger = getChildLogger('ai-agent');
 
@@ -16,34 +18,57 @@ const logger = getChildLogger('ai-agent');
  * Maximum total tokens allowed for the entire LLM request (prompt + completion).
  * Default: 128000 (supports GPT-4o and Gemini 2.5 Pro max context).
  */
-const MAX_CONTEXT_TOKENS = parseInt(process.env.MAX_CONTEXT_TOKENS || '128000', 10);
+export interface TokenBudgets {
+  maxContextTokens: number;
+  reservedOutputTokens: number;
+  maxPromptTokens: number;
+  maxHistoryTokens: number;
+  maxRagTokens: number;
+  maxSystemTokens: number;
+}
 
 /**
- * Tokens reserved for the model's response (output).
- * The prompt (system + history + RAG) must fit within MAX_CONTEXT_TOKENS - RESERVED_OUTPUT_TOKENS.
- * Default: 4096 tokens reserved for generation.
+ * Resolves token budgets dynamically based on model name limits.
  */
-const RESERVED_OUTPUT_TOKENS = parseInt(process.env.RESERVED_OUTPUT_TOKENS || '4096', 10);
+export function getModelTokenBudgets(modelName: string): TokenBudgets {
+  const model = (modelName || '').toLowerCase().trim();
+  let maxContext = 128000; // default fallback
 
-/**
- * Maximum tokens allowed for conversation history (messages after system prompt).
- * Default: 32000 tokens.
- */
-const MAX_HISTORY_TOKENS = parseInt(process.env.MAX_HISTORY_TOKENS || '32000', 10);
+  if (model.includes('llama-3.1-8b') || model.includes('llama3-8b')) {
+    maxContext = 8192;
+  } else if (model.includes('llama-3.3-70b') || model.includes('llama3.3') || model.includes('70b-versatile')) {
+    maxContext = 32768;
+  } else if (model.includes('mixtral') || model.includes('8x7b')) {
+    maxContext = 32768;
+  } else if (model.includes('gemini')) {
+    maxContext = 128000;
+  } else if (model.includes('gpt-4')) {
+    maxContext = 128000;
+  } else if (model.includes('grok')) {
+    maxContext = 128000;
+  }
 
-/**
- * Maximum tokens allowed for RAG context.
- * Default: 16000 tokens.
- */
-const MAX_RAG_TOKENS = parseInt(process.env.MAX_RAG_TOKENS || '16000', 10);
+  if (process.env.MAX_CONTEXT_TOKENS) {
+    maxContext = parseInt(process.env.MAX_CONTEXT_TOKENS, 10);
+  }
 
-/**
- * Maximum tokens allowed for the system prompt itself.
- * Default: 8000 tokens.
- */
-const MAX_SYSTEM_TOKENS = parseInt(process.env.MAX_SYSTEM_TOKENS || '8000', 10);
+  const reservedOutput = parseInt(process.env.RESERVED_OUTPUT_TOKENS || '4096', 10);
+  const maxPrompt = maxContext - reservedOutput;
 
-const MAX_PROMPT_TOKENS = MAX_CONTEXT_TOKENS - RESERVED_OUTPUT_TOKENS;
+  // Proportional allocation:
+  const maxHistory = Math.floor(maxPrompt * 0.40);
+  const maxRag = Math.floor(maxPrompt * 0.30);
+  const maxSystem = Math.floor(maxPrompt * 0.15);
+
+  return {
+    maxContextTokens: maxContext,
+    reservedOutputTokens: reservedOutput,
+    maxPromptTokens: maxPrompt,
+    maxHistoryTokens: maxHistory,
+    maxRagTokens: maxRag,
+    maxSystemTokens: maxSystem
+  };
+}
 
 /**
  * Rough token estimation: 1 token ≈ 4 characters for English text.
@@ -239,6 +264,21 @@ export const RADHA_AGENT_TOOLS = [
         required: ['document_id']
       }
     }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'trigger_workflow',
+      description: 'Start an existing hotel automation workflow (e.g. a welcome sequence, VIP handling, or service-recovery flow) by its workflow ID. Only use this when the guest\'s request maps to a configured automation. Do not invent workflow IDs.',
+      parameters: {
+        type: 'object',
+        properties: {
+          workflow_id: { type: 'string', description: 'The UUID of the workflow to execute (must belong to this hotel and be active).' },
+          trigger_data: { type: 'object', description: 'Optional key/value context to pass into the workflow run.' }
+        },
+        required: ['workflow_id']
+      }
+    }
   }
 ];
 
@@ -255,6 +295,9 @@ function resolveApiKey(provider: string): string {
   let apiKey = '';
   if (provider === 'openai') {
     apiKey = process.env.OPENAI_API_KEY || '';
+    if (!apiKey || isPlaceholderKey(apiKey)) {
+      apiKey = process.env.OPENROUTER_API_KEY || '';
+    }
   } else if (provider === 'gemini') {
     apiKey = process.env.GEMINI_API_KEY || '';
   } else if (provider === 'xai' || provider === 'grok') {
@@ -262,7 +305,7 @@ function resolveApiKey(provider: string): string {
   } else if (provider === 'groq') {
     apiKey = process.env.GROQ_API_KEY || '';
   }
-  if (!apiKey) {
+  if (!apiKey || isPlaceholderKey(apiKey)) {
     throw new Error(`API key for provider ${provider} is not configured in environment.`);
   }
   return apiKey;
@@ -285,6 +328,18 @@ function buildConversationContextBlock(ctx: Record<string, any>): string {
   const prefKeys = Object.keys(prefs);
   if (prefKeys.length > 0) {
     parts.push(`- Known guest preferences: ${prefKeys.map(k => `${k}=${prefs[k]}`).join(', ')}`);
+  }
+
+  // Durable, cross-conversation guest profile remembered from the CRM.
+  const durable = ctx.durable_guest_preferences;
+  if (durable && typeof durable === 'object') {
+    const skip = new Set(['id', 'guest_id', 'hotel_id', 'created_at', 'updated_at']);
+    const durableEntries = Object.entries(durable)
+      .filter(([k, v]) => !skip.has(k) && v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`);
+    if (durableEntries.length > 0) {
+      parts.push(`- Durable guest profile (remembered across visits): ${durableEntries.join(', ')}`);
+    }
   }
 
   const booking = ctx.current_booking_state || {};
@@ -386,6 +441,12 @@ export async function runRadhaAgent(
 
   // Check if we are in dev mock mode and the message asks for room photos/images
   const lowerMsg = guestMessage.toLowerCase();
+
+  // Defense-in-depth: strip prompt-injection patterns from the guest's own
+  // inbound text before it is forwarded to the model. The RAG knowledge block
+  // already carries a guard; this closes the remaining untreated vector.
+  const safeGuestMessage = sanitizePromptInjection(guestMessage);
+
   const isPhotoRequest = lowerMsg.includes('deluxe') && (lowerMsg.includes('photo') || lowerMsg.includes('image') || lowerMsg.includes('pic') || lowerMsg.includes('view') || lowerMsg.includes('show'));
   const isDevMockMode = process.env.WHATSAPP_DEV_MODE === 'true';
 
@@ -440,6 +501,9 @@ export async function runRadhaAgent(
   const provider = hotel.model_config.provider;
   const modelName = hotel.model_config.model;
   const apiKey = resolveApiKey(provider);
+  
+  // Resolve model-aware dynamic token budgets
+  const budgets = getModelTokenBudgets(modelName);
 
   // 1. Fetch conversation history (fetch more than needed so we can trim to budget)
   const rawHistory = await getConversationHistory(conversation.id, 100);
@@ -457,6 +521,18 @@ export async function runRadhaAgent(
   redisContext.guest_preferences = redisContext.guest_preferences || {};
   redisContext.current_booking_state = redisContext.current_booking_state || {};
   redisContext.metadata = redisContext.metadata || {};
+
+  // Load durable, cross-conversation guest preferences from the CRM so the
+  // agent remembers returning guests (not just within a single conversation).
+  let durablePrefs: Record<string, any> | null = null;
+  try {
+    if (conversation.guest_id) {
+      durablePrefs = await getOrCreateGuestPreferences(hotel.id, conversation.guest_id);
+    }
+  } catch (err) {
+    logger.warn({ err }, 'Failed to load durable guest preferences');
+  }
+  redisContext.durable_guest_preferences = durablePrefs || {};
 
   // Update intent history (reuse the caller's classification when provided to avoid double work)
   const currentIntent = precomputedIntent ?? classifyIntent(guestMessage);
@@ -519,7 +595,7 @@ export async function runRadhaAgent(
   }));
   redisContext.last_10_messages.push({
     sender: 'guest',
-    text: guestMessage,
+    text: safeGuestMessage,
     timestamp: new Date().toISOString()
   });
 
@@ -528,7 +604,7 @@ export async function runRadhaAgent(
 
   // Sanitize RAG context to strip PII/secrets and trim to budget
   const safeRagContext = ragContext
-    ? trimRagToBudget(scrubPIIAndSecrets(ragContext), MAX_RAG_TOKENS)
+    ? trimRagToBudget(scrubPIIAndSecrets(ragContext), budgets.maxRagTokens)
     : null;
 
   // Inject the maintained conversation context (intent history, preferences,
@@ -538,20 +614,16 @@ export async function runRadhaAgent(
   const systemPrompt = buildSystemPrompt(config, safeRagContext, contextBlock);
 
   // 3. Check system prompt token budget
-  // NOTE: This is a safety guard. In practice, RAG context is already trimmed to MAX_RAG_TOKENS (16k)
-  // before being embedded, and the system prompt instructions add ~500 tokens.
-  // MAX_SYSTEM_TOKENS defaults to 8k, so hitting this limit would require 7k+ tokens of RAG context
-  // plus instructions, which is prevented by the MAX_RAG_TOKENS trim above.
   const systemTokens = estimateTokens(systemPrompt);
-  if (systemTokens > MAX_SYSTEM_TOKENS) {
+  if (systemTokens > budgets.maxSystemTokens) {
     logger.warn(
-      { systemTokens, maxSystemTokens: MAX_SYSTEM_TOKENS },
+      { systemTokens, maxSystemTokens: budgets.maxSystemTokens },
       'System prompt exceeds token budget — proceeding with reduced history'
     );
   }
 
   // 4. Trim history to token budget
-  const remainingBudget = Math.min(MAX_HISTORY_TOKENS, MAX_PROMPT_TOKENS - systemTokens);
+  const remainingBudget = Math.min(budgets.maxHistoryTokens, budgets.maxPromptTokens - systemTokens);
   const trimmedHistory = remainingBudget > 0 
     ? trimHistoryToBudget(rawHistory, remainingBudget)
     : [];
@@ -562,8 +634,8 @@ export async function runRadhaAgent(
       trimmedHistory: trimmedHistory.length,
       systemTokens,
       remainingBudget,
-      maxContextTokens: MAX_CONTEXT_TOKENS,
-      reservedOutput: RESERVED_OUTPUT_TOKENS
+      maxContextTokens: budgets.maxContextTokens,
+      reservedOutput: budgets.reservedOutputTokens
     },
     'Token budget applied to AI request'
   );
@@ -584,7 +656,7 @@ export async function runRadhaAgent(
   // If the latest guest message isn't saved in database history yet, append it.
   const lastHistoryMsg = trimmedHistory[trimmedHistory.length - 1];
   if (!lastHistoryMsg || lastHistoryMsg.message !== guestMessage) {
-    formattedMessages.push({ role: 'user', content: guestMessage });
+    formattedMessages.push({ role: 'user', content: safeGuestMessage });
   }
 
   // 4. Invoke the AI Model Gateway
@@ -696,6 +768,23 @@ export async function runRadhaAgent(
 
   await setConversationContext(conversation.id, redisContext);
 
+  // Persist AI-extracted guest preferences to the durable CRM record so returning
+  // guests are remembered across conversations (non-fatal — never blocks the reply).
+  if (conversation.guest_id) {
+    try {
+      const persisted = await persistExtractedPreferences(
+        hotel.id,
+        conversation.guest_id,
+        redisContext.guest_preferences || {}
+      );
+      if (persisted > 0) {
+        logger.info({ guestId: conversation.guest_id, persisted }, 'Persisted AI-extracted guest preferences to CRM');
+      }
+    } catch (crmErr) {
+      logger.warn({ crmErr }, 'Failed to persist extracted guest preferences to CRM');
+    }
+  }
+
   return {
     text: aiResult.text,
     toolCalls: aiResult.toolCalls,
@@ -736,16 +825,23 @@ export async function synthesizeToolResults(
     return { text: '' };
   }
 
+  // Strip prompt-injection patterns from the guest's inbound text (same guard
+  // applied on the primary turn) before it is forwarded to the model.
+  const safeGuestMessage = sanitizePromptInjection(guestMessage);
+
   const provider = hotel.model_config.provider;
   const modelName = hotel.model_config.model;
   const apiKey = resolveApiKey(provider);
+
+  // Resolve model-aware dynamic token budgets
+  const budgets = getModelTokenBudgets(modelName);
 
   // Rebuild the same system prompt (with tracked conversation context) used by
   // the primary turn so the follow-up stays consistent.
   const redisContext = await getConversationContext(conversation.id);
   const contextBlock = buildConversationContextBlock(redisContext || {});
   const safeRagContext = ragContext
-    ? trimRagToBudget(scrubPIIAndSecrets(ragContext), MAX_RAG_TOKENS)
+    ? trimRagToBudget(scrubPIIAndSecrets(ragContext), budgets.maxRagTokens)
     : null;
   const systemPrompt = buildSystemPrompt(config, safeRagContext, contextBlock);
 
@@ -770,7 +866,7 @@ export async function synthesizeToolResults(
 
   const followUpMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: guestMessage },
+    { role: 'user', content: safeGuestMessage },
     {
       role: 'assistant',
       content: waitText

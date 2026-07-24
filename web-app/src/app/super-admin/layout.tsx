@@ -32,6 +32,7 @@ import {
   Workflow
 } from 'lucide-react';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider'; // Fallback / use existing
+import EnterpriseSearch from '@/components/super-admin/EnterpriseSearch';
 
 function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   const { theme, toggleTheme } = useTheme();
@@ -215,6 +216,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
+            <EnterpriseSearch />
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
