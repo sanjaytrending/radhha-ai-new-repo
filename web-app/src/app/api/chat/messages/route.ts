@@ -92,47 +92,8 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'hotel_id could not be resolved' }, { status: 400 });
     }
 
-    // 3. Verify conversation exists and belongs to the resolved hotel_id
-    // Use tenantQuery to respect RLS (radha_app role requires app.current_hotel_id context)
-    const checkQuery = `SELECT hotel_id FROM conversations WHERE id = $1 AND hotel_id = $2`;
-    const checkRes = await db.tenantQuery(hotelId, checkQuery, [conversationId, hotelId]);
-
-    if (checkRes.rowCount === 0) {
-      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
-    }
-
-    const actualHotelId = checkRes.rows[0].hotel_id;
-    if (actualHotelId !== hotelId) {
-      logSecurityEvent(
-        hotelId,
-        userId,
-        'permission_denial',
-        'critical',
-        ipAddress,
-        {
-          reason: 'BOLA conversation access violation attempt',
-          attempted_conversation_id: conversationId,
-          actual_hotel_id: actualHotelId
-        }
-      );
-      return NextResponse.json({ error: 'Forbidden: Conversation ownership mismatch.' }, { status: 403 });
-    }
-
-    // 4. Set PostgreSQL transaction configuration and fetch messages
-    const pgClient = await db.getClient();
-    let messages: any[] = [];
-
-    try {
-      await pgClient.query('BEGIN');
-      await pgClient.query(`SELECT set_config('app.current_hotel_id', $1, true)`, [hotelId]);
-      messages = await getConversationHistory(conversationId!, 50);
-      await pgClient.query('COMMIT');
-    } catch (e) {
-      await pgClient.query('ROLLBACK');
-      throw e;
-    } finally {
-      pgClient.release();
-    }
+    // 3. Fetch messages using tenant-isolated database helper
+    const messages = await getConversationHistory(conversationId!, 50, hotelId);
 
     // 5. Write operational audit log
     writeAuditLog(
