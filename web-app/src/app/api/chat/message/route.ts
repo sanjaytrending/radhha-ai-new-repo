@@ -531,13 +531,25 @@ export async function POST(req: Request) {
     } as Conversation;
 
     if ((finalSenderType === 'guest' || is_ai_console) && conversation.responder_mode === 'ai') {
-      after(async () => {
-        try {
-          await processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
-        } catch (err) {
-          console.error('[Background AI response generation failed]:', err);
+      try {
+        if (typeof after === 'function') {
+          after(async () => {
+            try {
+              await processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation);
+            } catch (err) {
+              console.error('[Background AI response generation failed]:', err);
+            }
+          });
+        } else {
+          processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation).catch(err => {
+            console.error('[Background AI response generation failed]:', err);
+          });
         }
-      });
+      } catch (_) {
+        processAIResponseInBackground(hotel_id, finalSenderName, message, updatedConversation).catch(err => {
+          console.error('[Background AI response generation failed]:', err);
+        });
+      }
     }
 
     // 8. Generate a new guest token if it was a new conversation

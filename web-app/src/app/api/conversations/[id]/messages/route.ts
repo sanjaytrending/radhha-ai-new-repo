@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
@@ -178,9 +178,23 @@ export async function POST(
 
     // 3. If in AI Mode and sender is guest or testing, trigger AI responder pipeline
     if ((finalSenderType === 'guest' || is_ai_console) && conversation.responder_mode === 'ai') {
-      // Run AI pipeline in background or synchronously? Let's run in background to respond fast
-      // but emit socket typing indicators to keep UI active.
-      processAIResponse(hotelId, finalSenderName, message, conversationId, conversation);
+      // Schedule AI processing using Next.js after() so Vercel does not terminate background task
+      try {
+        if (typeof after === 'function') {
+          after(async () => {
+            await processAIResponse(hotelId, finalSenderName, message, conversationId, conversation);
+          });
+        } else {
+          // Fallback execution
+          processAIResponse(hotelId, finalSenderName, message, conversationId, conversation).catch(err => {
+            console.error('[Unhandled Background AI Processing Error]:', err);
+          });
+        }
+      } catch (_) {
+        processAIResponse(hotelId, finalSenderName, message, conversationId, conversation).catch(err => {
+          console.error('[Unhandled Background AI Processing Error]:', err);
+        });
+      }
     }
 
     return NextResponse.json({

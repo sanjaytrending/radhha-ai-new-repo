@@ -96,11 +96,9 @@ export default function BookingCalendar() {
   const hotelId = (session?.user as any)?.hotel_id;
 
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [scrollTop, setScrollTop] = useState(0);
 
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    setScrollTop(e.currentTarget.scrollTop);
-  };
+  // Removed scrollTop state to prevent synchronous full-page re-renders on scroll
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {};
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
   const [loading, setLoading] = useState(true);
@@ -524,16 +522,30 @@ export default function BookingCalendar() {
   }
 
   // Derived room types configuration with pricing mapping
-  const uniqueRoomTypesMap = rooms.reduce((acc, r) => {
-    if (r.room_type_id && !acc[r.room_type_id]) {
-      acc[r.room_type_id] = {
+  const uniqueRoomTypesMap: Record<string, { id: string; name: string; price: string }> = {};
+
+  // First seed map with fetched room types from API
+  fetchedRoomTypes.forEach((rt: any) => {
+    if (rt.id) {
+      uniqueRoomTypesMap[rt.id] = {
+        id: rt.id,
+        name: rt.name,
+        price: String(rt.base_price || '0'),
+      };
+    }
+  });
+
+  // Then populate/supplement with active rooms
+  rooms.forEach((r) => {
+    if (r.room_type_id && !uniqueRoomTypesMap[r.room_type_id]) {
+      uniqueRoomTypesMap[r.room_type_id] = {
         id: r.room_type_id,
         name: r.room_type_name,
         price: r.base_price,
       };
     }
-    return acc;
-  }, {} as Record<string, { id: string; name: string; price: string }>);
+  });
+
   const derivedRoomTypes = Object.values(uniqueRoomTypesMap);
 
   const handleNewBookingClick = () => {
@@ -648,20 +660,25 @@ export default function BookingCalendar() {
 
   const dates = getDaysArray(anchorDate, viewDays);
 
+  const [fetchedRoomTypes, setFetchedRoomTypes] = useState<any[]>([]);
+
   async function fetchCalendarData() {
     try {
       setLoading(true);
       const roomsRes = await csrfFetch(`/api/rooms?hotel_id=${hotelId}`);
       const bookingsRes = await csrfFetch(`/api/bookings?hotel_id=${hotelId}`);
       const blocksRes = await csrfFetch(`/api/bookings/blocks?hotel_id=${hotelId}`);
+      const roomTypesRes = await csrfFetch(`/api/rooms/types?hotel_id=${hotelId}`);
 
       const roomsData = await roomsRes.json();
       const bookingsData = await bookingsRes.json();
       const blocksData = await blocksRes.json();
+      const roomTypesData = await roomTypesRes.json().catch(() => ({}));
 
       if (roomsData.success) setRooms(roomsData.rooms);
       if (bookingsData.success) setBookings(bookingsData.bookings);
       if (blocksData.success) setRoomBlocks(blocksData.room_blocks);
+      if (roomTypesData.success && roomTypesData.room_types) setFetchedRoomTypes(roomTypesData.room_types);
     } catch (err) {
       console.error('[Fetch Calendar Data Failed]:', err);
     } finally {
@@ -1062,8 +1079,9 @@ export default function BookingCalendar() {
               </div>
             ) : (
               (() => {
-                const visibleStartIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - 2);
-                const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((scrollTop + 600) / rowHeight) + 2);
+                const currentScrollTop = containerRef.current?.scrollTop || 0;
+                const visibleStartIdx = Math.max(0, Math.floor(currentScrollTop / rowHeight) - 2);
+                const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((currentScrollTop + 600) / rowHeight) + 2);
                 return filteredRooms.slice(visibleStartIdx, visibleEndIdx).map((room, sliceIdx) => {
                   const roomIndex = visibleStartIdx + sliceIdx;
                   return (

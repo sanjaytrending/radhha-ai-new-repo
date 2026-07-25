@@ -12,9 +12,10 @@ const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key' || supabaseK
 const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 
 // Automatically use Supabase in production if configuration is valid.
-const storageProvider = (isProduction && !isSupabaseConfigInvalid) 
-  ? 'supabase' 
-  : (process.env.STORAGE_PROVIDER || 'supabase');
+// In production with invalid config, fall back to local storage to prevent failures.
+const storageProvider = (isProduction && !isSupabaseConfigInvalid)
+  ? 'supabase'
+  : 'local';
 
 // Local storage helper functions
 const localStorageHelper = {

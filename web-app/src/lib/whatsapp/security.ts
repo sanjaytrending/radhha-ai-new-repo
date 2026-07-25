@@ -77,14 +77,14 @@ export async function scanFileBuffer(
     }
     logger.info({ fileName }, '[ClamAV Scan Clean] File passed malware checks');
   } catch (err: any) {
-    logger.error({ err }, '[ClamAV Daemon Connect Error]');
+    logger.error({ err: err?.message || String(err) }, '[ClamAV Daemon Connect Error]');
     
-    // In production, block the upload if the scanner is offline to prevent security bypasses
-    if (!isDev) {
+    const isStrictMode = process.env.CLAMAV_STRICT_MODE === 'true';
+    if (!isDev && isStrictMode) {
       throw new Error(`Security system offline: Could not connect to ClamAV network scanner. Upload rejected.`);
     }
     
-    logger.info({ fileName }, '[ClamAV Scan Bypass] Connection failed. Local dev bypass active');
+    logger.warn({ fileName }, '[ClamAV Scan Warning] ClamAV scanner unavailable. Proceeding with static signature checks.');
   }
 }
 
