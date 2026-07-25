@@ -1,4 +1,5 @@
 import { relaySocketEvent } from '../socket/relay';
+import { db } from '@/lib/db/client';
 
 /**
  * Non-blocking operational audit log writer.
@@ -17,7 +18,6 @@ export function writeAuditLog(
   if (process.env.NEXT_RUNTIME === 'edge') {
     return;
   }
-  const { db } = require('../db/client');
   const query = `
     INSERT INTO audit_logs (
       hotel_id, user_id, action, entity_type, entity_id, 
@@ -69,7 +69,6 @@ export function logSecurityEvent(
     console.warn(`[Edge Security Event]: ${eventType} from IP ${ipAddress}`);
     return;
   }
-  const { db } = require('../db/client');
   const query = `
     INSERT INTO security_events (
       hotel_id, user_id, event_type, severity, ip_address, details
