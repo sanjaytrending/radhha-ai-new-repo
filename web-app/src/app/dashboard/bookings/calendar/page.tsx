@@ -96,6 +96,7 @@ export default function BookingCalendar() {
   const hotelId = (session?.user as any)?.hotel_id;
 
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [fetchedRoomTypes, setFetchedRoomTypes] = useState<any[]>([]);
 
   // Removed scrollTop state to prevent synchronous full-page re-renders on scroll
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {};
@@ -659,8 +660,6 @@ export default function BookingCalendar() {
   };
 
   const dates = getDaysArray(anchorDate, viewDays);
-
-  const [fetchedRoomTypes, setFetchedRoomTypes] = useState<any[]>([]);
 
   async function fetchCalendarData() {
     try {
