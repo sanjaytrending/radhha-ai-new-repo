@@ -148,26 +148,18 @@ export async function POST(
     );
 
     // Update conversation mode and status
-    if (finalSenderType === 'staff') {
+    if (finalSenderType === 'staff' && !is_ai_console) {
       await db.tenantQuery(
         hotelId,
         "UPDATE conversations SET status = 'waiting_for_guest', responder_mode = 'human', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
         [conversationId]
       );
     } else {
-      if (conversation.responder_mode === 'ai') {
-        await db.tenantQuery(
-          hotelId,
-          "UPDATE conversations SET status = 'ai_handling', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
-          [conversationId]
-        );
-      } else {
-        await db.tenantQuery(
-          hotelId,
-          "UPDATE conversations SET status = 'waiting_for_staff', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
-          [conversationId]
-        );
-      }
+      await db.tenantQuery(
+        hotelId,
+        "UPDATE conversations SET status = 'ai_handling', responder_mode = 'ai', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+        [conversationId]
+      );
     }
 
     // Emit Socket.IO message
@@ -176,8 +168,9 @@ export async function POST(
       message: savedMsg
     });
 
-    // 3. If in AI Mode and sender is guest or testing, trigger AI responder pipeline
-    if ((finalSenderType === 'guest' || is_ai_console) && conversation.responder_mode === 'ai') {
+    // 3. If in AI Mode or testing via AI console, trigger AI responder pipeline
+    const currentMode = is_ai_console ? 'ai' : conversation.responder_mode;
+    if ((finalSenderType === 'guest' || is_ai_console) && currentMode === 'ai') {
       // Schedule AI processing using Next.js after() so Vercel does not terminate background task
       try {
         if (typeof after === 'function') {
@@ -467,7 +460,7 @@ async function processAIResponse(
     const savedResponse = await saveMessage(
       conversationId,
       'ai',
-      'Radha AI',
+      'JJ Nexus',
       aiReplyText,
       null,
       { intent: classified.intent, escalated: isEscalated },
@@ -519,7 +512,7 @@ async function processAIResponse(
       const savedResponse = await saveMessage(
         conversationId,
         'ai',
-        'Radha AI',
+        'JJ Nexus',
         fallbackText,
         null,
         { intent: 'error', escalated: true },
