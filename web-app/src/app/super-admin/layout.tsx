@@ -40,13 +40,23 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Authenticate and restrict role
-  const { data: session, status } = useSession({
-    required: true,
-    onUnauthenticated() {
-      router.push('/login?portal=super-admin');
-    },
-  });
+  const { data: session, status } = useSession();
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.replace('/login?portal=super-admin');
+    }
+  }, [status, router]);
+
+  // Safety fallback: if session fetch hangs for over 3 seconds, redirect to /login
+  useEffect(() => {
+    if (status === 'loading') {
+      const timer = setTimeout(() => {
+        router.replace('/login?portal=super-admin');
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [status, router]);
 
   // Verify Super Admin role
   useEffect(() => {

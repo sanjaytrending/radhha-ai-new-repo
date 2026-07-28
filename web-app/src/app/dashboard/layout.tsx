@@ -172,13 +172,23 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Use real NextAuth session — no mock fallback
-  const { data: session, status } = useSession({
-    required: true,
-    onUnauthenticated() {
-      router.push('/login');
-    },
-  });
+  const { data: session, status } = useSession();
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.replace('/login');
+    }
+  }, [status, router]);
+
+  // Safety fallback: if session fetch hangs for over 3 seconds, redirect to /login
+  useEffect(() => {
+    if (status === 'loading') {
+      const timer = setTimeout(() => {
+        router.replace('/login');
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [status, router]);
 
   // Global Navigation Keyboard Shortcuts for receptionist efficiency
   useEffect(() => {
