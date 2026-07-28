@@ -1,7 +1,7 @@
 # Gitleaks configuration for Radha AI
 # Blocks secrets from being committed to git
 
-title = "Radha AI Git Secrets Scanner"
+title = "JII Nexus Git Secrets Scanner"
 
 [extend]
 useDefault = true
@@ -21,55 +21,55 @@ paths = [
 ]
 
 [[rules]]
-id = "radha-database-url"
+id = "jii-database-url"
 description = "Database connection URL"
 regex = '''postgres(?:ql)?:\/\/[^:]+:[^@]+@[^\s]{3,}'''
 tags = ["radha", "database", "secret"]
 
 [[rules]]
-id = "radha-jwt-secret"
+id = "jii-jwt-secret"
 description = "JWT or NextAuth secret"
 regex = '''(?i)(NEXTAUTH_SECRET|JWT_SECRET|INTERNAL_API_SECRET|RELAY_SECRET)\s*=\s*['"]?(?!your-|generate_|placeholder|changeme)[a-zA-Z0-9_\-]{32,}'''
 tags = ["radha", "jwt", "secret"]
 
 [[rules]]
-id = "radha-encryption-key"
+id = "jii-encryption-key"
 description = "Encryption key hex string"
 regex = '''ENCRYPTION_KEY\s*=\s*[0-9a-fA-F]{64}'''
 tags = ["radha", "encryption", "secret"]
 
 [[rules]]
-id = "radha-ai-key"
+id = "jii-ai-key"
 description = "AI provider API keys"
 regex = '''(?i)(OPENAI_API_KEY|GEMINI_API_KEY|GROQ_API_KEY|ANTHROPIC_API_KEY)\s*=\s*['"]?(sk-[a-zA-Z0-9]{20,}|AIzaSy[a-zA-Z0-9_\-]{30,}|gsk_[a-zA-Z0-9]{30,})'''
 tags = ["radha", "ai", "secret"]
 
 [[rules]]
-id = "radha-razorpay-key"
+id = "jii-razorpay-key"
 description = "Razorpay API keys"
 regex = '''(?i)(RAZORPAY_KEY_SECRET|RAZORPAY_KEY_ID)\s*=\s*['"]?[a-zA-Z0-9_\-]{20,}'''
 tags = ["radha", "payment", "secret"]
 
 [[rules]]
-id = "radha-whatsapp-secret"
+id = "jii-whatsapp-secret"
 description = "WhatsApp secrets"
 regex = '''(?i)(WHATSAPP_APP_SECRET|WHATSAPP_VERIFY_TOKEN)\s*=\s*['"]?[a-zA-Z0-9_\-]{10,}'''
 tags = ["radha", "whatsapp", "secret"]
 
 [[rules]]
-id = "radha-supabase-key"
+id = "jii-supabase-key"
 description = "Supabase service role key"
 regex = '''(?i)(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ANON_KEY|SUPABASE_URL)\s*=\s*['"]?[a-zA-Z0-9_\-\.]{20,}'''
 tags = ["radha", "supabase", "secret"]
 
 [[rules]]
-id = "radha-smtp-password"
+id = "jii-smtp-password"
 description = "SMTP credentials"
 regex = '''(?i)SMTP_PASS\s*=\s*['"]?[a-zA-Z0-9!@#$%^&*()_+]{6,}'''
 tags = ["radha", "smtp", "secret"]
 
 [[rules]]
-id = "radha-resend-key"
+id = "jii-resend-key"
 description = "Resend API key"
 regex = '''(?i)RESEND_API_KEY\s*=\s*re_[a-zA-Z0-9_\-]{20,}'''
 tags = ["radha", "email", "secret"]
@@ -81,7 +81,7 @@ regex = '''(?i)TRIGGER_SECRET_KEY\s*=\s*[a-zA-Z0-9_\-]{20,}'''
 tags = ["radha", "trigger", "secret"]
 
 [[rules]]
-id = "radha-generic-password"
+id = "jii-generic-password"
 description = "Generic password variable"
 regex = '''(?i)(PASSWORD|PASSWD|DB_PASS|DB_PASSWORD|REDIS_PASSWORD)\s*=\s*['"]?[a-zA-Z0-9!@#$%^&*()_+]{6,}'''
 tags = ["radha", "password", "secret"]

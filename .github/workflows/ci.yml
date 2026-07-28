@@ -1,4 +1,4 @@
-name: Radha AI CI/CD Pipeline
+name: JII Nexus CI/CD Pipeline
 
 on:
   push:

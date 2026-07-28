@@ -12,8 +12,10 @@
     "docs:generate": "node docs/generate-docs.mjs",
     "docs:check": "node docs/generate-docs.mjs --check",
     "lint:all": "npm run validate:arch && cd web-app && npm run lint",
+    "lint": "eslint . --ext .ts,.tsx",
     "backup:verify": "node scripts/backup-verify.mjs",
-    "metrics:check": "curl -s http://localhost:3000/api/metrics | grep radha_"
+    "metrics:check": "curl -s http://localhost:3000/api/metrics | grep radha_",
+    "security:audit": "npm audit --audit-level=critical"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",

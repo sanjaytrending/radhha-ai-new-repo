@@ -49,9 +49,14 @@ export function validateEnvironment(): void {
     { key: 'REDIS_URL', name: 'Redis Cache Connection URL' },
     { key: 'RELAY_SECRET', name: 'WebSocket Relay Shared Secret' },
     { key: 'ENCRYPTION_KEY', name: 'Data Encryption Key' },
-    { key: 'SUPABASE_URL', name: 'Supabase Project URL' },
-    { key: 'SUPABASE_SERVICE_ROLE_KEY', name: 'Supabase Service Role Secret Key' },
   ];
+
+  if (process.env.STORAGE_PROVIDER === 'supabase') {
+    requiredProductionKeys.push(
+      { key: 'SUPABASE_URL', name: 'Supabase Project URL' },
+      { key: 'SUPABASE_SERVICE_ROLE_KEY', name: 'Supabase Service Role Secret Key' }
+    );
+  }
 
   for (const item of requiredProductionKeys) {
     const val = process.env[item.key];

@@ -44,14 +44,14 @@ export async function GET() {
   const redisStart = Date.now();
   try {
     const redis = await getRedisClient();
-    if (redis) {
+    if (redis && redis.status === 'ready') {
       await redis.ping();
       statusReport.components.redis = {
         status: 'healthy',
         latencyMs: Date.now() - redisStart,
       };
     } else {
-      statusReport.components.redis = { status: 'disabled', note: 'Redis client not initialized' };
+      statusReport.components.redis = { status: 'disabled', note: 'Redis client not in ready state' };
     }
   } catch (err: any) {
     statusReport.components.redis = {
