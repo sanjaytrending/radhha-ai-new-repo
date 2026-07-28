@@ -1,5 +1,5 @@
 /**
- * Radha AI — Channel Manager Barrel Export
+ * JJ Nexus — Channel Manager Barrel Export
  * Central exports for the entire Channel Manager Framework.
  */
 

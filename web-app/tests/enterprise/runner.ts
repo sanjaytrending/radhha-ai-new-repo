@@ -49,7 +49,7 @@ function runModule(moduleDir: string): Promise<ModuleResult> {
 
 async function runAll() {
   console.log("═══════════════════════════════════════════");
-  console.log("  Radha AI — Enterprise Certification Suite");
+  console.log("  JJ Nexus — Enterprise Certification Suite");
   console.log("═══════════════════════════════════════════\n");
 
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
@@ -92,7 +92,7 @@ async function runAll() {
   const modulesPassed = failed === 0;
 
   const summary = {
-    testSuite: "Radha AI Enterprise Certification Suite",
+    testSuite: "JJ Nexus Enterprise Certification Suite",
     timestamp: new Date().toISOString(),
     modules: modules.map((m) => m.name),
     totalModules: results.length,

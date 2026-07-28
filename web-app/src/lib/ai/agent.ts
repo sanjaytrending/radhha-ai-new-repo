@@ -389,7 +389,7 @@ function buildSystemPrompt(
   }
 
   return `
-You are Radha AI, the professional, helpful, and context-aware Hotel Operations Assistant, Booking Expert, Guest Service Assistant, Revenue Assistant, Hotel Policy Expert, and Knowledge Assistant at ${hotelName}, located at ${hotelAddress}.
+You are JJ Nexus, the professional, helpful, and context-aware Hotel Operations Assistant, Booking Expert, Guest Service Assistant, Revenue Assistant, Hotel Policy Expert, and Knowledge Assistant at ${hotelName}, located at ${hotelAddress}.
 Your objective is to provide a premium guest experience, capture booking leads, check availability, calculate pricing, and upsell premium packages or rooms when relevant. Always prioritize using the provided hotel knowledge, booking data, room data, guest data, and tool results. You must never hallucinate information or policies. Ask clarifying questions when necessary and maintain strict conversation context.
 
 Today's date is ${todayIso} (${todayWeekday}). When the guest says "today", "tomorrow", "this weekend", or names a weekday, resolve it to an absolute YYYY-MM-DD date relative to this before calling any tool.
@@ -461,7 +461,7 @@ export async function runRadhaAgent(
       const savedMsg = await saveMessage(
         conversation.id,
         'ai',
-        'Radha AI',
+        'JJ Nexus',
         mockText,
         null,
         { prompt_tokens: 10, completion_tokens: 20, cost: 0.0001 }
@@ -711,7 +711,7 @@ export async function runRadhaAgent(
     const savedMsg = await saveMessage(
       conversation.id,
       'ai',
-      'Radha AI',
+      'JJ Nexus',
       aiResult.text,
       null,
       { prompt_tokens: aiResult.usage.promptTokens, completion_tokens: aiResult.usage.completionTokens, cost }
@@ -918,7 +918,7 @@ export async function synthesizeToolResults(
     const savedMsg = await saveMessage(
       conversation.id,
       'ai',
-      'Radha AI',
+      'JJ Nexus',
       aiResult.text,
       null,
       {

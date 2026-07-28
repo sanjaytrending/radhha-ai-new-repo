@@ -770,7 +770,7 @@ export default function CampaignsPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-bold text-neutral-900 dark:text-white">Radha AI</span>
+                        <span className="text-xs font-bold text-neutral-900 dark:text-white">JJ Nexus</span>
                         <span className="text-[9px] text-neutral-400">via WhatsApp</span>
                       </div>
                       <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">

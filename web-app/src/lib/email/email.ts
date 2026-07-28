@@ -1,5 +1,5 @@
 /**
- * Radha AI — Centralized Email Service
+ * JJ Nexus — Centralized Email Service
  * Handles email delivery using Resend as primary provider and SMTP (nodemailer) as fallback.
  * Implements exponential backoff retries, duplicate prevention, and operational email logging.
  */
@@ -141,7 +141,7 @@ export async function updateEmailLogStatus(
 }
 
 function getFromAddress(): string {
-  return process.env.EMAIL_FROM || 'Radha AI <noreply@radha.ai>';
+  return process.env.EMAIL_FROM || 'JJ Nexus <noreply@jjnexus.com>';
 }
 
 // ─── Resend Transporter ──────────────────────────────────────────────────────
@@ -292,7 +292,7 @@ export async function sendPasswordResetEmail(
   const html = passwordResetTemplate({ name, resetUrl, expiresInMinutes });
   await sendEmail(hotelId, {
     to,
-    subject: 'Reset Your Radha AI Password',
+    subject: 'Reset Your JJ Nexus Password',
     html,
     text: `Hi ${name},\n\nReset your password here: ${resetUrl}\n\nThis link expires in ${expiresInMinutes} minutes.\n\nIf you did not request this, please ignore this email.`,
   }, false, logId);
@@ -308,7 +308,7 @@ export async function sendVerificationEmail(
   const html = emailVerificationTemplate({ name, verifyUrl });
   await sendEmail(hotelId, {
     to,
-    subject: 'Verify Your Radha AI Account',
+    subject: 'Verify Your JJ Nexus Account',
     html,
     text: `Hi ${name},\n\nVerify your email: ${verifyUrl}\n\nThis link expires in 24 hours.`,
   }, false, logId);
@@ -356,9 +356,9 @@ export async function sendOnboardingWelcomeEmail(
   const html = onboardingWelcomeTemplate({ name, hotelName, dashboardUrl });
   await sendEmail(hotelId, {
     to,
-    subject: `Welcome to Radha AI! — ${hotelName}`,
+    subject: `Welcome to JJ Nexus! — ${hotelName}`,
     html,
-    text: `Hi ${name},\n\nWelcome to Radha AI! Your property ${hotelName} has been successfully onboarded.\nAccess your dashboard: ${dashboardUrl}`,
+    text: `Hi ${name},\n\nWelcome to JJ Nexus! Your property ${hotelName} has been successfully onboarded.\nAccess your dashboard: ${dashboardUrl}`,
   }, false, logId);
 }
 
@@ -375,7 +375,7 @@ export async function sendStaffInvitationEmail(
     to,
     subject: `Invitation to Join ${hotelName} Staff Team`,
     html,
-    text: `Hi ${name},\n\nYou have been invited to join the staff team at ${hotelName} on the Radha AI platform.\nSet up your secure password: ${setupUrl}\nNote: This link expires in 24 hours.`,
+    text: `Hi ${name},\n\nYou have been invited to join the staff team at ${hotelName} on the JJ Nexus platform.\nSet up your secure password: ${setupUrl}\nNote: This link expires in 24 hours.`,
   }, false, logId);
 }
 

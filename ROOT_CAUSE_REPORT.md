@@ -1,4 +1,4 @@
-# Radha AI — Production Root Cause Investigation Report
+# JJ Nexus — Production Root Cause Investigation Report
 
 **Date:** 2026-07-24  
 **Investigator:** Principal Staff Engineer  

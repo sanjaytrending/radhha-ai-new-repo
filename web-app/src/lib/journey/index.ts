@@ -161,7 +161,7 @@ export async function sendBookingConfirmation(
     ...(hotelPhone ? [`📞 *Contact*: ${hotelPhone}`] : []),
     ...(hotelEmail ? [`📧 *Email*: ${hotelEmail}`] : []),
     ``,
-    `🤖 *Need help?* I'm your AI assistant, available 24/7 to answer questions about your stay.`,
+    `🤖 *Need help?* I'm your concierge, available 24/7 to answer questions about your stay.`,
     `Just reply to this message anytime!`,
     ``,
     `We look forward to welcoming you! 🏨`,

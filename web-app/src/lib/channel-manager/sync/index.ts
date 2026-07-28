@@ -1,5 +1,5 @@
 /**
- * Radha AI — Channel Manager Outbound Sync Engine
+ * JJ Nexus — Channel Manager Outbound Sync Engine
  * Computes availability allotments, pricing, and restrictions, and enqueues sync tasks.
  */
 

@@ -67,7 +67,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   const userName = session?.user?.name || session?.user?.email || 'Super Admin';
-  const userEmail = session?.user?.email || 'admin@radha.ai';
+  const userEmail = session?.user?.email || 'admin@jjnexus.com';
 
   const menuItems = [
     { name: 'Overview', href: '/super-admin', icon: LayoutDashboard },
@@ -99,7 +99,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-bold tracking-tight">Radha AI</span>
+            <span className="text-sm font-bold tracking-tight">JJ Nexus</span>
             <span className="text-[10px] uppercase font-mono tracking-widest text-neutral-500">Super Admin</span>
           </div>
         </div>
@@ -154,7 +154,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
             <div className="flex h-16 items-center justify-between border-b border-neutral-200 dark:border-neutral-800 px-6">
               <div className="flex items-center gap-3">
                 <ShieldCheck className="h-5 w-5 text-neutral-950 dark:text-white" />
-                <span className="text-sm font-bold tracking-tight">Radha AI Admin</span>
+                <span className="text-sm font-bold tracking-tight">JJ Nexus Admin</span>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}

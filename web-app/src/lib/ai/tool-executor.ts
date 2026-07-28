@@ -709,7 +709,7 @@ Would you like me to reserve this room for you?`;
             const savedImgMsg = await saveMessage(
               conversation.id, 
               'ai', 
-              'Radha AI', 
+              'JJ Nexus', 
               `[Photo]: ${img.caption || roomType.name}`, 
               img.image_url
             );
@@ -726,7 +726,7 @@ Would you like me to reserve this room for you?`;
           }
 
           // Send description text LAST
-          const savedDescMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', descriptionText);
+          const savedDescMsg = await saveMessage(conversation.id, 'ai', 'JJ Nexus', descriptionText);
           await sendWhatsAppMessage(hotelId, conversation.id, toPhone, {
             type: 'text',
             text: descriptionText
@@ -742,7 +742,7 @@ Would you like me to reserve this room for you?`;
             const savedImgMsg = await saveMessage(
               conversation.id, 
               'ai', 
-              'Radha AI', 
+              'JJ Nexus', 
               `[Photo]: ${img.caption || roomType.name}`, 
               img.image_url
             );
@@ -753,7 +753,7 @@ Would you like me to reserve this room for you?`;
           }
 
           // Send description text LAST
-          const savedDescMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', descriptionText);
+          const savedDescMsg = await saveMessage(conversation.id, 'ai', 'JJ Nexus', descriptionText);
           await relaySocketEvent(hotelId, 'new_message', {
             conversation_id: conversation.id,
             message: savedDescMsg

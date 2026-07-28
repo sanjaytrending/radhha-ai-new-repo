@@ -229,25 +229,31 @@ function extractRisks(items: Map<string, TestResultItem[]>): Risk[] {
 
 function generateExecutiveSummary(scores: CertificationReport["scores"], moduleResults: CertificationReport["moduleResults"]): string {
   const overall = scores.overall;
+  const overallScore = overall;
 
   let grade = "FAILED";
   let verdict = "";
+  let color = "red";
 
   if (overall >= 90) {
     grade = "PLATINUM";
-    verdict = "Radha AI has achieved Platinum Enterprise Certification with exceptional scores across all dimensions. The system demonstrates production-grade readiness for multi-tenant hotel AI deployments at scale.";
-  } else if (overall >= 80) {
+    verdict = "JJ Nexus has achieved Platinum Enterprise Certification with exceptional scores across all dimensions. The system demonstrates production-grade readiness for multi-tenant hotel deployments at scale.";
+    color = "emerald";
+  } else if (overallScore >= 80) {
     grade = "GOLD";
-    verdict = "Radha AI has earned Gold Enterprise Certification. The platform is production-ready with strong security, performance, and AI quality. Minor improvements identified in the risk register will elevate to Platinum status.";
-  } else if (overall >= 65) {
+    verdict = "JJ Nexus has earned Gold Enterprise Certification. The platform is production-ready with strong security, performance, and hospitality technology quality. Minor improvements identified in the risk register will elevate to Platinum status.";
+    color = "amber";
+  } else if (overallScore >= 70) {
     grade = "SILVER";
-    verdict = "Radha AI has achieved Silver Enterprise Certification. Core systems are functional and secure, but several areas require attention before full production deployment, particularly in higher-scoring modules.";
-  } else if (overall >= 50) {
+    verdict = "JJ Nexus has achieved Silver Enterprise Certification. Core systems are functional and secure, but several areas require attention before full production deployment, particularly in higher-scoring modules.";
+    color = "slate";
+  } else if (overallScore >= 60) {
     grade = "BRONZE";
-    verdict = "Radha AI has obtained Bronze Enterprise Certification. While foundational capabilities exist, significant improvements are needed across multiple modules to meet enterprise-grade reliability and compliance standards.";
+    verdict = "JJ Nexus has obtained Bronze Enterprise Certification. While foundational capabilities exist, significant improvements are needed across multiple modules to meet enterprise-grade reliability and compliance standards.";
+    color = "orange";
   } else {
     grade = "NOT CERTIFIED";
-    verdict = "Radha AI has not yet met the minimum Enterprise Certification threshold. Critical gaps exist and a structured remediation program is required before production deployment.";
+    verdict = "JJ Nexus has not yet met the minimum Enterprise Certification threshold. Critical gaps exist and a structured remediation program is required before production deployment.";
   }
 
   const strongModules: string[] = [];
@@ -274,7 +280,7 @@ function generateExecutiveSummary(scores: CertificationReport["scores"], moduleR
   const passRate = totalTests > 0 ? Math.round((totalPassed / totalTests) * 100) : 0;
   summary += `\n\nOverall pass rate: ${passRate}% (${totalPassed}/${totalTests} checks passed). `;
 
-  summary += `This report was generated as part of the Stream 3 Enterprise Certification process for the Radha AI hotel concierge platform.`;
+  summary += `This report was generated as part of the Stream 3 Enterprise Certification process for the JJ Nexus hotel technology platform.`;
 
   return summary;
 }
@@ -387,7 +393,7 @@ async function generateCertificationReport(): Promise<CertificationReport> {
   const futureRoadmap = generateRoadmap({ module3A, module3B, module3C, module3D, module3E, module3F }, risks);
 
   return {
-    title: "Radha AI — Stream 3 Enterprise Certification Report",
+    title: "JJ Nexus — Stream 3 Enterprise Certification Report",
     timestamp: new Date().toISOString(),
     version: "1.0.0",
     executiveSummary,
@@ -417,7 +423,7 @@ function generateMarkdownReport(report: CertificationReport): string {
     return "█".repeat(filled) + "░".repeat(empty) + ` ${score.toFixed(1)}%`;
   };
 
-  let md = `# Radha AI — Stream 3 Enterprise Certification Report\n\n`;
+  let md = `# JJ Nexus — Stream 3 Enterprise Certification Report\n\n`;
   md += `**Date:** ${dateStr} at ${timeStr} UTC  \n`;
   md += `**Version:** ${report.version}  \n`;
   md += `**Report ID:** \`cert-${dateStr}-${report.version.replace(/\./g, "")}\`  \n\n`;
@@ -533,7 +539,7 @@ function generateMarkdownReport(report: CertificationReport): string {
   md += `\n---\n\n`;
 
   md += `## Methodology\n\n`;
-  md += `This certification report aggregates results from six test modules (3A–3F) executed as part of the Radha AI Stream 3 Enterprise Certification program. `;
+  md += `This certification report aggregates results from six test modules (3A–3F) executed as part of the JJ Nexus Stream 3 Enterprise Certification program. `;
   md += `Each module evaluates a specific quality dimension through automated test suites. `;
   md += `Scores are calculated using weighted pass/fail analysis across all test checks, with severity-based weighting for security and compliance domains. `;
   md += `The overall score represents the Production Readiness index, computed as the arithmetic mean of all 7 dimension scores.\n\n`;

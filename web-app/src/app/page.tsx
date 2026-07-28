@@ -32,7 +32,7 @@ export default function LandingPage() {
     { sender: 'guest', text: 'Wow, both look amazing! I want to book the Deluxe Room.' },
     { sender: 'bot', text: 'Excellent choice! I can reserve that for you right away. May I have your name and contact details?' },
     { sender: 'guest', text: 'Sanjay Sharma, +91 98765 43210' },
-    { sender: 'bot', text: 'Perfect! I\'ve reserved it under your name. Click the link to secure your stay directly: confirm.radha.ai/a3f9' },
+    { sender: 'bot', text: 'Perfect! I\'ve reserved it under your name. Click the link to secure your stay directly: confirm.jjnexus.com/a3f9' },
   ];
 
 
@@ -175,14 +175,14 @@ export default function LandingPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 13.5a3 3 0 100-6 3 3 0 000 6z" />
               </svg>
             </div>
-            <span className="font-extrabold text-xl tracking-tight text-brand-navy-900 flex items-center">
-              Radha<span className="text-brand-orange-500 ml-0.5">AI</span>
+            <span className="font-extrabold text-xl tracking-tight flex items-baseline gap-1">
+              <span className="text-brand-orange-500 font-black">JJ</span><span className="text-slate-800 font-semibold">Nexus</span>
             </span>
           </div>
 
           {/* Center Navigation Links */}
           <div className="hidden md:flex items-center gap-8 text-sm font-semibold text-brand-navy-600">
-            <a href="#why-choose-us" className="hover:text-brand-orange-500 transition-colors duration-200">Why Radha AI</a>
+            <a href="#why-choose-us" className="hover:text-brand-orange-500 transition-colors duration-200">Why JJ Nexus</a>
             <a href="#features" className="hover:text-brand-orange-500 transition-colors duration-200">Capabilities</a>
             <a href="#journey" className="hover:text-brand-orange-500 transition-colors duration-200">Guest Journey</a>
             <a href="#calculator" className="hover:text-brand-orange-500 transition-colors duration-200">ROI Calculator</a>
@@ -215,7 +215,7 @@ export default function LandingPage() {
         {mobileMenuOpen && (
           <div className="fixed inset-0 top-20 bg-white z-50 md:hidden flex flex-col px-6 py-8 justify-between border-t border-gray-100 shadow-xl animate-in slide-in-from-top duration-200">
             <div className="flex flex-col gap-5 text-base font-bold text-brand-navy-900">
-              <a href="#why-choose-us" onClick={() => setMobileMenuOpen(false)} className="hover:text-brand-orange-500 transition-colors py-3 border-b border-gray-50">Why Radha AI</a>
+              <a href="#why-choose-us" onClick={() => setMobileMenuOpen(false)} className="hover:text-brand-orange-500 transition-colors py-3 border-b border-gray-50">Why JJ Nexus</a>
               <a href="#features" onClick={() => setMobileMenuOpen(false)} className="hover:text-brand-orange-500 transition-colors py-3 border-b border-gray-50">Capabilities</a>
               <a href="#journey" onClick={() => setMobileMenuOpen(false)} className="hover:text-brand-orange-500 transition-colors py-3 border-b border-gray-50">Guest Journey</a>
               <a href="#calculator" onClick={() => setMobileMenuOpen(false)} className="hover:text-brand-orange-500 transition-colors py-3 border-b border-gray-50">ROI Calculator</a>
@@ -242,7 +242,7 @@ export default function LandingPage() {
             <div className="space-y-6 lg:col-span-7 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-orange-50 border border-brand-orange-100 text-brand-orange-700 text-xs font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-brand-orange-500 animate-pulse" />
-                Your AI WhatsApp, Available 24/7
+                Luxury Hotel Technology, Available 24/7
               </div>
 
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-none text-brand-navy-900">
@@ -250,7 +250,7 @@ export default function LandingPage() {
                 <span className="text-brand-orange-500 bg-gradient-to-r from-brand-orange-500 to-amber-600 bg-clip-text text-transparent">Hotel Bookings.</span>
               </h1>
               <p className="text-sm sm:text-base md:text-lg text-brand-navy-600 leading-relaxed max-w-xl">
-                From answering guest questions to confirming reservations, our AI assistant handles WhatsApp conversations instantly—so your team can focus on delivering exceptional hospitality.
+                From answering guest questions to confirming reservations, our platform handles WhatsApp conversations instantly—so your team can focus on delivering exceptional hospitality.
               </p>
               
               <div className="flex flex-wrap gap-4 pt-2">
@@ -309,9 +309,9 @@ export default function LandingPage() {
                   {/* WhatsApp Custom Header (Modern White Theme) */}
                   <div className="bg-white text-gray-900 p-3.5 pt-1 flex items-center justify-between border-b border-gray-100 shadow-sm shrink-0">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-brand-orange-500 flex items-center justify-center font-bold text-xs text-white">R</div>
+                      <div className="w-8 h-8 rounded-full bg-brand-orange-500 flex items-center justify-center font-bold text-xs text-white">JJ</div>
                       <div>
-                        <div className="text-xs font-bold leading-tight text-brand-navy-900 font-sans">Radha AI Concierge</div>
+                        <div className="text-xs font-bold leading-tight text-brand-navy-900 font-sans">JJ Nexus Concierge</div>
                         <div className="text-[9px] text-[#008069] flex items-center gap-1 font-semibold">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#008069] animate-ping" />
                           Online
@@ -336,7 +336,7 @@ export default function LandingPage() {
                     {simMessages.slice(0, visibleCount).map((msg, i) => (
                       <div key={i} className={`flex ${msg.sender === 'guest' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`p-2.5 rounded-xl max-w-[85%] shadow-[0_1px_0.5px_rgba(0,0,0,0.13)] ${msg.sender === 'guest' ? 'bg-[#d9fdd3] text-gray-900 rounded-tr-none' : 'bg-white text-gray-900 rounded-tl-none'}`}>
-                          {msg.sender === 'bot' && <div className="font-semibold text-brand-orange-500 text-[9px] mb-1">Radha AI Concierge</div>}
+                          {msg.sender === 'bot' && <div className="font-semibold text-brand-orange-500 text-[9px] mb-1">JJ Nexus Concierge</div>}
                           {msg.image && (
                             <div className="mb-1.5 rounded-lg overflow-hidden border border-gray-100 shadow-sm">
                               <img src={msg.image} alt="Room" className="w-full h-24 object-cover" />
@@ -385,7 +385,7 @@ export default function LandingPage() {
               Trusted By Hospitality Teams
             </h2>
             <p className="text-sm text-gray-400 mt-2">
-              Hotels use Radha AI to improve guest communication and increase direct bookings.
+              Hotels use JJ Nexus to improve guest communication and increase direct bookings.
             </p>
           </div>
 
@@ -445,14 +445,14 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── SECTION 1: WHY HOTELS CHOOSE RADHA AI ── */}
+      {/* ── SECTION 1: WHY HOTELS CHOOSE JJ NEXUS ── */}
       <section id="why-choose-us" className="py-20 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="text-xs font-bold text-brand-orange-500 uppercase tracking-widest">A Modern Hospitality Standard</span>
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-brand-navy-900 mt-2">
-              Why Hotels Choose Radha AI
+              Why Hotels Choose JJ Nexus
             </h2>
             <p className="text-sm sm:text-base text-brand-navy-600 mt-3 leading-relaxed">
               Designed specifically for hospitality teams who want more direct bookings, faster guest responses, and less operational workload.
@@ -567,7 +567,7 @@ export default function LandingPage() {
               </div>
               <div className="flex-1 flex justify-center">
                 <div className="bg-brand-navy-900 border border-brand-navy-600 rounded-lg px-3 sm:px-16 py-1 text-[9px] sm:text-[10px] text-gray-400 font-mono select-none truncate max-w-[180px] sm:max-w-md">
-                  pms.radha.ai/hotel-grand-luxury
+                  pms.jjnexus.com/hotel-grand-luxury
                 </div>
               </div>
             </div>
@@ -1027,7 +1027,7 @@ export default function LandingPage() {
                     Can we get fresh towels to Room 304, and is breakfast included?
                   </div>
                   <div className="bg-brand-orange-50 text-brand-navy-900 rounded-2xl rounded-tl-none p-3 max-w-[85%]">
-                    <span className="font-extrabold text-brand-orange-500 block mb-1">Radha AI</span>
+                    <span className="font-extrabold text-brand-orange-500 block mb-1">JJ Nexus</span>
                     I&apos;ve requested housekeeping to deliver towels to Room 304 right away. 
                     <br/><br/>
                     Yes! Your booking includes complimentary buffet breakfast served from 7:00 AM to 10:30 AM in the restaurant.
@@ -1098,7 +1098,7 @@ export default function LandingPage() {
                 Graceful Human Takeover
               </h2>
               <p className="text-sm sm:text-base text-brand-navy-600 leading-relaxed">
-                When guest requests require human touch, staff claim the conversation in one click. Radha AI steps aside, handing off the entire conversation history and guest profile records.
+                When guest requests require human touch, staff claim the conversation in one click. JJ Nexus steps aside, handing off the entire conversation history and guest profile records.
               </p>
               <div className="space-y-3">
                 <div className="flex items-start gap-2.5 text-xs text-brand-navy-600 font-semibold">
@@ -1192,8 +1192,8 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
             {[
               { step: '01', title: 'Connect WhatsApp', desc: 'Link your WhatsApp Business phone number using simple Meta credentials. No complex developer setup required.' },
-              { step: '02', title: 'Upload SOP Guidelines', desc: 'Upload your hotel SOPs, dinner menus, check-in policies, or FAQs as files or text. Radha AI syncs details instantly.' },
-              { step: '03', title: 'Go Live & Automate', desc: 'The AI Concierge responds immediately. Staff are notified via browser dashboard notifications to claim complex requests.' },
+              { step: '02', title: 'Upload SOP Guidelines', desc: 'Upload your hotel SOPs, dinner menus, check-in policies, or FAQs as files or text. JJ Nexus syncs details instantly.' },
+              { step: '03', title: 'Go Live & Automate', desc: 'The concierge responds immediately. Staff are notified via browser dashboard notifications to claim complex requests.' },
             ].map((step, i) => (
               <div key={i} className="space-y-4">
                 <div className="text-6xl font-black text-brand-orange-100 font-mono tracking-tight">{step.step}</div>
@@ -1221,7 +1221,7 @@ export default function LandingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              { quote: 'Radha AI handles 80% of our WhatsApp inquiries automatically. Our front desk now focuses on greeting guests in person.', name: 'Vikram Sharma', role: 'GM, The Heritage Palace Hotel' },
+              { quote: 'JJ Nexus handles 80% of our WhatsApp inquiries automatically. Our front desk now focuses on greeting guests in person.', name: 'Vikram Sharma', role: 'GM, The Heritage Palace Hotel' },
               { quote: 'Setup took 15 minutes. Within the first week, we saw a 30% reduction in booking drop-offs and direct commission savings.', name: 'Priya Mehta', role: 'Owner, Seaside Resort Goa' },
               { quote: 'The room timeline is brilliant. We can see all occupancy at a glance, drag to allocate rooms, and chat in real time.', name: 'Rahul Kapoor', role: 'Front Desk Manager' },
             ].map((testimonial, i) => (
@@ -1303,10 +1303,10 @@ export default function LandingPage() {
             <h2 className="text-center text-3xl font-extrabold tracking-tight text-brand-navy-900 mb-12">Frequently Asked Questions</h2>
             <div className="space-y-4">
               {[
-                { q: 'Do I need a developer to set up Radha AI?', a: 'No. Our onboarding wizard guides you through every step — WhatsApp connection, knowledge base upload, and staff setup — in under 15 minutes.' },
+                { q: 'Do I need a developer to set up JJ Nexus?', a: 'No. Our onboarding wizard guides you through every step — WhatsApp connection, knowledge base upload, and staff setup — in under 15 minutes.' },
                 { q: 'Which WhatsApp account do I need?', a: 'You need a WhatsApp Business account registered with Meta. We support the WhatsApp Cloud API (free tier available for small volumes).' },
-                { q: 'Can the AI handle bookings directly?', a: 'Yes. Radha AI can check availability, create booking requests, and confirm reservations. All bookings appear in your dashboard calendar in real time.' },
-                { q: 'What languages does the AI support?', a: 'Radha AI uses Google Gemini and OpenAI models that support 100+ languages. It responds in the same language the guest writes in.' },
+                { q: 'Can the platform handle bookings directly?', a: 'Yes. JJ Nexus can check availability, create booking requests, and confirm reservations. All bookings appear in your dashboard calendar in real time.' },
+                { q: 'What languages does the platform support?', a: 'JJ Nexus uses advanced language models that support 100+ languages. It responds in the same language the guest writes in.' },
                 { q: 'Can my staff take over a conversation from the AI?', a: 'Absolutely. Any staff member can take over a conversation in one click from the browser dashboard. The AI steps aside immediately and your staff continues the chat.' },
               ].map((item, i) => (
                 <FAQItem key={i} q={item.q} a={item.a} />
@@ -1348,13 +1348,13 @@ export default function LandingPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 13.5a3 3 0 100-6 3 3 0 000 6z" />
               </svg>
             </div>
-            <span className="font-extrabold text-sm text-brand-navy-900 tracking-tight">Radha AI</span>
+            <span className="font-extrabold text-sm tracking-tight flex items-baseline gap-1"><span className="text-brand-orange-500">JJ</span><span className="text-brand-navy-900">Nexus</span></span>
           </div>
           <div className="flex flex-wrap justify-center gap-x-8 gap-y-3 mb-6">
             {[
               ['Privacy Policy', '#'],
               ['Terms of Service', '#'],
-              ['Contact Support', 'mailto:hello@radhaai.com'],
+              ['Contact Support', 'mailto:hello@jjnexus.com'],
               ['Sign In', '/login']
             ].map(([label, href]) => (
               <a key={label} href={href} className="text-xs font-bold text-gray-500 hover:text-brand-orange-500 transition-colors">
@@ -1362,7 +1362,7 @@ export default function LandingPage() {
               </a>
             ))}
           </div>
-          <p className="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">© 2026 Radha AI. All rights reserved.</p>
+          <p className="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">© 2026 JJ Nexus. All rights reserved.</p>
         </div>
       </footer>
     </div>

@@ -8,7 +8,7 @@ import { processScheduledCampaigns } from '@/lib/campaigns';
 const logger = getChildLogger('automation-proactive');
 
 /**
- * Proactive Automation Triggers for Radha AI
+ * Proactive Automation Triggers for JJ Nexus
  *
  * Implements two critical autonomous messaging workflows:
  * 1. Pre-check-in reminders (24h / 6h / 1h before arrival)

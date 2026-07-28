@@ -817,7 +817,7 @@ export default function RoomGalleryPage() {
             Room Types & Galleries
           </h1>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-            Manage your marketing room photos, order arrangements, and descriptive features used by Radha AI.
+            Manage your marketing room photos, order arrangements, and descriptive features used by JJ Nexus.
           </p>
         </div>
 

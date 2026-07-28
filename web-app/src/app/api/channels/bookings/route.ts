@@ -315,14 +315,14 @@ export async function POST(req: Request) {
             const account = await getActiveWhatsAppAccount(hotelId);
             if (account) {
               const providerName = provider === 'booking_com' ? 'Booking.com' : provider === 'agoda' ? 'Agoda' : provider === 'expedia' ? 'Expedia Group' : 'OTA';
-              const msgText = `Hello ${guestName}! Thank you for choosing us via ${providerName}. Your reservation is confirmed (Ref: ${bookingRef}) for check-in on ${check_in}. I am Radha, your AI Concierge. Let me know if you need any assistance before or during your stay!`;
+              const msgText = `Hello ${guestName}! Thank you for choosing us via ${providerName}. Your reservation is confirmed (Ref: ${bookingRef}) for check-in on ${check_in}. I am your JJ Nexus Concierge. Let me know if you need any assistance before or during your stay!`;
 
               sendWhatsAppMessage(hotelId, conversationId, formattedPhone, {
                 type: 'text',
                 text: msgText,
               }).then((res) => {
                 if (res.success) {
-                  saveMessage(conversationId, 'ai', 'Radha AI', msgText, null, {}, 'sent', null, `welcome_${bookingRef}`, hotelId).catch(() => {});
+                  saveMessage(conversationId, 'ai', 'JJ Nexus', msgText, null, {}, 'sent', null, `welcome_${bookingRef}`, hotelId).catch(() => {});
                 }
               }).catch((err) => {
                 logger.error({ err, guestId }, 'Failed to send WhatsApp booking confirmation');

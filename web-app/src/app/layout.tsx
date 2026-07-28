@@ -13,12 +13,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Radha AI — AI-Powered Hotel Management Platform",
-  description: "Turn WhatsApp into your 24/7 hotel concierge. Radha AI answers guest inquiries, manages bookings, and hands off to your staff — automatically.",
-  keywords: "hotel management, AI concierge, WhatsApp chatbot, hotel booking system, PMS software",
+  title: "JJ Nexus | Luxury Hotel Technology Platform",
+  description: "JJ Nexus is an enterprise-grade luxury hotel technology platform designed to streamline guest engagement, bookings, operations, and hospitality management.",
+  keywords: "luxury hotel technology, hospitality platform, hotel management, WhatsApp hotel concierge, hotel booking system, PMS software, JJ Nexus",
   openGraph: {
-    title: "Radha AI — AI-Powered Hotel Management Platform",
-    description: "Turn WhatsApp into your 24/7 hotel concierge. Manage bookings, guests, and staff from one dashboard.",
+    title: "JJ Nexus | Luxury Hotel Technology Platform",
+    description: "Enterprise luxury hotel technology platform for modern hospitality. Streamline bookings, guest communication, and hotel operations from one dashboard.",
     type: "website",
   },
 };

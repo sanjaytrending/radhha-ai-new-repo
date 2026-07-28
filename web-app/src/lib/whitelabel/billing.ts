@@ -304,7 +304,7 @@ export class BillingService {
     max_activations?: number;
     metadata?: Record<string, any>;
   }) {
-    const licenseKey = `RADHA-${crypto.randomBytes(8).toString('hex').toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const licenseKey = `JJNEXUS-${crypto.randomBytes(8).toString('hex').toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const res = await db.query(
       `INSERT INTO license_keys (license_key, hotel_id, agency_id, plan_id, max_activations, metadata)
        VALUES ($1, $2, $3, $4, $5, $6)

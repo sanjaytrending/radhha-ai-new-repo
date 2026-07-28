@@ -195,8 +195,8 @@ export class DomainService {
 
     records.push({
       type: 'TXT',
-      name: `_radha-verify.${domain}`,
-      value: `radha-verification=${verificationToken}`,
+      name: `_jjnexus-verify.${domain}`,
+      value: `jjnexus-verification=${verificationToken}`,
       ttl: 3600,
     });
 
@@ -204,7 +204,7 @@ export class DomainService {
       records.push({
         type: 'CNAME',
         name: domain,
-        value: 'app.radha.ai',
+        value: 'app.jjnexus.com',
         ttl: 3600,
       });
     }
@@ -213,7 +213,7 @@ export class DomainService {
       records.push({
         type: 'CNAME',
         name: `*.${domain}`,
-        value: 'app.radha.ai',
+        value: 'app.jjnexus.com',
         ttl: 3600,
       });
     }
@@ -226,7 +226,7 @@ export class DomainService {
       const https = require('https');
       const dns = require('dns');
       return new Promise((resolve) => {
-        dns.resolveTxt(`_radha-verify.${domain}`, (err: any, records: string[][]) => {
+        dns.resolveTxt(`_jjnexus-verify.${domain}`, (err: any, records: string[][]) => {
           if (err) {
             resolve(false);
             return;

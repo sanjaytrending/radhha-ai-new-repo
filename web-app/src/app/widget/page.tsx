@@ -32,10 +32,10 @@ export default function WidgetPage() {
     setHotelId(id);
 
     if (id) {
-      const storedGuestName = localStorage.getItem(`radha_guest_name_${id}`);
-      const storedGuestId = localStorage.getItem(`radha_guest_id_${id}`);
-      const storedConvId = localStorage.getItem(`radha_conv_id_${id}`);
-      const storedToken = localStorage.getItem(`radha_guest_token_${id}`);
+      const storedGuestName = localStorage.getItem(`jjnexus_guest_name_${id}`);
+      const storedGuestId = localStorage.getItem(`jjnexus_guest_id_${id}`);
+      const storedConvId = localStorage.getItem(`jjnexus_conv_id_${id}`);
+      const storedToken = localStorage.getItem(`jjnexus_guest_token_${id}`);
 
       if (storedGuestName && storedGuestId && storedConvId) {
         setGuestName(storedGuestName);
@@ -56,7 +56,7 @@ export default function WidgetPage() {
             .then(res => res.json())
             .then(data => {
               if (data.token) {
-                localStorage.setItem(`radha_guest_token_${id}`, data.token);
+                localStorage.setItem(`jjnexus_guest_token_${id}`, data.token);
                 setGuestToken(data.token);
                 loadMessageHistory(storedConvId, data.token);
               }
@@ -70,7 +70,7 @@ export default function WidgetPage() {
   // Post open/close message to parent iframe to resize itself
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      window.parent.postMessage(isOpen ? 'radha-widget-open' : 'radha-widget-close', '*');
+      window.parent.postMessage(isOpen ? 'jjnexus-widget-open' : 'jjnexus-widget-close', '*');
     }
   }, [isOpen]);
 
@@ -164,7 +164,7 @@ export default function WidgetPage() {
         if (refreshRes.ok) {
           const refreshData = await refreshRes.json();
           if (refreshData.token) {
-            localStorage.setItem(`radha_guest_token_${hotelId}`, refreshData.token);
+            localStorage.setItem(`jjnexus_guest_token_${hotelId}`, refreshData.token);
             setGuestToken(refreshData.token);
             // Retry history load
             const retryRes = await fetch(`/api/chat/messages?conversation_id=${convId}&guest_token=${refreshData.token}`);
@@ -209,10 +209,10 @@ export default function WidgetPage() {
         setGuestToken(data.guest_token);
         setIsRegistered(true);
 
-        localStorage.setItem(`radha_guest_name_${hotelId}`, guestName.trim());
-        localStorage.setItem(`radha_guest_id_${hotelId}`, data.message.sender_name);
-        localStorage.setItem(`radha_conv_id_${hotelId}`, data.conversation_id);
-        localStorage.setItem(`radha_guest_token_${hotelId}`, data.guest_token);
+        localStorage.setItem(`jjnexus_guest_name_${hotelId}`, guestName.trim());
+        localStorage.setItem(`jjnexus_guest_id_${hotelId}`, data.message.sender_name);
+        localStorage.setItem(`jjnexus_conv_id_${hotelId}`, data.conversation_id);
+        localStorage.setItem(`jjnexus_guest_token_${hotelId}`, data.guest_token);
 
         setMessages([
           {
@@ -269,7 +269,7 @@ export default function WidgetPage() {
         if (refreshRes.ok) {
           const refreshData = await refreshRes.json();
           if (refreshData.token) {
-            localStorage.setItem(`radha_guest_token_${hotelId}`, refreshData.token);
+            localStorage.setItem(`jjnexus_guest_token_${hotelId}`, refreshData.token);
             setGuestToken(refreshData.token);
             // Retry sending message with the refreshed token
             await fetch('/api/chat/message', {
@@ -333,7 +333,7 @@ export default function WidgetPage() {
         color: '#fff'
       }}>
         <div>
-          <div style={{ fontWeight: '700', fontSize: '16px' }}>Radha AI Support</div>
+          <div style={{ fontWeight: '700', fontSize: '16px' }}>JJ Nexus Support</div>
           <div style={{ fontSize: '11px', opacity: 0.8, display: 'flex', alignItems: 'center', gap: '4px' }}>
             <span style={{ height: '6px', width: '6px', borderRadius: '50%', background: socketConnected ? '#4ade80' : '#f87171', display: 'inline-block' }} />
             {socketConnected ? 'Online' : 'Offline'}

@@ -210,12 +210,12 @@ function validateSecrets() {
 
   if (errors.length > 0) {
     console.error('\n================================================================');
-    console.error('     RADHA AI CRITICAL SECURITY STARTUP VALIDATION FAILURE      ');
+    console.error('     JJ NEXUS CRITICAL SECURITY STARTUP VALIDATION FAILURE      ');
     console.error('================================================================');
     errors.forEach((err) => console.error(`[CRITICAL ERROR] ${err}`));
     console.error('================================================================\n');
     if (!isDev) {
-      throw new Error(`Radial AI Startup Halted: Critical environment validation failed. [${errors.join(' | ')}]`);
+      throw new Error(`JJ Nexus Startup Halted: Critical environment validation failed. [${errors.join(' | ')}]`);
     } else {
       console.warn('[Validation Warn] Continuing in development mode despite validation errors above.');
     }

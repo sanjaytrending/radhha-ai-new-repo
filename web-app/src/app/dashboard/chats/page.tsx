@@ -65,7 +65,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 // Friendly labels for live AI pipeline steps emitted over the socket (Item 4).
 const PIPELINE_LABELS: Record<string, string> = {
-  understanding: 'Radha AI is understanding your message…',
+  understanding: 'JJ Nexus is understanding your message…',
   knowledge_search: 'Searching hotel knowledge…',
   generating_response: 'Composing a reply…',
   calling_tools: 'Checking live hotel systems…',
@@ -617,7 +617,7 @@ export default function ChatsPage() {
                   <div className="max-w-[70%]">
                     <div className="rounded-2xl px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 text-xs text-indigo-600 dark:text-indigo-300 rounded-tr-sm inline-flex items-center gap-2">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>{PIPELINE_LABELS[pipelineStep || ''] || 'Radha AI is typing…'}</span>
+                      <span>{PIPELINE_LABELS[pipelineStep || ''] || 'JJ Nexus is typing…'}</span>
                     </div>
                   </div>
                 </div>

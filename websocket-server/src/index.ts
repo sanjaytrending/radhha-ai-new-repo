@@ -105,8 +105,9 @@ if (REDIS_URL) {
 
 // Configure Shared Secret for API event relay
 const RELAY_SECRET = process.env.RELAY_SECRET;
-if (!RELAY_SECRET) {
-  throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing.');
+const isPlaceholderRelay = !RELAY_SECRET || ['placeholder', 'changeme', 'generate_me', 'your_secret'].some(p => RELAY_SECRET.toLowerCase().includes(p));
+if (isPlaceholderRelay && (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1')) {
+  throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing or set to a placeholder string.');
 }
 
 // Secure relay endpoint for serverless API routes to dispatch WebSocket events

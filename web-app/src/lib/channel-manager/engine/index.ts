@@ -1,5 +1,5 @@
 /**
- * Radha AI — Channel Manager Core Engine
+ * JJ Nexus — Channel Manager Core Engine
  * Processes inbound OTA booking webhooks, manages guest creation, allocates rooms, and logs history.
  */
 
@@ -704,7 +704,7 @@ async function sendWhatsAppWelcomeMessage(
 
   // 2. Format & send message
   const providerName = provider === 'booking_com' ? 'Booking.com' : (provider === 'agoda' ? 'Agoda' : 'OTA');
-  const msgText = `Hello ${guestName}! Thank you for choosing us via ${providerName}. Your reservation is confirmed (Ref: ${bookingRef}) for check-in on ${checkIn}. I am Radha, your AI Concierge. Let me know if you need any assistance before or during your stay!`;
+  const msgText = `Hello ${guestName}! Thank you for choosing us via ${providerName}. Your reservation is confirmed (Ref: ${bookingRef}) for check-in on ${checkIn}. I am your JJ Nexus Concierge. Let me know if you need any assistance before or during your stay!`;
 
   const res = await sendWhatsAppMessage(hotelId, conversationId, guestPhone, {
     type: 'text',
@@ -713,7 +713,7 @@ async function sendWhatsAppWelcomeMessage(
 
   if (res && res.success) {
     // 3. Save message record in the database
-    await saveMessage(conversationId, 'ai', 'Radha AI', msgText, null, {}, 'sent', null, `welcome_${bookingRef}`, hotelId);
+    await saveMessage(conversationId, 'ai', 'JJ Nexus', msgText, null, {}, 'sent', null, `welcome_${bookingRef}`, hotelId);
     logger.info({ guestId, bookingRef }, 'Sent guest journey automated welcome message');
   }
 }

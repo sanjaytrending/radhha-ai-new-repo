@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Radha AI Production Audit E2E Suite', () => {
+test.describe('JJ Nexus Production Audit E2E Suite', () => {
   const adminEmail = 'admin@hotel.com';
   const adminPassword = 'password123';
 

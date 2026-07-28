@@ -287,7 +287,7 @@ export default function DashboardOverview() {
                   <Sliders className="h-5 w-5 text-indigo-500" />
                 </div>
                 <h3 className="text-lg font-bold text-neutral-800 dark:text-white">Setup Actions</h3>
-                <p className="text-xs text-neutral-500 mt-2">Edit AI concierge personality, add frontdesk accounts, or connect external API providers.</p>
+                <p className="text-xs text-neutral-500 mt-2">Edit concierge personality, add frontdesk accounts, or connect external API providers.</p>
               </div>
               <button 
                 onClick={() => router.push('/dashboard/settings')}

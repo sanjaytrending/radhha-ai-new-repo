@@ -9,12 +9,26 @@ const ADMIN_ROUTES = ['/api/whatsapp/accounts', '/dashboard/security'];
 // Edge runtime authenticates by verifying the NextAuth JWE session token
 // signature locally via getToken() — no external/session-verify round trip.
 
-// 1. Edge-safe in-memory sliding window IP rate limiter
+// 1. Edge-safe in-memory sliding window IP rate limiter with periodic cleanup
 const rateLimitMap = new Map<string, number[]>();
+let lastRateLimitCleanup = Date.now();
 
 function checkIpRateLimit(ip: string, maxRequests = 300, windowSeconds = 60): boolean {
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
+
+  // Periodic cleanup of stale IP keys to prevent edge instance memory leaks
+  if (now - lastRateLimitCleanup > 60000) {
+    lastRateLimitCleanup = now;
+    for (const [key, tsList] of rateLimitMap.entries()) {
+      const valid = tsList.filter(ts => now - ts < windowMs);
+      if (valid.length === 0) {
+        rateLimitMap.delete(key);
+      } else {
+        rateLimitMap.set(key, valid);
+      }
+    }
+  }
   
   let timestamps = rateLimitMap.get(ip) || [];
   // Filter out timestamps outside the window

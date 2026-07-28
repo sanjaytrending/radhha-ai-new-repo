@@ -368,15 +368,15 @@ export function ChatArea({
                 <Bot className="h-4 w-4 text-neutral-600 dark:text-neutral-350" />
               </div>
               <div className="max-w-[80%]">
-                <div className="text-[10px] font-semibold text-neutral-500 mb-1">Radha AI</div>
+                <div className="text-[10px] font-semibold text-neutral-500 mb-1">JJ Nexus</div>
                 <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800">
                   <div className="flex gap-1.5 items-center">
                     <span className="text-xs text-neutral-400 font-mono mr-1">
-                      {pipelineStep === 'understanding' && 'Radha AI is analyzing your request...'}
-                      {pipelineStep === 'knowledge_search' && 'Radha AI is retrieving document context (RAG)...'}
-                      {pipelineStep === 'generating_response' && 'Radha AI is generating response...'}
-                      {pipelineStep === 'calling_tools' && 'Radha AI is executing backend tools...'}
-                      {(!pipelineStep || !['understanding', 'knowledge_search', 'generating_response', 'calling_tools'].includes(pipelineStep)) && 'Radha AI is thinking...'}
+                      {pipelineStep === 'understanding' && 'JJ Nexus is analyzing your request...'}
+                      {pipelineStep === 'knowledge_search' && 'JJ Nexus is retrieving document context (RAG)...'}
+                      {pipelineStep === 'generating_response' && 'JJ Nexus is generating response...'}
+                      {pipelineStep === 'calling_tools' && 'JJ Nexus is executing backend tools...'}
+                      {(!pipelineStep || !['understanding', 'knowledge_search', 'generating_response', 'calling_tools'].includes(pipelineStep)) && 'JJ Nexus is thinking...'}
                     </span>
                     <span className="h-1.5 w-1.5 bg-neutral-450 dark:bg-neutral-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
                     <span className="h-1.5 w-1.5 bg-neutral-450 dark:bg-neutral-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -394,7 +394,7 @@ export function ChatArea({
                 <Bot className="h-4 w-4 text-neutral-600 dark:text-neutral-350" />
               </div>
               <div className="max-w-[80%]">
-                <div className="text-[10px] font-semibold text-neutral-500 mb-1">Radha AI</div>
+                <div className="text-[10px] font-semibold text-neutral-500 mb-1">JJ Nexus</div>
                 <div className="rounded-2xl rounded-tl-sm px-4 py-2.5 bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 text-sm whitespace-pre-wrap">
                   {parseMarkdown(streamingText)}
                   <span className="inline-block w-1.5 h-4 ml-0.5 bg-indigo-500/70 animate-pulse rounded-sm" />

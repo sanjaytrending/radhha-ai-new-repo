@@ -5,7 +5,7 @@
 
 import { getRedisClient } from './client';
 
-const PREFIX = 'radha:cache:';
+const PREFIX = 'jjnexus:cache:';
 
 /**
  * Retrieves a cached value. Returns null on miss or when Redis is unavailable.

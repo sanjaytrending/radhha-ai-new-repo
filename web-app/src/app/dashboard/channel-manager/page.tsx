@@ -583,7 +583,7 @@ export default function ChannelManagerPage() {
                   <div>
                     <h3 className="text-sm font-bold tracking-tight mb-2">CRM Automated Marketing Hooks</h3>
                     <p className="text-xs text-neutral-500 mb-4">
-                      Events generated in Radha AI when booking triggers webhook ingestion.
+                      Events generated in JJ Nexus when booking triggers webhook ingestion.
                     </p>
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 text-xs font-semibold p-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg">
@@ -596,7 +596,7 @@ export default function ChannelManagerPage() {
                       </div>
                       <div className="flex items-center gap-2 text-xs font-semibold p-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg">
                         <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                        <span>AI Concierge Session Window init hook</span>
+                        <span>Concierge Session Window init hook</span>
                       </div>
                     </div>
                   </div>
@@ -844,7 +844,7 @@ export default function ChannelManagerPage() {
                           } else if (inboxGrouping === 'arrival') {
                             key = b.check_in || 'No Check-In Date';
                           } else if (inboxGrouping === 'hotel') {
-                            key = `Radha AI Hotel - ${b.hotel_id ? b.hotel_id.substring(0, 8).toUpperCase() : 'System'}`;
+                            key = `JJ Nexus Hotel - ${b.hotel_id ? b.hotel_id.substring(0, 8).toUpperCase() : 'System'}`;
                           }
                           if (!groups[key]) groups[key] = [];
                           groups[key].push(b);

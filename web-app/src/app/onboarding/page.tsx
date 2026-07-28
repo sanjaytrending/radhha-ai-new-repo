@@ -58,7 +58,7 @@ export default function OnboardingPage() {
     hotel_email: '',
     room_types: [{ name: 'Standard Room', capacity: 2, base_price: 2500 }],
     primary_color: '#f97316',
-    ai_persona_name: 'Radha',
+    ai_persona_name: 'Nexus Concierge',
     welcome_message: 'Hello! Welcome to our hotel. How can I assist you today?',
     whatsapp_phone_number_id: '',
     whatsapp_waba_id: '',
@@ -180,7 +180,7 @@ export default function OnboardingPage() {
           <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
           </div>
-          <span style={{ fontWeight: 800, fontSize: 18, color: '#1a1a2e', letterSpacing: '-0.5px' }}>Radha AI</span>
+          <span style={{ fontWeight: 800, fontSize: 18, color: '#1a1a2e', letterSpacing: '-0.5px', display: 'flex', alignItems: 'baseline', gap: 4 }}><span style={{ color: '#f97316' }}>JJ</span><span>Nexus</span></span>
         </Link>
         <div style={{ fontSize: 13, color: '#6b6b88' }}>
           Already have an account? <Link href="/login" style={{ color: '#ea580c', fontWeight: 600, textDecoration: 'none' }}>Sign in</Link>
@@ -294,7 +294,7 @@ export default function OnboardingPage() {
             <div style={{ display: 'grid', gap: 20 }}>
               <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
                 <Field label="AI Assistant Name" hint="Guests will see this name in chat">
-                  <input type="text" value={data.ai_persona_name} onChange={e => update('ai_persona_name', e.target.value)} placeholder="e.g. Radha, Aria, Nova" />
+                  <input type="text" value={data.ai_persona_name} onChange={e => update('ai_persona_name', e.target.value)} placeholder="e.g. Nexus Concierge, Aria, Nova" />
                 </Field>
                 <Field label="Brand Color" hint="Used in the chat widget">
                   <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -491,7 +491,7 @@ export default function OnboardingPage() {
               </div>
 
               <div style={{ background: '#f0fff4', border: '1px solid #86efac', borderRadius: 12, padding: 16, fontSize: 14, color: '#15803d' }}>
-                🎉 By clicking <strong>Launch Hotel</strong>, your Radha AI dashboard will be activated and you can sign in immediately.
+                🎉 By clicking <strong>Launch Hotel</strong>, your JJ Nexus dashboard will be activated and you can sign in immediately.
               </div>
             </div>
           )}

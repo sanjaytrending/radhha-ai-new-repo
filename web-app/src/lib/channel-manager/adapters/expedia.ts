@@ -1,5 +1,5 @@
 /**
- * Radha AI — Expedia Provider Adapter
+ * JJ Nexus — Expedia Provider Adapter
  * Handles inbound webhook parsing and outbound sync for Expedia EPS (Rapid) API.
  * Hotels.com shares the Expedia infrastructure.
  */

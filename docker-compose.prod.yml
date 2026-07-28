@@ -241,7 +241,7 @@ services:
   # ── Automated Database Backup ───────────────────────────────────────────────
   backup:
     image: postgres:16-alpine
-    container_name: radha-backup
+    container_name: jjnexus-backup
     entrypoint: /bin/sh
     command:
       - -c

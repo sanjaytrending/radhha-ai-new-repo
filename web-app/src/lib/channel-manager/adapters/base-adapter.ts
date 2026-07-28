@@ -1,5 +1,5 @@
 /**
- * Radha AI — Base Provider Adapter
+ * JJ Nexus — Base Provider Adapter
  * All OTA adapters extend this base class.
  * Unconfigured providers throw NotConfiguredException.
  */

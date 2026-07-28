@@ -14,7 +14,7 @@ const logger = getChildLogger('conversation-queue');
  * "Redis recovery works" in production readiness.
  */
 
-const REDIS_QUEUE_KEY = 'radha:conv:queue';
+const REDIS_QUEUE_KEY = 'jjnexus:conv:queue';
 const PG_FALLBACK_TABLE = 'conversation_queue';
 
 export interface QueueItem {

@@ -1,5 +1,5 @@
 /**
- * Radha AI — Booking.com Provider Adapter
+ * JJ Nexus — Booking.com Provider Adapter
  * Handles inbound webhook parsing and outbound sync for Booking.com Connectivity API.
  */
 

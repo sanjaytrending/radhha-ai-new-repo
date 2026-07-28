@@ -91,7 +91,7 @@ async function createUserSession(
 }
 
 /**
- * Radha AI — Hotel Portal Authentication Configuration
+ * JJ Nexus — Hotel Portal Authentication Configuration
  * 
  * This handles authentication for Hotel Portal users ONLY:
  *   Hotel Admin, Manager, Receptionist, Housekeeping, Staff

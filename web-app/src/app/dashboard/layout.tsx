@@ -252,7 +252,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         {/* Brand */}
         <div className="flex h-16 items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 px-6">
           <ShieldCheck className="h-6 w-6 text-neutral-900 dark:text-white" />
-          <span className="text-lg font-bold tracking-tight">Radha AI</span>
+          <span className="text-lg font-bold tracking-tight flex items-baseline gap-1"><span className="text-orange-500 font-black">JJ</span><span className="font-semibold text-slate-800 dark:text-white">Nexus</span></span>
         </div>
 
         {/* Navigation list */}
@@ -286,7 +286,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             <div className="flex h-16 items-center justify-between border-b border-neutral-200 dark:border-neutral-800 px-6">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-6 w-6 text-neutral-900 dark:text-white" />
-                <span className="text-lg font-bold tracking-tight">Radha AI</span>
+                <span className="text-lg font-bold tracking-tight flex items-baseline gap-1"><span className="text-orange-500 font-black">JJ</span><span className="font-semibold text-slate-800 dark:text-white">Nexus</span></span>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}

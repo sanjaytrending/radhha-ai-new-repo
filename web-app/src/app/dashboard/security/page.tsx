@@ -302,7 +302,7 @@ export default function SecurityDashboard() {
       {/* Top Header Panel */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-neutral-200 dark:border-neutral-800 pb-5">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Radha PMS Security Control Center</h1>
+          <h1 className="text-xl font-bold tracking-tight">JJ Nexus Security Control Center</h1>
           <p className="text-xs text-neutral-500">Read-only auditing console for real-time security events, authentication logs, and active session telemetries.</p>
         </div>
         <div>

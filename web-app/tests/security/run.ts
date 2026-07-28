@@ -31,7 +31,7 @@ function loadEnv() {
 loadEnv();
 
 console.log('\n================================================================');
-console.log('             RADHA AI SECURITY TEST SUITE RUNNER                ');
+console.log('             JJ NEXUS SECURITY TEST SUITE RUNNER                ');
 console.log('================================================================\n');
 
 const vulnerabilityPath = path.join(__dirname, 'vulnerability.test.ts');

@@ -63,7 +63,7 @@ db.getClient = async () => {
 
 async function runTests() {
   console.log('----------------------------------------------------');
-  console.log('      RUNNING RADHA AI BRUTE-FORCE & STRESS TESTS     ');
+  console.log('      RUNNING JJ NEXUS BRUTE-FORCE & STRESS TESTS     ');
   console.log('----------------------------------------------------\n');
 
   let passed = 0;

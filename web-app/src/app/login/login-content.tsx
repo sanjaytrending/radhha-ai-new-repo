@@ -146,8 +146,8 @@ function LoginContent() {
               </svg>
             )}
           </div>
-          <span className="font-extrabold text-2xl tracking-tight text-white flex items-center">
-            Radha<span className={isSuperAdminPortal ? 'text-red-400 ml-0.5' : 'text-brand-orange-500 ml-0.5'}>AI</span>
+          <span className="font-extrabold text-2xl tracking-tight text-white flex items-baseline gap-1.5">
+            <span className={isSuperAdminPortal ? 'text-red-400 font-black' : 'text-brand-orange-500 font-black'}>JJ</span><span className="font-semibold">Nexus</span>
           </span>
         </div>
 
@@ -370,7 +370,7 @@ function LoginContent() {
         )}
         <p className="text-center mt-3 text-xs text-gray-500">
           <Link href="/" className="text-gray-500 hover:text-gray-300 transition-colors">
-            ← Back to Radha AI
+            ← Back to JJ Nexus
           </Link>
         </p>
 

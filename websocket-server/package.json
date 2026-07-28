@@ -1,7 +1,7 @@
 {
   "name": "websocket-server",
   "version": "1.0.0",
-  "description": "Radha AI Real-Time WebSocket Broker Service",
+  "description": "JJ Nexus Real-Time WebSocket Broker Service",
   "main": "dist/index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",

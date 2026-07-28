@@ -1,5 +1,5 @@
 /**
- * Radha AI — Channel Manager Outbound Sync Queue
+ * JJ Nexus — Channel Manager Outbound Sync Queue
  * Enqueues and processes outbound sync jobs to OTA APIs with transactional locking.
  */
 

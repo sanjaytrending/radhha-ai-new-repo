@@ -12,7 +12,7 @@ import { RATE_LIMIT_RULES } from '@/lib/security/rate-limiter-config';
 
 async function runTests() {
   console.log('================================================================');
-  console.log('   RUNNING RADHA AI PHASE 10 SECURITY TESTS');
+  console.log('   RUNNING JJ NEXUS PHASE 10 SECURITY TESTS');
   console.log('================================================================\n');
 
   let passed = 0;

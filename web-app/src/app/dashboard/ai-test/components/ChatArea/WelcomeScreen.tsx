@@ -34,7 +34,7 @@ export function WelcomeScreen({
       </div>
 
       <h2 className="text-lg font-bold text-neutral-900 dark:text-white mb-1">
-        Radha AI Operations
+        JJ Nexus Operations
       </h2>
       <p className="text-sm text-neutral-500 text-center max-w-md mb-6">
         Your intelligent hotel operations assistant. Ask about bookings, rooms, guests, revenue, or any hotel operations.

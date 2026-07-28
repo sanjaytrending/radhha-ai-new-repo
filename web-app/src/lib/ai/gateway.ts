@@ -396,7 +396,7 @@ export async function executeAIAgent(
   logger.warn({ type: 'ai_gateway_mock_fallback' }, 'All AI providers failed. Falling back to Mock Mode (development only).');
 
   // Realistic mock response matching the hotel context
-  const mockResponse = `Running in Mock Mode.\n\nHello! I am Radha AI. I'm currently running in offline mock mode, so I cannot check live availability or make real bookings right now. However, I can help answer general questions about the hotel, our room types (like Deluxe, Suite), and our policies.\n\nHow can I assist you today?`;
+  const mockResponse = `Running in Mock Mode.\n\nHello! I am JJ Nexus. I'm currently running in offline mock mode, so I cannot check live availability or make real bookings right now. However, I can help answer general questions about the hotel, our room types (like Deluxe, Suite), and our policies.\n\nHow can I assist you today?`;
 
   const mockLatency = Date.now() - startTime;
   return {

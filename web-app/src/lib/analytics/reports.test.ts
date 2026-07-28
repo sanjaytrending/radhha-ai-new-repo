@@ -48,7 +48,7 @@ describe('Analytics Reports', () => {
   it('exportReportToExcel should contain HTML table with metrics', () => {
     const html = exportReportToExcel(mockReport);
     expect(html).toContain('<table');
-    expect(html).toContain('Radha PMS Summary Report');
+    expect(html).toContain('JJ Nexus Summary Report');
     expect(html).toContain('DAILY');
     expect(html).toContain('Total Revenue');
     expect(html).toContain('Occupancy Rate');
@@ -80,7 +80,7 @@ describe('Analytics Reports', () => {
     const tail = Buffer.from(pdf.slice(pdf.length - 6)).toString('latin1');
     expect(tail).toContain('%%EOF');
     const text = Buffer.from(pdf).toString('latin1');
-    expect(text).toContain('Radha AI - PMS Summary Report');
+    expect(text).toContain('JJ Nexus - Summary Report');
     expect(text).toContain('15000.50');
     expect(text).toContain('Booking Source: website');
     expect(text).toContain('/Type /Catalog');

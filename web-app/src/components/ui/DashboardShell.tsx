@@ -38,7 +38,7 @@ export default function DashboardShell({ children, title }: DashboardShellProps)
   ];
 
   const user = session?.user;
-  const hotelName = (user as any)?.hotel_name || 'Radha Hotel';
+  const hotelName = (user as any)?.hotel_name || 'My Hotel';
 
   const toggleTheme = () => {
     setDarkTheme(!darkTheme);

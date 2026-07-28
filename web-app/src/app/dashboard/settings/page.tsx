@@ -94,7 +94,7 @@ export default function SettingsPage() {
   const [hotelAddress, setHotelAddress] = useState('');
   const [hotelPhone, setHotelPhone] = useState('');
   const [hotelEmail, setHotelEmail] = useState('');
-  const [aiPersonaName, setAiPersonaName] = useState('Radha');
+  const [aiPersonaName, setAiPersonaName] = useState('JJ Nexus Concierge');
   const [welcomeMessage, setWelcomeMessage] = useState('');
   const [primaryColor, setPrimaryColor] = useState('#f97316');
   const [aiProvider, setAiProvider] = useState('xai');
@@ -133,7 +133,7 @@ export default function SettingsPage() {
   // Load user data & sessions
   useEffect(() => {
     if (session?.user) {
-      setName(session.user.name || 'Radha AI User');
+      setName(session.user.name || 'JJ Nexus User');
       setEmail(session.user.email || '');
       setRole((session.user as any).role || 'Staff');
     }
@@ -155,7 +155,7 @@ export default function SettingsPage() {
         const settings = data.hotel.settings || {};
         setHotelPhone(settings.hotel_phone || '');
         setHotelEmail(settings.hotel_email || '');
-        setAiPersonaName(settings.ai_persona_name || 'Radha');
+        setAiPersonaName(settings.ai_persona_name || 'JJ Nexus Concierge');
         setWelcomeMessage(settings.welcome_message || '');
         setPrimaryColor(settings.primary_color || '#f97316');
         setProviderPriority(settings.provider_priority || ['groq', 'gemini', 'openai', 'grok']);
@@ -517,7 +517,7 @@ export default function SettingsPage() {
         <div className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl p-6 space-y-6">
           <div>
             <h2 className="text-base font-bold text-neutral-900 dark:text-white">Hotel Configuration</h2>
-            <p className="text-xs text-neutral-500 mt-0.5">Modify hotel branding, contact settings, and AI concierge preferences.</p>
+            <p className="text-xs text-neutral-500 mt-0.5">Modify hotel branding, contact settings, and concierge preferences.</p>
           </div>
 
           {hotelLoading ? (
@@ -580,7 +580,7 @@ export default function SettingsPage() {
               </div>
 
               <div className="border-t border-neutral-100 dark:border-neutral-900 pt-5 space-y-4">
-                <h3 className="text-sm font-bold text-neutral-900 dark:text-white">AI Concierge Settings</h3>
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-white">Concierge Settings</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">AI Persona Name</label>
@@ -658,7 +658,7 @@ export default function SettingsPage() {
                 {/* AI Priority Order Selection */}
                 <div className="space-y-2 border-t border-neutral-100 dark:border-neutral-900 pt-4">
                   <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">AI Provider Priority Fallback Chain</label>
-                  <p className="text-[11px] text-neutral-500">Configure the order in which AI providers will be queried. If the primary provider fails, Radha AI will automatically fall back to the next active provider in the sequence without interruption.</p>
+                  <p className="text-[11px] text-neutral-500">Configure the order in which AI providers will be queried. If the primary provider fails, JJ Nexus will automatically fall back to the next active provider in the sequence without interruption.</p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
                     {[0, 1, 2, 3].map((index) => (
                       <div key={index} className="space-y-1">

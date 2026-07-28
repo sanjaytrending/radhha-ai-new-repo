@@ -316,7 +316,7 @@ async function handleVoiceTranscriptionJob(job: BackgroundJob): Promise<void> {
     const savedErrorMsg = await saveMessage(
       conversationId,
       'ai',
-      'Radha AI',
+      'JJ Nexus',
       errorMessageText
     );
 

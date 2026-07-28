@@ -1,5 +1,5 @@
 /**
- * Radha AI — Startup Environment Validation
+ * JJ Nexus — Startup Environment Validation
  *
  * Call validateEnvironment() at application boot to ensure all critical
  * environment variables are present. In production, missing critical vars
@@ -152,7 +152,7 @@ export function validateEnvironment(): void {
     const lines = [
       '',
       '╔═══════════════════════════════════════════════════════════════════╗',
-      '║        RADHA AI — CRITICAL STARTUP VALIDATION FAILED            ║',
+      '║        JJ NEXUS — CRITICAL STARTUP VALIDATION FAILED            ║',
       '╠═══════════════════════════════════════════════════════════════════╣',
       '║  The following required environment variables are MISSING or    ║',
       '║  are using insecure fallback / placeholder values:              ║',
@@ -172,6 +172,6 @@ export function validateEnvironment(): void {
 
   // Report warnings in dev
   if (warnings.length > 0 && !isProduction) {
-    console.warn('\n⚠️  [Radha AI] Optional integration env vars not set:', warnings.join(', '), '\n');
+    console.warn('\n⚠️  [JJ Nexus] Optional integration env vars not set:', warnings.join(', '), '\n');
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Radha AI — Adapter Registry
+ * JJ Nexus — Adapter Registry
  * Singleton registry mapping provider codes to adapter instances.
  * Every OTA communicates only through its adapter — never directly to booking engine.
  */

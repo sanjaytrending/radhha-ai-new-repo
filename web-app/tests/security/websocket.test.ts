@@ -27,7 +27,7 @@ function verifySocketToken(token: any): { userId?: string; userRole?: string; ho
 
 async function runTests() {
   console.log('----------------------------------------------------');
-  console.log('    RUNNING RADHA AI WEBSOCKET SECURITY TESTS       ');
+  console.log('    RUNNING JJ NEXUS WEBSOCKET SECURITY TESTS       ');
   console.log('----------------------------------------------------\n');
 
   let passed = 0;

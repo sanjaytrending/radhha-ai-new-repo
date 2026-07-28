@@ -1,5 +1,5 @@
 /**
- * Radha AI — Agoda Provider Adapter
+ * JJ Nexus — Agoda Provider Adapter
  * Handles inbound webhook parsing and outbound sync for Agoda YCS API.
  */
 

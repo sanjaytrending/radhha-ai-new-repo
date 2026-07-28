@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Pricing — Radha AI Hotel Management Platform',
-  description: 'Simple, transparent pricing for AI-powered hotel management. Start free, scale as you grow.',
+  title: 'Pricing — JJ Nexus | Luxury Hotel Technology Platform',
+  description: 'Simple, transparent pricing for luxury hotel technology. Start free, scale as you grow.',
 };
 
 const PLANS = [
@@ -64,7 +64,7 @@ const PLANS = [
       'White-label option',
     ],
     cta: 'Contact Sales',
-    href: 'mailto:sales@radhaai.com',
+    href: 'mailto:sales@jjnexus.com',
     popular: false,
     color: 'border-neutral-200',
   },
@@ -88,7 +88,7 @@ export default function PricingPage() {
           <div style={{ width: 32, height: 32, borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
           </div>
-          <span style={{ fontWeight: 800, fontSize: 20, color: '#0f172a', letterSpacing: '-0.5px' }}>Radha AI</span>
+          <span style={{ fontWeight: 800, fontSize: 20, letterSpacing: '-0.5px', display: 'flex', alignItems: 'baseline', gap: 4 }}><span style={{ color: '#f97316' }}>JJ</span><span style={{ color: '#0f172a' }}>Nexus</span></span>
         </Link>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
           <Link href="/" style={{ color: '#475569', textDecoration: 'none', fontSize: 14 }}>Home</Link>
@@ -196,9 +196,9 @@ export default function PricingPage() {
         <div style={{ display: 'flex', justifyContent: 'center', gap: 32, marginBottom: 20 }}>
           <Link href="/" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Home</Link>
           <Link href="/login" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Sign In</Link>
-          <a href="mailto:hello@radhaai.com" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Contact</a>
+          <a href="mailto:hello@jjnexus.com" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none' }}>Contact</a>
         </div>
-        <p style={{ fontSize: 12, color: '#94a3b8' }}>© 2026 Radha AI. All rights reserved.</p>
+        <p style={{ fontSize: 12, color: '#94a3b8' }}>© 2026 JJ Nexus. All rights reserved.</p>
       </footer>
     </div>
   );

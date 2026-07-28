@@ -1,5 +1,5 @@
 /**
- * Radha AI — Channel Provider Registry
+ * JJ Nexus — Channel Provider Registry
  * Defines all supported OTA providers with metadata.
  */
 

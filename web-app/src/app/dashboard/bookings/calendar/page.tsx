@@ -98,8 +98,16 @@ export default function BookingCalendar() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [fetchedRoomTypes, setFetchedRoomTypes] = useState<any[]>([]);
 
-  // Removed scrollTop state to prevent synchronous full-page re-renders on scroll
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {};
+  const [scrollTop, setScrollTop] = useState<number>(0);
+  const scrollRafRef = React.useRef<number | null>(null);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const targetScrollTop = e.currentTarget.scrollTop;
+    if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    scrollRafRef.current = requestAnimationFrame(() => {
+      setScrollTop(targetScrollTop);
+    });
+  };
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [roomBlocks, setRoomBlocks] = useState<RoomBlock[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1078,9 +1086,9 @@ export default function BookingCalendar() {
               </div>
             ) : (
               (() => {
-                const currentScrollTop = containerRef.current?.scrollTop || 0;
-                const visibleStartIdx = Math.max(0, Math.floor(currentScrollTop / rowHeight) - 2);
-                const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((currentScrollTop + 600) / rowHeight) + 2);
+                const viewportHeight = containerRef.current?.clientHeight || 600;
+                const visibleStartIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - 3);
+                const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((scrollTop + viewportHeight) / rowHeight) + 3);
                 return filteredRooms.slice(visibleStartIdx, visibleEndIdx).map((room, sliceIdx) => {
                   const roomIndex = visibleStartIdx + sliceIdx;
                   return (
@@ -1884,9 +1892,13 @@ export default function BookingCalendar() {
                       onChange={(e) => handleRoomTypeChange(e.target.value)}
                       className="w-full bg-neutral-50 dark:bg-neutral-900 text-sm border border-neutral-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     >
-                      {derivedRoomTypes.map((type) => (
-                        <option key={type.id} value={type.id}>{type.name}</option>
-                      ))}
+                      {derivedRoomTypes.length === 0 ? (
+                        <option value="">No Room Types Available</option>
+                      ) : (
+                        derivedRoomTypes.map((type) => (
+                          <option key={type.id} value={type.id}>{type.name}</option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div className="space-y-1.5">

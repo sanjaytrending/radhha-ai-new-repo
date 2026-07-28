@@ -16,7 +16,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Check local storage or preference on mount
-    const savedTheme = localStorage.getItem('radha_theme') as Theme | null;
+    const savedTheme = localStorage.getItem('jjnexus_theme') as Theme | null;
     const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     
     const initialTheme = savedTheme || (systemPrefersDark ? 'dark' : 'light');
@@ -35,7 +35,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
     
     setTheme(newTheme);
-    localStorage.setItem('radha_theme', newTheme);
+    localStorage.setItem('jjnexus_theme', newTheme);
 
     if (newTheme === 'dark') {
       root.classList.add('dark');

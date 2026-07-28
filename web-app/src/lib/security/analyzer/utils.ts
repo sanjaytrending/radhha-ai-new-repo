@@ -102,24 +102,24 @@ export function getGitInfo(repoRoot: string): { branch: string; commit: string }
 }
 
 /**
- * Check if a file is suppressed with `// radha-ignore-file`.
+ * Check if a file is suppressed with `// jjnexus-ignore-file`.
  * Must appear in the first 5 lines of the file.
  */
 export function isFileIgnored(lines: string[]): boolean {
   const headLines = lines.slice(0, 10);
-  return headLines.some(line => /\/\/\s*radha-ignore-file/.test(line));
+  return headLines.some(line => /\/\/\s*(radha|jjnexus)-ignore-file/.test(line));
 }
 
 /**
- * Check if a specific line is suppressed with `// radha-ignore-next-line RULE_ID`.
+ * Check if a specific line is suppressed with `// jjnexus-ignore-next-line RULE_ID`.
  * Checks the line immediately above the finding.
  */
 export function isLineSuppressed(lines: string[], lineIndex: number, ruleId: string): boolean {
   if (lineIndex <= 0) return false;
   const prevLine = lines[lineIndex - 1];
   if (!prevLine) return false;
-  // Match: // radha-ignore-next-line RULE_ID  (or just the rule ID portion)
-  const pattern = new RegExp(`\\/\\/\\s*radha-ignore-next-line\\s+${escapeRegex(ruleId)}`, 'i');
+  // Match: // jjnexus-ignore-next-line RULE_ID or legacy // radha-ignore-next-line RULE_ID
+  const pattern = new RegExp(`\\/\\/\\s*(radha|jjnexus)-ignore-next-line\\s+${escapeRegex(ruleId)}`, 'i');
   return pattern.test(prevLine);
 }
 

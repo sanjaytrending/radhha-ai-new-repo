@@ -34,7 +34,7 @@ export function TopNav({
   const [showDevDebug, setShowDevDebug] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem('radha_show_dev_debug');
+    const stored = localStorage.getItem('jjnexus_show_dev_debug');
     if (stored === 'true') {
       setShowDevDebug(true);
     }
@@ -43,7 +43,7 @@ export function TopNav({
   const toggleDevDebug = () => {
     const nextVal = !showDevDebug;
     setShowDevDebug(nextVal);
-    localStorage.setItem('radha_show_dev_debug', String(nextVal));
+    localStorage.setItem('jjnexus_show_dev_debug', String(nextVal));
   };
 
   const providerColor = (provider: string) => {

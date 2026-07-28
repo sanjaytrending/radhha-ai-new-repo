@@ -3,7 +3,7 @@ import { hotelAuthOptions } from './auth';
 import { superAdminAuthOptions } from './auth-super-admin';
 
 /**
- * Radha AI — Centralized Authentication Guards
+ * JJ Nexus — Centralized Authentication Guards
  * 
  * These helpers ensure API routes use the correct NextAuth instance
  * for their portal context. This prevents cross-portal session leakage.

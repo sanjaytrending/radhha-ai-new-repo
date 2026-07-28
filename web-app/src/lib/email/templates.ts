@@ -1,5 +1,5 @@
 /**
- * Radha AI — Responsive HTML Email Templates
+ * JJ Nexus — Responsive HTML Email Templates
  * Inline CSS for maximum email client compatibility.
  */
 
@@ -55,16 +55,16 @@ function baseWrapper(content: string): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radha AI</title>
+  <title>JJ Nexus</title>
 </head>
 <body style="${BASE_STYLE}">
   <div style="${CARD_STYLE}">
     <div style="text-align:center;margin-bottom:32px;">
-      <span style="font-size:24px;font-weight:800;background:linear-gradient(135deg,#6366f1,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-0.5px;">Radha AI</span>
+      <span style="font-size:24px;font-weight:800;background:linear-gradient(135deg,#f97316,#ea580c);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-0.5px;">JJ Nexus</span>
     </div>
     ${content}
     <div style="${FOOTER_STYLE}">
-      <p style="margin:0 0 4px 0;">This email was sent by Radha AI Hotel Management Platform.</p>
+      <p style="margin:0 0 4px 0;">This email was sent by JJ Nexus Luxury Hotel Technology Platform.</p>
       <p style="margin:0;">If you did not request this, please ignore this email.</p>
     </div>
   </div>
@@ -81,7 +81,7 @@ export function passwordResetTemplate(data: {
 }): string {
   return baseWrapper(`
     <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Reset Your Password</h1>
-    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, we received a request to reset your Radha AI password.</p>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, we received a request to reset your JJ Nexus password.</p>
     <div style="text-align:center;">
       <a href="${data.resetUrl}" style="${BTN_STYLE}">Reset Password</a>
     </div>
@@ -101,7 +101,7 @@ export function emailVerificationTemplate(data: {
 }): string {
   return baseWrapper(`
     <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Verify Your Email</h1>
-    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, please verify your email address to activate your Radha AI account.</p>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, please verify your email address to activate your JJ Nexus account.</p>
     <div style="text-align:center;">
       <a href="${data.verifyUrl}" style="${BTN_STYLE}">Verify Email Address</a>
     </div>
@@ -163,7 +163,7 @@ export function onboardingWelcomeTemplate(data: {
   dashboardUrl: string;
 }): string {
   return baseWrapper(`
-    <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Welcome to Radha AI! 🚀</h1>
+    <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">Welcome to JJ Nexus! 🚀</h1>
     <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, congratulations on setting up your property <strong style="color:#e4e4ef;">${data.hotelName}</strong>.</p>
     <p style="color:#8a8a9a;font-size:14px;line-height:1.6;">Your property management system and AI bot are ready for use. You can now configure rooms, invite staff, connect WhatsApp, and manage bookings from your dashboard.</p>
     <div style="text-align:center;margin:32px 0;">
@@ -185,7 +185,7 @@ export function staffInvitationTemplate(data: {
 }): string {
   return baseWrapper(`
     <h1 style="color:#e4e4ef;font-size:22px;font-weight:700;margin:0 0 8px 0;">You've Been Invited! 👥</h1>
-    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, you have been invited to join the staff team at <strong style="color:#e4e4ef;">${data.hotelName}</strong> on the Radha AI platform.</p>
+    <p style="color:#8a8a9a;font-size:15px;margin:0 0 24px 0;">Hi ${data.name}, you have been invited to join the staff team at <strong style="color:#e4e4ef;">${data.hotelName}</strong> on the JJ Nexus platform.</p>
     <p style="color:#8a8a9a;font-size:14px;line-height:1.6;">To activate your account and set up your secure password, please click the link below within 24 hours.</p>
     <div style="text-align:center;margin:32px 0;">
       <a href="${data.setupUrl}" style="${BTN_STYLE}">Set Up Password</a>

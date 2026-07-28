@@ -9,7 +9,7 @@ import type { RateLimiter, RateLimitResult } from '../security/rate-limiter';
 import { logSecurityEvent } from '../security/audit';
 import crypto from 'crypto';
 
-const PREFIX = 'radha:rl:';
+const PREFIX = 'jjnexus:rl:';
 
 // Lua script to atomically prune old events, count active requests, and append new ones.
 const SLIDING_WINDOW_LUA = `

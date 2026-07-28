@@ -49,7 +49,7 @@ export default function ForgotPasswordPage() {
             fontSize: 28, fontWeight: 800, letterSpacing: '-0.5px',
             background: 'linear-gradient(135deg, #f97316, #ea580c)',
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-          }}>Radha AI</div>
+          }}>JJ Nexus</div>
           <p style={{ color: '#475569', fontSize: 14, marginTop: 8 }}>
             Recover your account password
           </p>

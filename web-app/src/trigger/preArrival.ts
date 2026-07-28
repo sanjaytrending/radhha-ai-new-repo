@@ -35,7 +35,7 @@ export const sendPreArrivalMessage = task({
       await saveMessage(
         payload.conversationId,
         "ai",
-        "Radha AI",
+        "JJ Nexus",
         msgText,
         null,
         {},

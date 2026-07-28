@@ -241,7 +241,7 @@ export function exportReportToExcel(report: any): string {
     <body>
       <table border="1">
         <tr style="background:#f4f4f5;font-weight:bold;">
-          <td colspan="2">Radha PMS Summary Report: ${report.report_type.toUpperCase()}</td>
+          <td colspan="2">JJ Nexus Summary Report: ${report.report_type.toUpperCase()}</td>
         </tr>
         <tr><td>Generated From</td><td>${report.generated_from}</td></tr>
         <tr><td>Generated To</td><td>${report.generated_to}</td></tr>
@@ -300,7 +300,7 @@ export function exportReportToPDF(report: any): Buffer {
     });
   }
 
-  const lines: string[] = ['Radha AI - PMS Summary Report', ''];
+  const lines: string[] = ['JJ Nexus - Summary Report', ''];
   rows.forEach(([k, v]) => lines.push(`${k}: ${v}`));
   lines.push('');
   lines.push(`Generated: ${new Date().toISOString()}`);
@@ -360,7 +360,7 @@ export function exportReportToPrintable(report: any): string {
         </style>
       </head>
       <body>
-        <div class="title">Radha Operations Summary (${report.report_type.toUpperCase()})</div>
+        <div class="title">JJ Nexus Operations Summary (${report.report_type.toUpperCase()})</div>
         <p>Period: ${report.generated_from} to ${report.generated_to}</p>
         <div class="grid">
           <div class="card"><div class="label">Gross Revenue</div><div class="value">$${data.total_revenue.toFixed(2)}</div></div>

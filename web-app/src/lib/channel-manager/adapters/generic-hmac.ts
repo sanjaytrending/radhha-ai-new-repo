@@ -1,5 +1,5 @@
 /**
- * Radha AI — Generic HMAC Provider Adapter
+ * JJ Nexus — Generic HMAC Provider Adapter
  * Used for Indian OTAs (MakeMyTrip, Goibibo, Yatra, Trip.com) that use HMAC-SHA256 auth.
  * Each provider can subclass this for custom payload parsing.
  */
