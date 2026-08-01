@@ -226,8 +226,8 @@ export async function executeAIAgent(
   }
 
   // Use hotel priority order if provided, otherwise default priority order:
-  // 1. Groq, 2. Gemini, 3. OpenAI, 4. Grok (xAI)
-  const defaultOrder = ['groq', 'gemini', 'openai', 'grok'];
+  // 1. Gemini, 2. OpenAI, 3. Groq, 4. Grok (xAI)
+  const defaultOrder = ['gemini', 'openai', 'groq', 'grok'];
   const finalOrder = (priorityOrder && priorityOrder.length > 0) ? priorityOrder : defaultOrder;
 
   const queue: Array<{

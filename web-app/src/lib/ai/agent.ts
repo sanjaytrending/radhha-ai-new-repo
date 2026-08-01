@@ -289,26 +289,131 @@ interface AgentConfig {
 }
 
 /**
- * Resolves the environment API key for a provider. Throws if not configured.
+ * Reads the raw API key for a single provider from environment variables.
+ * Returns empty string if not found — does NOT throw.
  */
-function resolveApiKey(provider: string): string {
-  let apiKey = '';
-  if (provider === 'openai') {
-    apiKey = process.env.OPENAI_API_KEY || '';
-    if (!apiKey || isPlaceholderKey(apiKey)) {
-      apiKey = process.env.OPENROUTER_API_KEY || '';
+function getProviderKey(provider: string): string {
+  if (provider === 'gemini') {
+    return process.env.GEMINI_API_KEY || '';
+  }
+  if (provider === 'openai' || provider === 'openrouter') {
+    // OpenRouter key is accepted as an OpenAI-compatible key
+    let key = process.env.OPENAI_API_KEY || '';
+    if (!key || isPlaceholderKey(key)) {
+      key = process.env.OPENROUTER_API_KEY || '';
     }
-  } else if (provider === 'gemini') {
-    apiKey = process.env.GEMINI_API_KEY || '';
-  } else if (provider === 'xai' || provider === 'grok') {
-    apiKey = process.env.XAI_API_KEY || '';
-  } else if (provider === 'groq') {
-    apiKey = process.env.GROQ_API_KEY || '';
+    return key;
   }
-  if (!apiKey || isPlaceholderKey(apiKey)) {
-    throw new Error(`API key for provider ${provider} is not configured in environment.`);
+  if (provider === 'groq') {
+    return process.env.GROQ_API_KEY || '';
   }
-  return apiKey;
+  if (provider === 'xai' || provider === 'grok') {
+    return process.env.XAI_API_KEY || '';
+  }
+  return '';
+}
+
+type AIProviderType = 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
+
+/**
+ * Production-priority order for provider fallback.
+ * If the hotel's configured provider has no key, we walk this list.
+ */
+const PROVIDER_PRIORITY: Array<{ provider: AIProviderType; model: string }> = [
+  { provider: 'gemini',    model: 'gemini-2.0-flash' },
+  { provider: 'openai',    model: 'gpt-4o' },           // uses OPENROUTER_API_KEY as fallback
+  { provider: 'groq',      model: 'llama-3.3-70b-versatile' },
+  { provider: 'xai',       model: 'grok-2-1212' },
+];
+
+
+export interface ResolvedProvider {
+  provider: AIProviderType;
+  model: string;
+  apiKey: string;
+  /** The provider the hotel was configured to use */
+  preferredProvider: string;
+  /** The model the hotel was configured to use */
+  preferredModel: string;
+  /** Why a fallback was used (null if preferred provider worked) */
+  fallbackReason: string | null;
+}
+
+/**
+ * Resolves the best available AI provider for a request.
+ *
+ * 1. If the hotel's configured provider has a valid API key → use it.
+ * 2. Otherwise, walk PROVIDER_PRIORITY to find the first provider with a valid key.
+ * 3. If NO provider has a key → throw one clear production error.
+ *
+ * Never returns an empty API key. Never bypasses security.
+ */
+function resolveProvider(configuredProvider: string, configuredModel: string): ResolvedProvider {
+  const preferredProvider = configuredProvider;
+  const preferredModel = configuredModel;
+
+  // 1. Try the configured provider first
+  const preferredKey = getProviderKey(configuredProvider);
+  if (preferredKey && !isPlaceholderKey(preferredKey)) {
+    logger.info({
+      type: 'ai_provider_resolved',
+      preferredProvider,
+      selectedProvider: configuredProvider,
+      model: configuredModel,
+      fallbackReason: null,
+    }, `AI provider resolved: using configured provider ${configuredProvider}`);
+    return {
+      provider: configuredProvider as AIProviderType,
+      model: configuredModel,
+      apiKey: preferredKey,
+      preferredProvider,
+      preferredModel,
+      fallbackReason: null,
+    };
+  }
+
+  // 2. Configured provider has no key — walk the priority list
+  const reason = `Configured provider "${configuredProvider}" has no valid API key`;
+  logger.warn({
+    type: 'ai_provider_fallback_start',
+    preferredProvider,
+    preferredModel,
+    reason,
+  }, reason);
+
+  for (const candidate of PROVIDER_PRIORITY) {
+    // Skip the already-failed configured provider
+    const candidateNorm = candidate.provider === 'grok' ? 'xai' : candidate.provider;
+    const configNorm = configuredProvider === 'grok' ? 'xai' : configuredProvider;
+    if (candidateNorm === configNorm) continue;
+
+    const key = getProviderKey(candidate.provider);
+    if (key && !isPlaceholderKey(key)) {
+      logger.info({
+        type: 'ai_provider_resolved',
+        preferredProvider,
+        selectedProvider: candidate.provider,
+        selectedModel: candidate.model,
+        fallbackReason: reason,
+      }, `AI provider fallback: ${configuredProvider} → ${candidate.provider}`);
+      return {
+        provider: candidate.provider,
+        model: candidate.model,
+        apiKey: key,
+        preferredProvider,
+        preferredModel,
+        fallbackReason: reason,
+      };
+    }
+  }
+
+  // 3. No providers available at all
+  const errorMsg =
+    `FATAL: No AI providers available. Configured provider "${configuredProvider}" has no key. ` +
+    `Checked fallback providers: ${PROVIDER_PRIORITY.map(p => p.provider).join(', ')}. ` +
+    `None have valid API keys. Set at least one of: GEMINI_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, XAI_API_KEY`;
+  logger.error({ type: 'ai_provider_none_available', preferredProvider }, errorMsg);
+  throw new Error(errorMsg);
 }
 
 /**
@@ -497,10 +602,17 @@ export async function runRadhaAgent(
     };
   }
 
-  // Resolve API Credentials
-  const provider = hotel.model_config.provider;
-  const modelName = hotel.model_config.model;
-  const apiKey = resolveApiKey(provider);
+  // Resolve the best available AI provider (auto-fallback if configured provider has no key)
+  const resolved = resolveProvider(hotel.model_config.provider, hotel.model_config.model);
+  const provider = resolved.provider;
+  const modelName = resolved.model;
+  const apiKey = resolved.apiKey;
+
+  if (resolved.fallbackReason) {
+    console.log(`[AI-TRACE] Provider fallback: ${resolved.preferredProvider} → ${resolved.provider} (${resolved.fallbackReason})`);
+  } else {
+    console.log(`[AI-TRACE] Using configured provider: ${resolved.provider}/${resolved.model}`);
+  }
   
   // Resolve model-aware dynamic token budgets
   const budgets = getModelTokenBudgets(modelName);
@@ -829,9 +941,11 @@ export async function synthesizeToolResults(
   // applied on the primary turn) before it is forwarded to the model.
   const safeGuestMessage = sanitizePromptInjection(guestMessage);
 
-  const provider = hotel.model_config.provider;
-  const modelName = hotel.model_config.model;
-  const apiKey = resolveApiKey(provider);
+  // Resolve the best available AI provider (auto-fallback if configured provider has no key)
+  const resolved = resolveProvider(hotel.model_config.provider, hotel.model_config.model);
+  const provider = resolved.provider;
+  const modelName = resolved.model;
+  const apiKey = resolved.apiKey;
 
   // Resolve model-aware dynamic token budgets
   const budgets = getModelTokenBudgets(modelName);

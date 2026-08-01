@@ -4,23 +4,25 @@ import fs from 'fs';
 import path from 'path';
 
 function loadEnv() {
-  const envPath = path.join(process.cwd(), '.env');
-  if (fs.existsSync(envPath)) {
-    const content = fs.readFileSync(envPath, 'utf8');
-    content.split('\n').forEach((line) => {
-      const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
-      if (match) {
-        const key = match[1];
-        let value = match[2] || '';
-        if (value.startsWith('"') && value.endsWith('"')) {
-          value = value.substring(1, value.length - 1);
-        } else if (value.startsWith("'") && value.endsWith("'")) {
-          value = value.substring(1, value.length - 1);
+  ['.env', '.env.local'].forEach((fileName) => {
+    const envPath = path.join(process.cwd(), fileName);
+    if (fs.existsSync(envPath)) {
+      const content = fs.readFileSync(envPath, 'utf8');
+      content.split('\n').forEach((line) => {
+        const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
+        if (match) {
+          const key = match[1];
+          let value = match[2] || '';
+          if (value.startsWith('"') && value.endsWith('"')) {
+            value = value.substring(1, value.length - 1);
+          } else if (value.startsWith("'") && value.endsWith("'")) {
+            value = value.substring(1, value.length - 1);
+          }
+          process.env[key] = value.trim();
         }
-        process.env[key] = value.trim();
-      }
-    });
-  }
+      });
+    }
+  });
 }
 
 loadEnv();
@@ -32,7 +34,10 @@ const connectionString = isLocal && rawConnectionString?.includes('radha_app:rad
   ? rawConnectionString.replace('radha_app:radha_secure_app_pass_2026', 'postgres:password')
   : (rawConnectionString || 'postgresql://postgres:password@localhost:5432/radha_ai');
 
-const pool = new Pool({ connectionString });
+const pool = new Pool({ 
+  connectionString,
+  ssl: isLocal ? false : { rejectUnauthorized: false }
+});
 
 function generateBookingReference(): string {
   const d = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -54,6 +59,21 @@ async function seed() {
     // 1. Seed Billing Plans
     console.log('[Seed] Seeding billing plans...');
     await client.query(`
+      CREATE TABLE IF NOT EXISTS billing_plans (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        plan_code VARCHAR(50) UNIQUE NOT NULL,
+        name VARCHAR(100) NOT NULL,
+        description TEXT,
+        category VARCHAR(50) DEFAULT 'hotel',
+        billing_cycle VARCHAR(20) DEFAULT 'monthly',
+        base_price NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+        currency VARCHAR(3) DEFAULT 'INR',
+        is_active BOOLEAN DEFAULT true,
+        sort_order INT DEFAULT 1,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      );
+
       INSERT INTO billing_plans (plan_code, name, description, category, billing_cycle, base_price, currency, is_active, sort_order)
       VALUES
         ('starter', 'Starter Plan', 'Basic hotel management', 'hotel', 'monthly', 4999.00, 'INR', true, 1),
@@ -62,7 +82,25 @@ async function seed() {
         ('enterprise', 'Enterprise Plan', 'Full enterprise suite', 'hotel', 'monthly', 49999.00, 'INR', true, 4),
         ('trial', 'Trial Plan', 'Trial plan for testing', 'hotel', 'monthly', 0.00, 'INR', true, 5)
       ON CONFLICT (plan_code) DO UPDATE
-      SET name = EXCLUDED.name, description = EXCLUDED.description, base_price = EXCLUDED.base_price, currency = EXCLUDED.currency
+      SET name = EXCLUDED.name, description = EXCLUDED.description, base_price = EXCLUDED.base_price, currency = EXCLUDED.currency;
+
+      ALTER TABLE plans ADD COLUMN IF NOT EXISTS plan_code VARCHAR(50);
+      ALTER TABLE plans ADD COLUMN IF NOT EXISTS description TEXT;
+      ALTER TABLE plans ADD COLUMN IF NOT EXISTS base_price NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE plans ADD COLUMN IF NOT EXISTS currency VARCHAR(3) DEFAULT 'INR';
+      ALTER TABLE plans ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT true;
+      ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_name_check;
+      DO $$
+      DECLARE r RECORD;
+      BEGIN
+          FOR r IN (SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'plans' AND is_nullable = 'NO' AND column_name NOT IN ('id', 'name')) LOOP
+              EXECUTE format('ALTER TABLE plans ALTER COLUMN %I DROP NOT NULL', r.column_name);
+          END LOOP;
+      END $$;
+
+      INSERT INTO plans (id, plan_code, name, description, base_price, currency, is_active)
+      SELECT id, plan_code, name, description, base_price, currency, is_active FROM billing_plans
+      ON CONFLICT DO NOTHING;
     `);
 
     // 2. Insert 5 Hotels
@@ -224,8 +262,42 @@ async function seed() {
       }
     }
 
-    // 4. Seed Subscriptions & Invoices for the 5 Hotels
+    // 4. Seed Subscriptions & Invoices for all 5 hotels
     console.log('[Seed] Seeding subscriptions and invoices...');
+    await client.query(`
+      ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_status_check;
+      ALTER TABLE subscriptions ALTER COLUMN trial_ends_at DROP NOT NULL;
+      ALTER TABLE subscriptions ALTER COLUMN plan_id DROP NOT NULL;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS auto_renew BOOLEAN DEFAULT true;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMPTZ;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'credit_card';
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS trial_start TIMESTAMPTZ;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS trial_end TIMESTAMPTZ;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS current_period_start TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
+      ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS current_period_end TIMESTAMPTZ DEFAULT (CURRENT_TIMESTAMP + INTERVAL '30 days');
+
+      ALTER TABLE invoices ALTER COLUMN amount DROP NOT NULL;
+      DO $$
+      DECLARE r RECORD;
+      BEGIN
+          FOR r IN (SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'invoices' AND is_nullable = 'NO' AND column_name NOT IN ('id', 'hotel_id')) LOOP
+              EXECUTE format('ALTER TABLE invoices ALTER COLUMN %I DROP NOT NULL', r.column_name);
+          END LOOP;
+      END $$;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS subscription_id UUID;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS invoice_number VARCHAR(50);
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS billing_reason VARCHAR(50);
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS currency VARCHAR(3) DEFAULT 'INR';
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS total NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_paid NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS amount_due NUMERIC(12,2) DEFAULT 0.00;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS due_date TIMESTAMPTZ;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+      ALTER TABLE invoices ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'credit_card';
+    `);
     for (const h of hotels) {
       // Find corresponding billing plan
       const planRes = await client.query('SELECT id, base_price FROM billing_plans WHERE plan_code = $1', [h.plan]);
