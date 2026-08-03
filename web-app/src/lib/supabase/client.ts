@@ -7,8 +7,20 @@ const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Check if credentials are placeholders or invalid
-const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('real-supabase-project-id') || supabaseUrl.includes('mock.supabase.co') || supabaseUrl.includes('your-project.supabase.co');
-const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key' || supabaseKey.includes('configured-for-production-real');
+const isPlaceholderUrl = !supabaseUrl || 
+  supabaseUrl.includes('your-') || 
+  supabaseUrl.includes('placeholder') || 
+  supabaseUrl.includes('mock') || 
+  supabaseUrl.includes('real-supabase') ||
+  !supabaseUrl.startsWith('https://');
+
+const isPlaceholderKey = !supabaseKey || 
+  supabaseKey.includes('placeholder') || 
+  supabaseKey.includes('configured-for-production') || 
+  supabaseKey === 'mock-key' ||
+  !supabaseKey.startsWith('ey') ||
+  supabaseKey.length < 50;
+
 const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 
 // In production, Supabase must be configured — local filesystem is ephemeral on Vercel.
