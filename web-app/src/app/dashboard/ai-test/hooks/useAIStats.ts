@@ -21,8 +21,9 @@ export function useAIStats(hotelId: string | undefined): UseAIStatsReturn {
     const thisFetch = ++fetchRef.current;
 
     try {
-      const res = await fetch('/api/dashboard/ai-usage');
+      const res = await fetch('/api/dashboard/ai-health');
       const data = await res.json();
+      console.log('[AI Status Frontend]', res.status, data);
       if (thisFetch === fetchRef.current) {
         if (data.success) {
           setStats(data.data);
@@ -32,6 +33,7 @@ export function useAIStats(hotelId: string | undefined): UseAIStatsReturn {
         }
       }
     } catch (err: any) {
+      console.error('[AI Status Frontend Error]', err);
       if (thisFetch === fetchRef.current) {
         setError(err.message || 'Failed to fetch AI stats');
       }

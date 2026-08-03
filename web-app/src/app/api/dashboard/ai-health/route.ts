@@ -58,6 +58,14 @@ export async function GET() {
       ? Number(((metrics.failed_requests / metrics.total_requests) * 100).toFixed(2))
       : 0;
 
+    console.log('[AI Status Backend]', {
+      provider: activeProvider,
+      connected: true,
+      lastError: metrics.last_failure,
+      latency: metrics.avg_response_time,
+      dailyRequests: metrics.total_requests
+    });
+
     return NextResponse.json({
       success: true,
       data: {

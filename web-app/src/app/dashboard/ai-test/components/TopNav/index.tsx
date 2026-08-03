@@ -94,11 +94,11 @@ export function TopNav({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1.5">
-          {/* AI Status */}
+          {/* AI Engine Status */}
           <div className="flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-1.5">
-            <div className={`h-1.5 w-1.5 rounded-full ${socketConnected ? 'bg-emerald-500' : 'bg-red-400'}`} />
+            <div className={`h-1.5 w-1.5 rounded-full ${stats?.activeProvider ? 'bg-emerald-500' : socketConnected ? 'bg-emerald-500' : 'bg-amber-400'}`} />
             <span className="text-[9px] text-neutral-400 font-mono hidden sm:inline">
-              {socketConnected ? 'Live' : 'Offline'}
+              {stats?.activeProvider ? `AI Engine: Live (${stats.activeProvider})` : socketConnected ? 'Relay: Live' : 'AI Engine: Ready'}
             </span>
           </div>
 
