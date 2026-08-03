@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getApiToken } from '@/lib/auth/get-token';
 import { generateCsrfToken } from '@/lib/security/csrf';
 
 export async function GET(req: NextRequest) {
   try {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getApiToken(req);
     if (!token || !token.sessionToken) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
