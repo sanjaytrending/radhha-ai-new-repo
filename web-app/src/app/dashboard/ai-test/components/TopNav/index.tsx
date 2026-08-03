@@ -69,8 +69,8 @@ export function TopNav({
   };
 
   return (
-    <>
-      <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 px-4 md:px-6 py-2.5 bg-white dark:bg-neutral-950 shrink-0">
+    <div className="w-full flex flex-col shrink-0 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950">
+      <div className="flex items-center justify-between px-4 md:px-6 py-2.5">
         {/* Left: Hotel Info */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -197,6 +197,6 @@ export function TopNav({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
