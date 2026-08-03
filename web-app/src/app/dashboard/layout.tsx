@@ -180,12 +180,13 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
     }
   }, [status, router]);
 
-  // Safety fallback: if session fetch hangs for over 3 seconds, redirect to /login
+  // Safety fallback: only redirect if session fetch hangs for >15s (covers cold starts on Vercel).
+  // The unauthenticated handler above already covers the normal no-session case.
   useEffect(() => {
     if (status === 'loading') {
       const timer = setTimeout(() => {
         router.replace('/login');
-      }, 3000);
+      }, 15000);
       return () => clearTimeout(timer);
     }
   }, [status, router]);

@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     }
 
     if (userRes.rowCount === 0) {
-      return NextResponse.json({ error: 'Invalid Email' }, { status: 401 });
+      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
     }
 
     const user = userRes.rows[0];

@@ -435,9 +435,7 @@ export async function middleware(req: NextRequest) {
     
     const scriptSrc = isDev
       ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com`
-      : isPublicPage
-        ? `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com`
-        : `script-src 'self' 'nonce-${nonce}' https://checkout.razorpay.com`;
+      : `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com`;
 
     const cspHeaderValue = [
       `default-src 'self'`,

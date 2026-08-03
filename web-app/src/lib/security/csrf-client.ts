@@ -80,13 +80,10 @@ export async function csrfFetch(url: string, options: RequestInit = {}): Promise
         response = await fetch(url, options);
       } catch (refreshErr) {
         console.error('[CSRF Client] CSRF token refresh/retry failed:', refreshErr);
-        if (typeof window !== 'undefined') {
-          window.location.href = '/login?error=SessionExpired';
-        }
-        throw new Error('Session expired or CSRF token invalid. Redirecting to login.');
+        throw new Error('CSRF token refresh failed. Please check network connectivity.');
       }
 
-      // If the retried request still returns a 403, and it's a CSRF error, fail and redirect
+      // If the retried request still returns a 403, and it's a CSRF error, fail gracefully
       if (response.status === 403) {
         const retryClone = response.clone();
         let stillCsrfError = false;
@@ -99,10 +96,7 @@ export async function csrfFetch(url: string, options: RequestInit = {}): Promise
 
         if (stillCsrfError) {
           console.error('[CSRF Client] CSRF error persisted after token refresh retry.');
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login?error=SessionExpired';
-          }
-          throw new Error('CSRF validation failed after refresh. Redirecting to login.');
+          throw new Error('CSRF validation failed after refresh.');
         }
       }
     }

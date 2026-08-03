@@ -130,26 +130,37 @@ export async function uploadMediaToSupabase(
     if (isSupabaseConfigInvalid) {
       throw new Error('Configuration Error: Supabase URL or Service Role Key is missing or invalid.');
     }
-    const { data, error } = await rawSupabaseClient.storage
-      .from(bucketName)
-      .upload(filePath, fileBuffer, {
-        contentType,
-        upsert: true,
-      });
+    try {
+      const { data, error } = await rawSupabaseClient.storage
+        .from(bucketName)
+        .upload(filePath, fileBuffer, {
+          contentType,
+          upsert: true,
+        });
 
-    if (error) {
-      console.error('[Supabase Storage Upload Failure]:', error);
-      throw new Error(`Supabase Storage upload failed: ${error.message}`);
+      if (error) {
+        console.error('[Supabase Storage Upload Failure]:', error);
+        throw new Error(`Supabase Storage upload failed: ${error.message}`);
+      }
+
+      const { data: urlData } = rawSupabaseClient.storage
+        .from(bucketName)
+        .getPublicUrl(filePath);
+
+      return {
+        publicUrl: urlData.publicUrl,
+        path: data.path,
+      };
+    } catch (uploadErr: any) {
+      console.error('[Supabase Storage Exception]:', uploadErr);
+      const isFetchFailed = uploadErr?.message?.includes('fetch failed') || uploadErr?.cause?.code === 'ENOTFOUND';
+      if (isFetchFailed) {
+        throw new Error(
+          'Supabase Storage is unreachable. Please verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables.'
+        );
+      }
+      throw uploadErr;
     }
-
-    const { data: urlData } = rawSupabaseClient.storage
-      .from(bucketName)
-      .getPublicUrl(filePath);
-
-    return {
-      publicUrl: urlData.publicUrl,
-      path: data.path,
-    };
   }
 
   // Local Storage
