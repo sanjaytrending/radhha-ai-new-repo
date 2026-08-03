@@ -136,6 +136,13 @@ export async function middleware(req: NextRequest) {
     cookieName: cookieNameStr
   });
 
+  if (!token) {
+    token = await getToken({
+      req,
+      secret: process.env.NEXTAUTH_SECRET
+    });
+  }
+
   if (!token && isSuperAdminPath) {
     const hotelTokenFallback = await getToken({
       req,
