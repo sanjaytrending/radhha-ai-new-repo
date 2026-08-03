@@ -225,7 +225,7 @@ export async function middleware(req: NextRequest) {
     pathname === '/onboarding' ||
     pathname === '/widget' ||
     pathname.startsWith('/api/widget') ||
-    pathname === '/api/health' ||
+    pathname.startsWith('/api/health') ||
     pathname === '/api/chat/message' ||
     pathname === '/api/chat/messages' ||
     pathname === '/api/csrf' ||
