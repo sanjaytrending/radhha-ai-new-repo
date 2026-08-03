@@ -63,6 +63,7 @@ export interface Category {
 
 export interface AIStats {
   provider: string;
+  activeProvider?: string;
   model: string;
   provider_priority: string[];
   daily_tokens: number;
