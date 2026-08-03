@@ -126,21 +126,25 @@ export default function DashboardOverview() {
       // Skip if tab is hidden to avoid unnecessary DB queries
       if (document.visibilityState === 'hidden') return;
       try {
+        const fetchOpts = { signal: AbortSignal.timeout(5000) };
         const [statsRes, healthRes, auditRes] = await Promise.all([
-          fetch(`/api/dashboard/stats?hotel_id=${hotelId}`),
-          fetch(`/api/dashboard/health?hotel_id=${hotelId}`),
-          fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`)
+          fetch(`/api/dashboard/stats?hotel_id=${hotelId}`, fetchOpts).catch(() => null),
+          fetch(`/api/dashboard/health?hotel_id=${hotelId}`, fetchOpts).catch(() => null),
+          fetch(`/api/dashboard/audit-logs?hotel_id=${hotelId}`, fetchOpts).catch(() => null)
         ]);
 
-        const [statsData, healthData, auditData] = await Promise.all([
-          statsRes.json(),
-          healthRes.json(),
-          auditRes.json()
-        ]);
-
-        if (statsData.success) setStats(statsData.stats);
-        if (healthData.success) setHealth(healthData.health);
-        if (auditData.success) setAuditLogs(auditData.audit_logs);
+        if (statsRes?.ok) {
+          const statsData = await statsRes.json().catch(() => null);
+          if (statsData?.success) setStats(statsData.stats);
+        }
+        if (healthRes?.ok) {
+          const healthData = await healthRes.json().catch(() => null);
+          if (healthData?.success) setHealth(healthData.health);
+        }
+        if (auditRes?.ok) {
+          const auditData = await auditRes.json().catch(() => null);
+          if (auditData?.success) setAuditLogs(auditData.audit_logs);
+        }
       } catch (err) {
         console.error('[Dashboard Ingest Failed]:', err);
       } finally {
