@@ -281,11 +281,18 @@ export async function executeAIAgent(
   const targetProvider = provider === 'grok' ? 'xai' : provider;
   const filteredQueue = queue.filter(q => q.provider !== targetProvider);
 
-  if (apiKey) {
+  const resolvedApiKey = apiKey || (
+    targetProvider === 'gemini' ? geminiApiKey :
+    targetProvider === 'openai' ? openaiApiKey :
+    targetProvider === 'groq' ? groqApiKey :
+    targetProvider === 'xai' ? grokApiKey : ''
+  );
+
+  if (resolvedApiKey && !isPlaceholderKey(resolvedApiKey)) {
     filteredQueue.unshift({
       provider: targetProvider,
       model,
-      apiKey
+      apiKey: resolvedApiKey
     });
   }
 
