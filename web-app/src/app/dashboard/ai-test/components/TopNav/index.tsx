@@ -46,8 +46,8 @@ export function TopNav({
     localStorage.setItem('jjnexus_show_dev_debug', String(nextVal));
   };
 
-  const providerColor = (provider: string) => {
-    switch (provider.toLowerCase()) {
+  const providerColor = (provider?: string) => {
+    switch ((provider || '').toLowerCase()) {
       case 'groq': return 'text-orange-500 bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/50';
       case 'gemini': return 'text-blue-500 bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/50';
       case 'openai': return 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/50';
@@ -57,8 +57,8 @@ export function TopNav({
     }
   };
 
-  const providerIcon = (provider: string) => {
-    switch (provider.toLowerCase()) {
+  const providerIcon = (provider?: string) => {
+    switch ((provider || '').toLowerCase()) {
       case 'groq': return '⚡';
       case 'gemini': return '🔵';
       case 'openai': return '🟢';
