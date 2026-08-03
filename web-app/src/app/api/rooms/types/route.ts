@@ -93,6 +93,11 @@ export async function GET(req: Request) {
         file_count: storageConfigured ? fileCount : null,
         max_bytes: storageConfigured ? 100 * 1024 * 1024 : null
       }
+    }, {
+      headers: {
+        // Room types change infrequently — cache at Vercel edge for 60s
+        'Cache-Control': 's-maxage=60, stale-while-revalidate=120',
+      },
     });
   } catch (error: any) {
     console.error('[GET Room Types Error]:', error);

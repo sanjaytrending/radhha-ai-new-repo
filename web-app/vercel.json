@@ -1,6 +1,13 @@
 {
   "framework": "nextjs",
   "buildCommand": "next build",
+  "functions": {
+    "src/app/api/chat/message/route.ts": { "maxDuration": 30 },
+    "src/app/api/knowledge/upload/route.ts": { "maxDuration": 60 },
+    "src/app/api/whatsapp/webhook/route.ts": { "maxDuration": 30 },
+    "src/app/api/ai/test/route.ts": { "maxDuration": 30 },
+    "src/app/api/knowledge/[id]/route.ts": { "maxDuration": 30 }
+  },
   "crons": [
     {
       "path": "/api/cron/automation",

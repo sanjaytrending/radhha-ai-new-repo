@@ -552,56 +552,6 @@ export async function runRadhaAgent(
   // already carries a guard; this closes the remaining untreated vector.
   const safeGuestMessage = sanitizePromptInjection(guestMessage);
 
-  const isPhotoRequest = lowerMsg.includes('deluxe') && (lowerMsg.includes('photo') || lowerMsg.includes('image') || lowerMsg.includes('pic') || lowerMsg.includes('view') || lowerMsg.includes('show'));
-  const isDevMockMode = process.env.WHATSAPP_DEV_MODE === 'true';
-
-  if (isDevMockMode && isPhotoRequest) {
-    logger.info('Dev mock mode: Intercepted room photo request, returning mock send_room_photos tool call');
-    const mockText = "Here are the photos of our Deluxe Room.";
-    
-    // Save the AI message text to the database if it exists
-    let savedMessageId: string | null = null;
-    let savedMessage: Message | undefined;
-    if (mockText.trim()) {
-      const savedMsg = await saveMessage(
-        conversation.id,
-        'ai',
-        'JJ Nexus',
-        mockText,
-        null,
-        { prompt_tokens: 10, completion_tokens: 20, cost: 0.0001 }
-      );
-      savedMessageId = savedMsg.id;
-      savedMessage = savedMsg;
-    }
-
-    await logAITokenUsage(
-      hotel.id,
-      conversation.id,
-      savedMessageId,
-      hotel.model_config.provider,
-      hotel.model_config.model,
-      10,
-      20,
-      0.0001
-    );
-
-    return {
-      text: mockText,
-      toolCalls: [
-        {
-          id: 'call_mock_send_room_photos_12345',
-          type: 'function',
-          name: 'send_room_photos',
-          arguments: {
-            room_type_name: 'Deluxe'
-          }
-        }
-      ],
-      savedMessage
-    };
-  }
-
   // Resolve the best available AI provider (auto-fallback if configured provider has no key)
   const resolved = resolveProvider(hotel.model_config.provider, hotel.model_config.model);
   const provider = resolved.provider;

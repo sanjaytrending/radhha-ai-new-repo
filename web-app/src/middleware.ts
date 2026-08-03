@@ -481,6 +481,14 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|images|favicon.ico).*)',
+    /*
+     * Match all request paths EXCEPT:
+     * - _next/static (static chunks, JS, CSS bundles)
+     * - _next/image (image optimization)
+     * - favicon.ico, robots.txt, sitemap.xml
+     * - Static file extensions (fonts, images, uploads)
+     * This ensures the 18 KB middleware only runs on real page/API requests.
+     */
+    '/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|uploads/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|otf|eot|css|js|map)$).*)',
   ],
 };

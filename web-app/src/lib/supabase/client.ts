@@ -7,15 +7,25 @@ const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Check if credentials are placeholders or invalid
-const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('real-supabase-project-id') || supabaseUrl.includes('mock.supabase.co');
+const isPlaceholderUrl = !supabaseUrl || supabaseUrl.includes('real-supabase-project-id') || supabaseUrl.includes('mock.supabase.co') || supabaseUrl.includes('your-project.supabase.co');
 const isPlaceholderKey = !supabaseKey || supabaseKey === 'mock-key' || supabaseKey.includes('configured-for-production-real');
 const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 
-// Automatically use Supabase in production if configuration is valid.
-// In production with invalid config, fall back to local storage to prevent failures.
-const storageProvider = (isProduction && !isSupabaseConfigInvalid)
-  ? 'supabase'
-  : 'local';
+// In production, Supabase must be configured — local filesystem is ephemeral on Vercel.
+// In development, fall back to public/uploads gracefully.
+const storageProvider = (!isSupabaseConfigInvalid) ? 'supabase' : 'local';
+
+if (isProduction && storageProvider === 'local') {
+  console.error(
+    '[Supabase Storage] CRITICAL: Running in production with local file storage fallback. ' +
+    'Files uploaded will be lost on next Vercel deployment. ' +
+    'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel environment variables.'
+  );
+}
+
+if (!isProduction && storageProvider === 'local') {
+  console.log('[Supabase Storage] Dev mode: using local public/uploads storage (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY for cloud storage).');
+}
 
 // Local storage helper functions
 const localStorageHelper = {

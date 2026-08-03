@@ -1,4 +1,7 @@
 import { NextResponse, after } from 'next/server';
+// Extend Vercel serverless function timeout to 30s so the AI pipeline
+// (embedding → LLM → DB save) completes without being killed.
+export const maxDuration = 30;
 import { db } from '@/lib/db/client';
 import {
   saveMessage,

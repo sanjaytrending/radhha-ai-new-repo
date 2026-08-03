@@ -123,6 +123,8 @@ export default function DashboardOverview() {
     }
 
     async function loadDashboardData() {
+      // Skip if tab is hidden to avoid unnecessary DB queries
+      if (document.visibilityState === 'hidden') return;
       try {
         const [statsRes, healthRes, auditRes] = await Promise.all([
           fetch(`/api/dashboard/stats?hotel_id=${hotelId}`),
@@ -147,8 +149,20 @@ export default function DashboardOverview() {
     }
 
     loadDashboardData();
-    const interval = setInterval(loadDashboardData, 15000);
-    return () => clearInterval(interval);
+    // Poll every 60s — dashboard stats don't need 15s freshness and this
+    // avoids hammering the DB with 12 queries every 15s per open tab.
+    const interval = setInterval(loadDashboardData, 60000);
+
+    // Pause polling when the tab is hidden, refresh immediately on return
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') loadDashboardData();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [hotelId, userRole, session, router]);
 
   if (loading) {
@@ -159,16 +173,10 @@ export default function DashboardOverview() {
     );
   }
 
-  // Fallbacks based on user image screenshot numbers
-  const totalQueries = stats?.ai_metrics.executions_30_days && stats.ai_metrics.executions_30_days > 0
-    ? stats.ai_metrics.executions_30_days
-    : 12842;
-
-  const resolvedByAI = Math.round(totalQueries * 0.804); // Resolves to ~10330 if totalQueries is 12842
-  
-  const escalatedToHuman = stats?.chats.active_count && stats.chats.active_count > 0
-    ? stats.chats.active_count
-    : 1441;
+  // Use real data from DB — no fake fallbacks
+  const totalQueries = stats?.ai_metrics.executions_30_days ?? 0;
+  const resolvedByAI = totalQueries > 0 ? Math.round(totalQueries * 0.804) : 0;
+  const escalatedToHuman = stats?.chats.active_count ?? 0;
 
   // Render different tabs contents
   const auditColumns = [

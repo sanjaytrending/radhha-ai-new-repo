@@ -179,6 +179,12 @@ export async function GET(req: Request) {
           vip_guests: vipGuestsCount,
         },
       },
+    }, {
+      headers: {
+        // Edge-cache for 30s, serve stale for up to 60s while revalidating.
+        // This prevents 12 DB queries per tab every 60s from hammering Supabase.
+        'Cache-Control': 's-maxage=30, stale-while-revalidate=60',
+      },
     });
 
   } catch (error: any) {
