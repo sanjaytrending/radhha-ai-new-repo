@@ -1,0 +1,87 @@
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+import { Pool } from 'pg';
+import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import path from 'path';
+
+function loadEnv() {
+  const envPath = path.join(process.cwd(), '.env.local');
+  if (fs.existsSync(envPath)) {
+    const content = fs.readFileSync(envPath, 'utf8');
+    content.split('\n').forEach((line) => {
+      const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
+      if (match) {
+        const key = match[1];
+        let value = match[2] || '';
+        if (value.startsWith('"') && value.endsWith('"')) {
+          value = value.substring(1, value.length - 1);
+        } else if (value.startsWith("'") && value.endsWith("'")) {
+          value = value.substring(1, value.length - 1);
+        }
+        process.env[key] = value.trim();
+      }
+    });
+  }
+}
+
+loadEnv();
+
+
+const DATABASE_URL = process.env.DATABASE_URL || process.env.DIRECT_URL || process.env.SUPABASE_DB_URL;
+
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+async function main() {
+  const client = await pool.connect();
+  try {
+    const defaultPassword = 'TestP@ss164!';
+    const passwordHash = bcrypt.hashSync(defaultPassword, 10);
+
+    // 1. Ensure Super Admin exists & set password
+    const superAdminEmail = 'admin@radha.ai';
+    const saCheck = await client.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [superAdminEmail]);
+    if (saCheck.rowCount === 0) {
+      await client.query(`
+        INSERT INTO users (id, email, password_hash, role, email_verified, name)
+        VALUES ('33333333-3333-3333-3333-333333333333', $1, $2, 'Super Admin', true, 'Super Admin')
+      `, [superAdminEmail, passwordHash]);
+      console.log(`Created Super Admin: ${superAdminEmail}`);
+    } else {
+      await client.query('UPDATE users SET password_hash = $1, email_verified = true WHERE LOWER(email) = LOWER($2)', [passwordHash, superAdminEmail]);
+      console.log(`Updated Super Admin password: ${superAdminEmail}`);
+    }
+
+    // 2. Ensure Hotel Admin exists & set password
+    const hotelAdminEmail = 'admin@hotel.com';
+    const hotelRes = await client.query('SELECT id FROM hotels ORDER BY created_at ASC LIMIT 1');
+    const hotelId = hotelRes.rows[0]?.id || '11111111-1111-1111-1111-111111111111';
+
+    const haCheck = await client.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [hotelAdminEmail]);
+    if (haCheck.rowCount === 0) {
+      await client.query(`
+        INSERT INTO users (id, email, password_hash, role, hotel_id, email_verified, name)
+        VALUES ('22222222-2222-2222-2222-222222222222', $1, $2, 'Hotel Admin', $3, true, 'Hotel Admin')
+      `, [hotelAdminEmail, passwordHash, hotelId]);
+      console.log(`Created Hotel Admin: ${hotelAdminEmail}`);
+    } else {
+      await client.query('UPDATE users SET password_hash = $1, email_verified = true WHERE LOWER(email) = LOWER($2)', [passwordHash, hotelAdminEmail]);
+      console.log(`Updated Hotel Admin password: ${hotelAdminEmail}`);
+    }
+
+    // 3. Also update hoteladmin@radha.ai as alternative Hotel Admin
+    await client.query('UPDATE users SET password_hash = $1, email_verified = true WHERE LOWER(email) = LOWER($2)', [passwordHash, 'hoteladmin@radha.ai']);
+
+    console.log('\n✅ Accounts ready!');
+  } catch (err: any) {
+    console.error('Error setting up admin credentials:', err.message);
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+main();

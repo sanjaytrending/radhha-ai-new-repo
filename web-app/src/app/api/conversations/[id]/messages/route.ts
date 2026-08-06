@@ -1,4 +1,7 @@
 import { NextResponse, after } from 'next/server';
+// Extend Vercel serverless function timeout to 30s so the AI pipeline
+// (embedding → LLM → DB save) completes without being killed.
+export const maxDuration = 30;
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db/client';
@@ -8,10 +11,12 @@ import { getContext } from '@/lib/rag/services/retrieval';
 import { relaySocketEvent } from '@/lib/socket/relay';
 import { executeAIAgent } from '@/lib/ai/gateway';
 import { getConversationContext, setConversationContext } from '@/lib/redis/context';
+import { classifyIntent, executeStructuredQuery, RAG_RETRIEVAL_FLOOR } from '@/lib/ai/intent';
 import jwt from 'jsonwebtoken';
 
 // Helper to check if a string is a valid UUID
 const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 
 
 // Intent Classification via LLM
@@ -246,19 +251,10 @@ async function processAIResponse(
     } else if (lowerMsg === "show me pending payments" || lowerMsg === "pending payments") {
       classified = { intent: 'pending_payments', confidence: 1.0 };
     } else {
-      // Fallback to LLM intent classification
-      const llmClass = await classifyIntentWithLLM(guestMessage, hotel);
-      // Map basic LLM intent keys to our structured ones if matching
-      if (llmClass.intent === 'pricing/revenue') {
-        if (lowerMsg.includes('revenue') || lowerMsg.includes('sales')) {
-          classified = { intent: 'revenue', confidence: llmClass.confidence };
-        } else {
-          classified = { intent: 'occupancy', confidence: llmClass.confidence };
-        }
-      } else if (llmClass.intent === 'booking') {
-        classified = { intent: 'bookings_summary', confidence: llmClass.confidence };
-      } else {
-        classified = { intent: llmClass.intent, confidence: llmClass.confidence };
+      // Fast pattern-based intent classification
+      const fastIntent = classifyIntent(guestMessage);
+      if (fastIntent !== 'general') {
+        classified = { intent: fastIntent, confidence: 1.0 };
       }
     }
 
