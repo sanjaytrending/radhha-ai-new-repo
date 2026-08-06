@@ -33,13 +33,13 @@ interface OnboardingData {
 }
 
 const STEPS = [
-  { id: 1, title: 'Hotel Info', icon: '🏨', desc: 'Basic hotel details' },
-  { id: 2, title: 'Room Setup', icon: '🛏️', desc: 'Room types and pricing' },
-  { id: 3, title: 'Branding & AI', icon: '✨', desc: 'Persona & colors' },
-  { id: 4, title: 'WhatsApp', icon: '💬', desc: 'Connect WhatsApp' },
-  { id: 5, title: 'Knowledge Base', icon: '📚', desc: 'Upload documents' },
-  { id: 6, title: 'Staff Accounts', icon: '👥', desc: 'Invite team members' },
-  { id: 7, title: 'Review & Launch', icon: '🚀', desc: 'Final confirmation' },
+  { id: 1, title: 'Hotel Information', desc: 'Basic hotel details and admin credentials' },
+  { id: 2, title: 'Room Setup', desc: 'Room categories and base pricing' },
+  { id: 3, title: 'Branding & AI', desc: 'AI assistant persona and primary color' },
+  { id: 4, title: 'WhatsApp', desc: 'Connect Meta WhatsApp Business API' },
+  { id: 5, title: 'Knowledge Base', desc: 'Upload menus, policies, and hotel FAQs' },
+  { id: 6, title: 'Staff Accounts', desc: 'Invite team members and set permissions' },
+  { id: 7, title: 'Review & Launch', desc: 'Final confirmation and system activation' },
 ];
 
 const ROLE_OPTIONS = ['Hotel Admin', 'Manager', 'Receptionist', 'Staff'];
@@ -173,62 +173,143 @@ export default function OnboardingPage() {
   const removeStaff = (i: number) => update('staff', data.staff.filter((_, idx) => idx !== i));
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8f8fc', fontFamily: "'Inter', -apple-system, sans-serif" }}>
-      {/* Top Nav */}
-      <div style={{ background: '#fff', borderBottom: '1px solid #e5e5f0', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <div style={{ minHeight: '100vh', background: '#F9FAFB', fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+      {/* Enterprise Top Navigation */}
+      <header style={{ background: '#FFFFFF', borderBottom: '1px solid #E5E7EB', padding: '0 32px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
-          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: '#f97316', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
           </div>
-          <span style={{ fontWeight: 800, fontSize: 18, color: '#1a1a2e', letterSpacing: '-0.5px', display: 'flex', alignItems: 'baseline', gap: 4 }}><span style={{ color: '#f97316' }}>JJ</span><span>Nexus</span></span>
+          <span style={{ fontWeight: 800, fontSize: 18, color: '#111827', letterSpacing: '-0.4px' }}>
+            Hospitality<span style={{ color: '#f97316' }}>OS</span>
+          </span>
         </Link>
-        <div style={{ fontSize: 13, color: '#6b6b88' }}>
-          Already have an account? <Link href="/login" style={{ color: '#ea580c', fontWeight: 600, textDecoration: 'none' }}>Sign in</Link>
+        <div style={{ fontSize: 13, color: '#6B7280' }}>
+          Already registered? <Link href="/login" style={{ color: '#f97316', fontWeight: 600, textDecoration: 'none' }}>Sign in</Link>
         </div>
-      </div>
+      </header>
 
-      <div style={{ maxWidth: 960, margin: '0 auto', padding: '40px 24px' }}>
-        {/* Progress Header */}
-        <div style={{ textAlign: 'center', marginBottom: 40 }}>
-          <h1 style={{ fontSize: 28, fontWeight: 900, color: '#1a1a2e', letterSpacing: '-0.5px', marginBottom: 8 }}>Set up your hotel</h1>
-          <p style={{ color: '#6b6b88', fontSize: 15 }}>Complete these steps to get your AI hotel assistant live</p>
-        </div>
-
-        {/* Step Indicators */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 40, overflowX: 'auto', padding: '4px 0' }}>
-          {STEPS.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => step > s.id && setStep(s.id)}
-              style={{
-                flex: 1, minWidth: 80, padding: '10px 8px',
-                borderRadius: 12, border: 'none', cursor: step > s.id ? 'pointer' : 'default',
-                background: step === s.id ? 'linear-gradient(135deg, #f97316, #ea580c)' : step > s.id ? '#ffedd5' : '#fff',
-                boxShadow: step === s.id ? '0 4px 16px rgba(249,115,22,0.2)' : '0 1px 4px rgba(0,0,0,0.06)',
-                transition: 'all 0.2s',
-              }}
-            >
-              <div style={{ fontSize: 20, marginBottom: 4 }}>{step > s.id ? '✓' : s.icon}</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: step === s.id ? '#fff' : step > s.id ? '#ea580c' : '#9898b0', whiteSpace: 'nowrap' }}>{s.title}</div>
-            </button>
-          ))}
+      <main style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 24px' }}>
+        {/* Wizard Title Section */}
+        <div style={{ textAlign: 'center', marginBottom: 36 }}>
+          <h1 style={{ fontSize: 36, fontWeight: 800, color: '#111827', letterSpacing: '-0.8px', marginBottom: 8 }}>
+            Setup Your Hotel
+          </h1>
+          <p style={{ color: '#6B7280', fontSize: 15, fontWeight: 400 }}>
+            Complete these steps before launching your Hospitality OS.
+          </p>
         </div>
 
-        {/* Main Form Card */}
-        <div style={{ background: '#fff', borderRadius: 20, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: 40, marginBottom: 24 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
-            <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, #f97316, #ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
-              {STEPS[step - 1].icon}
-            </div>
+        {/* Enterprise Numbered Stepper (Stripe / Vercel / Linear Style) */}
+        <nav aria-label="Progress" style={{ marginBottom: 40, padding: '0 8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', position: 'relative' }}>
+            {STEPS.map((s, idx) => {
+              const isCompleted = step > s.id;
+              const isActive = step === s.id;
+              const isUpcoming = step < s.id;
+
+              return (
+                <React.Fragment key={s.id}>
+                  {/* Step Item */}
+                  <div
+                    onClick={() => isCompleted && setStep(s.id)}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      cursor: isCompleted ? 'pointer' : 'default',
+                      flex: '0 0 auto',
+                      zIndex: 2,
+                      userSelect: 'none',
+                    }}
+                  >
+                    {/* Circle Numbered Indicator */}
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14,
+                        fontWeight: 700,
+                        transition: 'all 200ms ease-in-out',
+                        background: isCompleted ? '#f97316' : isActive ? '#FFFFFF' : '#FFFFFF',
+                        border: isCompleted
+                          ? 'none'
+                          : isActive
+                          ? '2.5px solid #f97316'
+                          : '1.5px solid #E5E7EB',
+                        color: isCompleted ? '#FFFFFF' : isActive ? '#f97316' : '#9CA3AF',
+                        boxShadow: isActive ? '0 2px 10px rgba(249, 115, 22, 0.25)' : 'none',
+                      }}
+                    >
+                      {isCompleted ? (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      ) : (
+                        s.id
+                      )}
+                    </div>
+
+                    {/* Step Title Label */}
+                    <span
+                      style={{
+                        marginTop: 8,
+                        fontSize: 12,
+                        fontWeight: isActive ? 700 : isCompleted ? 600 : 500,
+                        color: isActive ? '#111827' : isCompleted ? '#374151' : '#9CA3AF',
+                        whiteSpace: 'nowrap',
+                        transition: 'color 200ms ease-in-out',
+                      }}
+                    >
+                      {s.title}
+                    </span>
+                  </div>
+
+                  {/* Connector Line between Steps */}
+                  {idx < STEPS.length - 1 && (
+                    <div
+                      style={{
+                        flex: 1,
+                        height: 2,
+                        background: step > idx + 1 ? '#f97316' : '#E5E7EB',
+                        margin: '18px 8px 0 8px',
+                        transition: 'background-color 200ms ease-in-out',
+                        zIndex: 1,
+                      }}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Main Form Container Card */}
+        <div style={{ background: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 16, boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)', padding: 36, marginBottom: 28 }}>
+          {/* Form Step Header */}
+          <div style={{ borderBottom: '1px solid #F3F4F6', paddingBottom: 20, marginBottom: 28, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
-              <h2 style={{ fontSize: 20, fontWeight: 800, color: '#1a1a2e', marginBottom: 2 }}>{STEPS[step - 1].title}</h2>
-              <p style={{ fontSize: 13, color: '#6b6b88' }}>{STEPS[step - 1].desc}</p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#f97316', background: '#FFF7ED', border: '1px solid #FFEDD5', padding: '2px 8px', borderRadius: 4 }}>
+                  Step {step} of 7
+                </span>
+                <h2 style={{ fontSize: 20, fontWeight: 700, color: '#111827', margin: 0 }}>
+                  {STEPS[step - 1].title}
+                </h2>
+              </div>
+              <p style={{ fontSize: 13, color: '#6B7280', margin: 0 }}>
+                {STEPS[step - 1].desc}
+              </p>
             </div>
           </div>
 
           {/* ── Step 1: Hotel Info ──────────────────────────────────────── */}
           {step === 1 && (
-            <div style={{ display: 'grid', gap: 20 }}>
+            <div style={{ display: 'grid', gap: 24 }}>
               <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
                 <Field label="Hotel Name *" error={errors.hotel_name}>
                   <input type="text" value={data.hotel_name} onChange={e => update('hotel_name', e.target.value)} placeholder="e.g. The Grand Luxury Hotel" />
@@ -244,9 +325,9 @@ export default function OnboardingPage() {
                 </Field>
               </div>
 
-              <div style={{ borderTop: '1px solid #f0f0f8', paddingTop: 24, marginTop: 4 }}>
-                <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1a1a2e', marginBottom: 16 }}>Your Admin Account</h3>
-                <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+              <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: 24, marginTop: 8 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: '#111827', marginBottom: 16 }}>Admin Account Credentials</h3>
+                <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
                   <Field label="Your Name *" error={errors.admin_name}>
                     <input type="text" value={data.admin_name} onChange={e => update('admin_name', e.target.value)} placeholder="Priya Sharma" />
                   </Field>
@@ -263,28 +344,28 @@ export default function OnboardingPage() {
 
           {/* ── Step 2: Room Setup ──────────────────────────────────────── */}
           {step === 2 && (
-            <div style={{ display: 'grid', gap: 16 }}>
-              <p style={{ fontSize: 14, color: '#6b6b88', marginBottom: 8 }}>
-                Define your room categories. You can add individual rooms later from the dashboard.
+            <div style={{ display: 'grid', gap: 20 }}>
+              <p style={{ fontSize: 14, color: '#6B7280', margin: 0 }}>
+                Define your room categories. You can add individual room numbers from the dashboard later.
               </p>
               {data.room_types.map((rt, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: 12, alignItems: 'end', background: '#f8f8fc', borderRadius: 12, padding: 16, border: '1px solid #e5e5f0' }}>
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: 16, alignItems: 'end', background: '#F9FAFB', borderRadius: 10, padding: 16, border: '1px solid #E5E7EB' }}>
                   <Field label={`Room Type ${i + 1}`} error={errors[`room_type_${i}_name`]}>
                     <input type="text" value={rt.name} onChange={e => updateRoomType(i, 'name', e.target.value)} placeholder="e.g. Deluxe Room" />
                   </Field>
                   <Field label="Capacity" hint="Persons">
-                    <input type="number" value={rt.capacity} min={1} max={20} onChange={e => updateRoomType(i, 'capacity', parseInt(e.target.value))} style={{ width: 80 }} />
+                    <input type="number" value={rt.capacity} min={1} max={20} onChange={e => updateRoomType(i, 'capacity', parseInt(e.target.value))} style={{ width: 90 }} />
                   </Field>
                   <Field label="Base Price/Night" hint="₹" error={errors[`room_type_${i}_price`]}>
-                    <input type="number" value={rt.base_price} min={1} onChange={e => updateRoomType(i, 'base_price', parseFloat(e.target.value))} style={{ width: 120 }} placeholder="2500" />
+                    <input type="number" value={rt.base_price} min={1} onChange={e => updateRoomType(i, 'base_price', parseFloat(e.target.value))} style={{ width: 130 }} placeholder="2500" />
                   </Field>
                   {data.room_types.length > 1 && (
-                    <button onClick={() => removeRoomType(i)} style={{ background: '#fee2e2', border: 'none', borderRadius: 8, width: 36, height: 36, cursor: 'pointer', color: '#ef4444', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+                    <button onClick={() => removeRoomType(i)} style={{ background: '#FEE2E2', border: 'none', borderRadius: 6, width: 36, height: 38, cursor: 'pointer', color: '#EF4444', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
                   )}
                 </div>
               ))}
-              <button onClick={addRoomType} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #ffedd5', background: '#fff8f6', color: '#ea580c', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
-                + Add Room Type
+              <button onClick={addRoomType} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 8, border: '1px dashed #f97316', background: '#FFF7ED', color: '#f97316', fontWeight: 600, fontSize: 13, cursor: 'pointer', width: 'fit-content' }}>
+                + Add Room Category
               </button>
             </div>
           )}
@@ -292,32 +373,36 @@ export default function OnboardingPage() {
           {/* ── Step 3: Branding & AI ───────────────────────────────────── */}
           {step === 3 && (
             <div style={{ display: 'grid', gap: 20 }}>
-              <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-                <Field label="AI Assistant Name" hint="Guests will see this name in chat">
+              <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+                <Field label="AI Assistant Persona Name" hint="Displayed to guests in AI chat conversations">
                   <input type="text" value={data.ai_persona_name} onChange={e => update('ai_persona_name', e.target.value)} placeholder="e.g. Nexus Concierge, Aria, Nova" />
                 </Field>
-                <Field label="Brand Color" hint="Used in the chat widget">
+                <Field label="Brand Accent Color" hint="Primary theme color for widget">
                   <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <input type="color" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} style={{ width: 48, height: 40, borderRadius: 8, border: '1px solid #e5e5f0', cursor: 'pointer' }} />
+                    <input type="color" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} style={{ width: 48, height: 40, borderRadius: 6, border: '1px solid #E5E7EB', cursor: 'pointer' }} />
                     <input type="text" value={data.primary_color} onChange={e => update('primary_color', e.target.value)} placeholder="#f97316" style={{ flex: 1 }} />
                   </div>
                 </Field>
               </div>
-              <Field label="AI Welcome Message" hint="First message guests see when they start a chat">
+              <Field label="AI Welcome Greeting" hint="Initial greeting message sent when guest opens chat">
                 <textarea
                   value={data.welcome_message}
                   onChange={e => update('welcome_message', e.target.value)}
-                  rows={4}
+                  rows={3}
                   placeholder="Hello! Welcome to our hotel. How can I assist you today?"
                   style={{ resize: 'vertical' }}
                 />
               </Field>
-              <div style={{ background: '#fff8f6', borderRadius: 12, padding: 20, border: '1px solid #ffedd5' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#ea580c', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 }}>Preview</div>
-                <div style={{ background: data.primary_color, color: '#fff', borderRadius: 12, padding: '12px 16px', fontWeight: 700, fontSize: 15, marginBottom: 8 }}>
+
+              {/* Clean Enterprise Preview Box */}
+              <div style={{ background: '#F9FAFB', borderRadius: 10, padding: 20, border: '1px solid #E5E7EB' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Widget Preview
+                </div>
+                <div style={{ background: data.primary_color, color: '#FFFFFF', borderRadius: 8, padding: '10px 14px', fontWeight: 700, fontSize: 14, marginBottom: 8 }}>
                   {data.ai_persona_name || 'AI Assistant'} — {data.hotel_name || 'Your Hotel'}
                 </div>
-                <div style={{ background: '#1a1a2e', color: '#fff', borderRadius: 12, borderTopLeftRadius: 2, padding: '10px 14px', fontSize: 14, width: 'fit-content', maxWidth: '80%' }}>
+                <div style={{ background: '#111827', color: '#FFFFFF', borderRadius: 8, borderTopLeftRadius: 2, padding: '10px 14px', fontSize: 13, maxWidth: '85%' }}>
                   {data.welcome_message || 'Hello! Welcome to our hotel. How can I assist you today?'}
                 </div>
               </div>
@@ -327,28 +412,26 @@ export default function OnboardingPage() {
           {/* ── Step 4: WhatsApp ────────────────────────────────────────── */}
           {step === 4 && (
             <div style={{ display: 'grid', gap: 20 }}>
-              <div style={{ background: '#f0fff4', border: '1px solid #86efac', borderRadius: 12, padding: 16 }}>
-                <div style={{ fontWeight: 700, color: '#15803d', marginBottom: 8 }}>📋 Before you start</div>
-                <ol style={{ fontSize: 14, color: '#166534', paddingLeft: 20, lineHeight: 2 }}>
-                  <li>Create a WhatsApp Business account at <a href="https://business.facebook.com" target="_blank" rel="noreferrer" style={{ color: '#166534' }}>business.facebook.com</a></li>
-                  <li>Set up a WhatsApp Business App in Meta Developer Console</li>
-                  <li>Add a phone number and get your <strong>Phone Number ID</strong></li>
-                  <li>Copy your <strong>WhatsApp Business Account (WABA) ID</strong></li>
-                  <li>Set a <strong>Verify Token</strong> (any secure random string)</li>
+              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 10, padding: 16 }}>
+                <div style={{ fontWeight: 700, color: '#166534', fontSize: 14, marginBottom: 6 }}>Prerequisites for WhatsApp Business API</div>
+                <ol style={{ fontSize: 13, color: '#15803D', paddingLeft: 20, margin: 0, lineHeight: 1.8 }}>
+                  <li>Create a Meta Business Manager account at <a href="https://business.facebook.com" target="_blank" rel="noreferrer" style={{ color: '#166534', fontWeight: 600 }}>business.facebook.com</a></li>
+                  <li>Configure WhatsApp product in Meta Developer Console</li>
+                  <li>Copy your <strong>Phone Number ID</strong> and <strong>WABA ID</strong></li>
                 </ol>
               </div>
               <div style={{ display: 'grid', gap: 16 }}>
-                <Field label="Phone Number ID" hint="From Meta Developer Console → WhatsApp → API Setup">
+                <Field label="Phone Number ID" hint="Meta Developer Console → WhatsApp → API Setup">
                   <input type="text" value={data.whatsapp_phone_number_id} onChange={e => update('whatsapp_phone_number_id', e.target.value)} placeholder="e.g. 123456789012345" />
                 </Field>
                 <Field label="WhatsApp Business Account ID (WABA ID)">
                   <input type="text" value={data.whatsapp_waba_id} onChange={e => update('whatsapp_waba_id', e.target.value)} placeholder="e.g. 987654321098765" />
                 </Field>
-                <Field label="Webhook Verify Token" hint="A random secret you define — must match Meta webhook configuration">
+                <Field label="Webhook Verify Token" hint="Security secret token configured in Meta webhook setup">
                   <input type="text" value={data.whatsapp_verify_token} onChange={e => update('whatsapp_verify_token', e.target.value)} placeholder="e.g. my-secure-token-123" />
                 </Field>
-                <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: 10, padding: 14, fontSize: 13, color: '#854d0e' }}>
-                  ⚠️ <strong>Skip this step for now</strong> if you don&apos;t have WhatsApp credentials yet. You can complete WhatsApp setup later from the Settings page.
+                <div style={{ background: '#FEFCE8', border: '1px solid #FEF08A', borderRadius: 8, padding: 12, fontSize: 13, color: '#854D0E' }}>
+                  ℹ️ You can skip WhatsApp setup for now and connect API credentials later from <strong>Dashboard → Settings</strong>.
                 </div>
               </div>
             </div>
@@ -357,11 +440,11 @@ export default function OnboardingPage() {
           {/* ── Step 5: Knowledge Base ──────────────────────────────────── */}
           {step === 5 && (
             <div style={{ display: 'grid', gap: 20 }}>
-              <p style={{ fontSize: 14, color: '#6b6b88' }}>
-                Upload documents that the AI will use to answer guest questions — room service menus, hotel policies, FAQs, local guides, SOPs, etc.
+              <p style={{ fontSize: 14, color: '#6B7280', margin: 0 }}>
+                Upload PDFs, TXT, or Markdown documents (menus, FAQs, house rules) to train your AI Concierge.
               </p>
               <div
-                style={{ border: '2px dashed #c7d2fe', borderRadius: 16, padding: 40, textAlign: 'center', background: '#f8f8ff', cursor: 'pointer' }}
+                style={{ border: '2px dashed #D1D5DB', borderRadius: 12, padding: 36, textAlign: 'center', background: '#FAFAFA', cursor: 'pointer' }}
                 onDragOver={e => e.preventDefault()}
                 onDrop={e => {
                   e.preventDefault();
@@ -371,10 +454,13 @@ export default function OnboardingPage() {
                 }}
                 onClick={() => document.getElementById('kb-file-input')?.click()}
               >
-                <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
-                <div style={{ fontWeight: 700, color: '#1a1a2e', marginBottom: 8 }}>Drag & drop PDF, TXT, or Markdown files here</div>
-                <div style={{ fontSize: 13, color: '#6b6b88', marginBottom: 16 }}>Or click to browse from your computer</div>
-                <div style={{ display: 'inline-block', background: '#ea580c', color: '#fff', padding: '10px 20px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>Browse Files</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 4 }}>
+                  Drag & drop PDF, TXT, or Markdown files here
+                </div>
+                <div style={{ fontSize: 13, color: '#6B7280', marginBottom: 16 }}>Or click to select files from your computer</div>
+                <div style={{ display: 'inline-block', background: '#111827', color: '#FFFFFF', padding: '9px 18px', borderRadius: 6, fontSize: 13, fontWeight: 600 }}>
+                  Browse Files
+                </div>
                 <input
                   id="kb-file-input"
                   type="file"
@@ -390,39 +476,33 @@ export default function OnboardingPage() {
               {data.knowledge_files.length > 0 && (
                 <div style={{ display: 'grid', gap: 8 }}>
                   {data.knowledge_files.map((f, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f0f0ff', borderRadius: 10, border: '1px solid #c7d2fe' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: '#1a1a2e' }}>
-                        <span>📄</span>
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#F9FAFB', borderRadius: 8, border: '1px solid #E5E7EB' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#111827' }}>
                         <span style={{ fontWeight: 600 }}>{f.name}</span>
-                        <span style={{ color: '#6b6b88', fontSize: 12 }}>({(f.size / 1024).toFixed(1)} KB)</span>
+                        <span style={{ color: '#6B7280', fontSize: 12 }}>({(f.size / 1024).toFixed(1)} KB)</span>
                       </div>
-                      <button onClick={() => update('knowledge_files', data.knowledge_files.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: 18, cursor: 'pointer' }}>×</button>
+                      <button onClick={() => update('knowledge_files', data.knowledge_files.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: 18, cursor: 'pointer' }}>×</button>
                     </div>
                   ))}
                 </div>
               )}
-
-              <div style={{ fontSize: 13, color: '#9898b0' }}>
-                💡 You can also upload documents later from <strong>Dashboard → Settings → Knowledge Base</strong>. We recommend uploading your room service menu first.
-              </div>
             </div>
           )}
 
           {/* ── Step 6: Staff Accounts ──────────────────────────────────── */}
           {step === 6 && (
             <div style={{ display: 'grid', gap: 16 }}>
-              <p style={{ fontSize: 14, color: '#6b6b88' }}>
-                Invite your team members. They&apos;ll receive an email with login instructions. Your admin account is already created.
+              <p style={{ fontSize: 14, color: '#6B7280', margin: 0 }}>
+                Invite hotel staff members. Your primary admin account is already configured.
               </p>
               {data.staff.length === 0 && (
-                <div style={{ background: '#f8f8fc', border: '1px solid #e5e5f0', borderRadius: 12, padding: 24, textAlign: 'center' }}>
-                  <div style={{ fontSize: 32, marginBottom: 8 }}>👤</div>
-                  <div style={{ fontWeight: 600, color: '#6b6b88', marginBottom: 12 }}>No staff added yet</div>
-                  <p style={{ fontSize: 13, color: '#9898b0' }}>You can skip this step and add team members later from Settings.</p>
+                <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 10, padding: 20, textAlign: 'center' }}>
+                  <div style={{ fontWeight: 600, color: '#4B5563', fontSize: 14, marginBottom: 4 }}>No additional staff members added yet</div>
+                  <p style={{ fontSize: 13, color: '#9CA3AF', margin: 0 }}>You can skip this step and invite staff later from Settings.</p>
                 </div>
               )}
               {data.staff.map((st, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto auto', gap: 12, alignItems: 'end', background: '#f8f8fc', borderRadius: 12, padding: 16, border: '1px solid #e5e5f0' }}>
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto auto', gap: 12, alignItems: 'end', background: '#F9FAFB', borderRadius: 10, padding: 16, border: '1px solid #E5E7EB' }}>
                   <Field label="Name">
                     <input type="text" value={st.name} onChange={e => updateStaff(i, 'name', e.target.value)} placeholder="Rahul Sharma" />
                   </Field>
@@ -434,10 +514,10 @@ export default function OnboardingPage() {
                       {ROLE_OPTIONS.map(r => <option key={r}>{r}</option>)}
                     </select>
                   </Field>
-                  <button onClick={() => removeStaff(i)} style={{ background: '#fee2e2', border: 'none', borderRadius: 8, width: 36, height: 36, cursor: 'pointer', color: '#ef4444', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>×</button>
+                  <button onClick={() => removeStaff(i)} style={{ background: '#FEE2E2', border: 'none', borderRadius: 6, width: 36, height: 38, cursor: 'pointer', color: '#EF4444', fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
                 </div>
               ))}
-              <button onClick={addStaff} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 10, border: '2px dashed #ffedd5', background: '#fff8f6', color: '#ea580c', fontWeight: 600, fontSize: 14, cursor: 'pointer', width: 'fit-content' }}>
+              <button onClick={addStaff} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 8, border: '1px dashed #f97316', background: '#FFF7ED', color: '#f97316', fontWeight: 600, fontSize: 13, cursor: 'pointer', width: 'fit-content' }}>
                 + Add Team Member
               </button>
             </div>
@@ -447,98 +527,98 @@ export default function OnboardingPage() {
           {step === 7 && (
             <div style={{ display: 'grid', gap: 20 }}>
               {submitError && (
-                <div style={{ background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 10, padding: 14, color: '#dc2626', fontSize: 14 }}>
+                <div style={{ background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: 8, padding: 14, color: '#DC2626', fontSize: 14 }}>
                   ⚠️ {submitError}
                 </div>
               )}
-              <div style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.08))', border: '1px solid rgba(99,102,241,0.2)', borderRadius: 16, padding: 24 }}>
-                <h3 style={{ fontSize: 16, fontWeight: 800, color: '#1a1a2e', marginBottom: 16 }}>🏨 {data.hotel_name || 'Your Hotel'}</h3>
+              <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 12, padding: 20 }}>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#111827', marginBottom: 16 }}>{data.hotel_name || 'Your Hotel'} Configuration Summary</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, fontSize: 13 }}>
                   {[
-                    { label: 'Admin', value: `${data.admin_name} (${data.admin_email})` },
+                    { label: 'Primary Admin', value: `${data.admin_name} (${data.admin_email})` },
                     { label: 'Hotel Address', value: data.hotel_address || '—' },
-                    { label: 'Room Types', value: `${data.room_types.length} type(s)` },
-                    { label: 'AI Persona', value: data.ai_persona_name },
-                    { label: 'WhatsApp', value: data.whatsapp_phone_number_id ? '✅ Connected' : '⏭️ Skipped' },
+                    { label: 'Room Categories', value: `${data.room_types.length} type(s)` },
+                    { label: 'AI Concierge Name', value: data.ai_persona_name },
+                    { label: 'WhatsApp Status', value: data.whatsapp_phone_number_id ? 'Connected' : 'Pending Setup' },
                     { label: 'Knowledge Files', value: `${data.knowledge_files.length} file(s)` },
                     { label: 'Staff Invited', value: `${data.staff.length} member(s)` },
                   ].map((row, i) => (
                     <div key={i}>
-                      <div style={{ color: '#6b6b88', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: 10, marginBottom: 4 }}>{row.label}</div>
-                      <div style={{ color: '#1a1a2e', fontWeight: 600 }}>{row.value}</div>
+                      <div style={{ color: '#6B7280', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: 10, marginBottom: 4 }}>{row.label}</div>
+                      <div style={{ color: '#111827', fontWeight: 600 }}>{row.value}</div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'grid', gap: 10 }}>
                 {[
-                  { label: 'Hotel information saved', done: !!data.hotel_name },
-                  { label: 'Room types configured', done: data.room_types.length > 0 },
-                  { label: 'AI persona set', done: !!data.ai_persona_name },
-                  { label: 'WhatsApp connected', done: !!data.whatsapp_phone_number_id, optional: true },
-                  { label: 'Knowledge base uploaded', done: data.knowledge_files.length > 0, optional: true },
-                  { label: 'Admin account ready', done: !!data.admin_email },
+                  { label: 'Hotel details & admin credentials', done: !!data.hotel_name },
+                  { label: 'Room categories & pricing', done: data.room_types.length > 0 },
+                  { label: 'AI concierge persona', done: !!data.ai_persona_name },
+                  { label: 'WhatsApp API connection', done: !!data.whatsapp_phone_number_id, optional: true },
+                  { label: 'Knowledge base documents', done: data.knowledge_files.length > 0, optional: true },
+                  { label: 'Admin account activation', done: !!data.admin_email },
                 ].map((item, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
-                    <span style={{ color: item.done ? '#22c55e' : item.optional ? '#f59e0b' : '#d1d5db', fontSize: 18 }}>
-                      {item.done ? '✓' : item.optional ? '○' : '○'}
+                    <span style={{ color: item.done ? '#16A34A' : '#9CA3AF', fontSize: 16, fontWeight: 700 }}>
+                      {item.done ? '✓' : '○'}
                     </span>
-                    <span style={{ color: item.done ? '#1a1a2e' : '#9898b0' }}>{item.label}</span>
-                    {item.optional && !item.done && <span style={{ fontSize: 11, color: '#f59e0b', background: '#fef3c7', padding: '2px 8px', borderRadius: 100, fontWeight: 600 }}>Optional</span>}
+                    <span style={{ color: item.done ? '#111827' : '#6B7280' }}>{item.label}</span>
+                    {item.optional && !item.done && <span style={{ fontSize: 11, color: '#D97706', background: '#FEF3C7', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>Optional</span>}
                   </div>
                 ))}
               </div>
 
-              <div style={{ background: '#f0fff4', border: '1px solid #86efac', borderRadius: 12, padding: 16, fontSize: 14, color: '#15803d' }}>
-                🎉 By clicking <strong>Launch Hotel</strong>, your JJ Nexus dashboard will be activated and you can sign in immediately.
+              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 10, padding: 16, fontSize: 14, color: '#166534' }}>
+                Click <strong>Launch Hotel</strong> to activate your enterprise Hospitality OS workspace and enter the dashboard immediately.
               </div>
             </div>
           )}
         </div>
 
-        {/* Navigation Buttons */}
+        {/* Navigation Control Buttons */}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
           {step > 1 ? (
-            <button onClick={handleBack} style={{ padding: '13px 28px', borderRadius: 10, border: '1px solid #e5e5f0', background: '#fff', color: '#4a4a6a', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            <button onClick={handleBack} style={{ padding: '12px 24px', borderRadius: 8, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
               ← Back
             </button>
           ) : <div />}
 
           {step < 7 ? (
-            <button onClick={handleNext} style={{ padding: '13px 36px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #f97316, #ea580c)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(249,115,22,0.2)' }}>
+            <button onClick={handleNext} style={{ padding: '12px 32px', borderRadius: 8, border: 'none', background: '#f97316', color: '#FFFFFF', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 2px 8px rgba(249,115,22,0.25)' }}>
               Continue →
             </button>
           ) : (
-            <button onClick={handleSubmit} disabled={loading} style={{ padding: '13px 36px', borderRadius: 10, border: 'none', background: loading ? '#a5b4fc' : 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 16px rgba(99,102,241,0.3)' }}>
+            <button onClick={handleSubmit} disabled={loading} style={{ padding: '12px 32px', borderRadius: 8, border: 'none', background: loading ? '#9CA3AF' : '#f97316', color: '#FFFFFF', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 2px 8px rgba(249,115,22,0.25)' }}>
               {loading ? (
                 <>
                   <svg style={{ animation: 'spin 1s linear infinite' }} width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                   Launching...
                 </>
-              ) : '🚀 Launch Hotel'}
+              ) : 'Launch Hotel'}
             </button>
           )}
         </div>
-      </div>
+      </main>
 
       <style>{`
         input, textarea, select {
           width: 100%;
           padding: 10px 14px;
-          border: 1px solid #e5e5f0;
-          border-radius: 8px;
+          border: 1px solid #D1D5DB;
+          border-radius: 6px;
           font-size: 14px;
-          color: #1a1a2e;
-          background: #fff;
+          color: #111827;
+          background: #FFFFFF;
           outline: none;
           box-sizing: border-box;
           font-family: inherit;
-          transition: border-color 0.2s;
+          transition: border-color 200ms, box-shadow 200ms;
         }
         input:focus, textarea:focus, select:focus {
           border-color: #f97316;
-          box-shadow: 0 0 0 3px rgba(249,115,22,0.1);
+          box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15);
         }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
@@ -550,10 +630,10 @@ export default function OnboardingPage() {
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'grid', gap: 6 }}>
-      <label style={{ fontSize: 12, fontWeight: 700, color: '#4a4a6a', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</label>
+      <label style={{ fontSize: 12, fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</label>
       {children}
-      {hint && <span style={{ fontSize: 11, color: '#9898b0' }}>{hint}</span>}
-      {error && <span style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}>{error}</span>}
+      {hint && <span style={{ fontSize: 11, color: '#6B7280' }}>{hint}</span>}
+      {error && <span style={{ fontSize: 12, color: '#EF4444', fontWeight: 600 }}>{error}</span>}
     </div>
   );
 }
