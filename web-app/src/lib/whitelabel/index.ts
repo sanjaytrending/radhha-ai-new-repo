@@ -13,4 +13,3 @@ export { BillingService } from './billing';
 export { ComplianceService } from './compliance';
 export { MonitoringService } from './monitoring';
 export { WhiteLabelOrchestrator } from './orchestrator';
-export { getTenantQuota, checkQuota, incrementUsage, checkAndIncrement, updateQuotaLimits } from './quotas';

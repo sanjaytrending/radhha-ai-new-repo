@@ -12,17 +12,8 @@ export const logger = pino({
     env: process.env.NODE_ENV,
     service: 'jj-nexus-backend',
   },
-  // In development, format with pino-pretty for readability
-  transport: !isProduction
-    ? {
-        target: 'pino-pretty',
-        options: {
-          colorize: true,
-          ignore: 'pid,hostname',
-          translateTime: 'SYS:standard',
-        },
-      }
-    : undefined,
+  // Use standard structured JSON logging across environments
+  timestamp: pino.stdTimeFunctions.isoTime,
   mixin() {
     // Automatically inject the correlation ID into every log if it exists in the active store
     const correlationId = correlationIdStore.getStore();

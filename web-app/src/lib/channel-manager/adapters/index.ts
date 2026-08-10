@@ -59,8 +59,5 @@ export function registerAdapter(provider: ChannelProvider, adapter: ProviderAdap
   adapters.set(provider, adapter);
 }
 
-export { BookingComAdapter } from './booking-com';
-export { AgodaAdapter } from './agoda';
-export { ExpediaAdapter } from './expedia';
-export { GenericHmacAdapter } from './generic-hmac';
-export { BaseAdapter } from './base-adapter';
+
+
