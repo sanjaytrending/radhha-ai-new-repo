@@ -320,7 +320,7 @@ type AIProviderType = 'openai' | 'gemini' | 'xai' | 'groq' | 'grok';
  * If the hotel's configured provider has no key, we walk this list.
  */
 const PROVIDER_PRIORITY: Array<{ provider: AIProviderType; model: string }> = [
-  { provider: 'gemini',    model: 'gemini-2.0-flash' },
+  { provider: 'gemini',    model: 'gemini-3.6-flash' },
   { provider: 'openai',    model: 'gpt-4o' },           // uses OPENROUTER_API_KEY as fallback
   { provider: 'groq',      model: 'llama-3.3-70b-versatile' },
   { provider: 'xai',       model: 'grok-2-1212' },
@@ -340,6 +340,28 @@ export interface ResolvedProvider {
 }
 
 /**
+ * Maps deprecated Gemini model names to the current active model.
+ * Google retired gemini-2.5-flash, gemini-2.0-flash, gemini-1.5-flash, and
+ * gemini-1.5-pro. Hotels whose DB model_config still references these would
+ * get instant 400/404 errors from the Gemini API. This normalizer ensures
+ * any deprecated model string is transparently remapped to gemini-3.6-flash.
+ */
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash',
+  'gemini-2.5-pro',   'gemini-2.0-pro',   'gemini-1.5-pro',
+]);
+
+function normalizeGeminiModel(provider: string, model: string): string {
+  if (provider !== 'gemini') return model;
+  if (!model || DEPRECATED_GEMINI_MODELS.has(model)) {
+    logger.info({ type: 'gemini_model_normalized', from: model, to: 'gemini-3.6-flash' },
+      `Deprecated Gemini model "${model}" remapped to gemini-3.6-flash`);
+    return 'gemini-3.6-flash';
+  }
+  return model;
+}
+
+/**
  * Resolves the best available AI provider for a request.
  *
  * 1. If the hotel's configured provider has a valid API key → use it.
@@ -349,8 +371,9 @@ export interface ResolvedProvider {
  * Never returns an empty API key. Never bypasses security.
  */
 function resolveProvider(configuredProvider: string, configuredModel: string): ResolvedProvider {
+  const normalizedModel = normalizeGeminiModel(configuredProvider, configuredModel);
   const preferredProvider = configuredProvider;
-  const preferredModel = configuredModel;
+  const preferredModel = normalizedModel;
 
   // 1. Try the configured provider first
   const preferredKey = getProviderKey(configuredProvider);
@@ -359,12 +382,12 @@ function resolveProvider(configuredProvider: string, configuredModel: string): R
       type: 'ai_provider_resolved',
       preferredProvider,
       selectedProvider: configuredProvider,
-      model: configuredModel,
+      model: normalizedModel,
       fallbackReason: null,
     }, `AI provider resolved: using configured provider ${configuredProvider}`);
     return {
       provider: configuredProvider as AIProviderType,
-      model: configuredModel,
+      model: normalizedModel,
       apiKey: preferredKey,
       preferredProvider,
       preferredModel,
@@ -559,9 +582,9 @@ export async function runRadhaAgent(
   const apiKey = resolved.apiKey;
 
   if (resolved.fallbackReason) {
-    console.log(`[AI-TRACE] Provider fallback: ${resolved.preferredProvider} → ${resolved.provider} (${resolved.fallbackReason})`);
+    logger.info({ preferred: resolved.preferredProvider, provider: resolved.provider, reason: resolved.fallbackReason }, '[AI-TRACE] Provider fallback applied');
   } else {
-    console.log(`[AI-TRACE] Using configured provider: ${resolved.provider}/${resolved.model}`);
+    logger.info({ provider: resolved.provider, model: resolved.model }, '[AI-TRACE] Using configured provider');
   }
   
   // Resolve model-aware dynamic token budgets
@@ -569,7 +592,7 @@ export async function runRadhaAgent(
 
   // 1. Fetch conversation history (fetch more than needed so we can trim to budget)
   const rawHistory = await getConversationHistory(conversation.id, 100);
-  console.log('[AI-TRACE] [STEP 8] Conversation memory loaded. Messages:', rawHistory.length);
+  logger.info({ historyLength: rawHistory.length }, '[AI-TRACE] Memory loaded');
 
   // 1b. Load and update conversation context in Redis/Postgres
   const redisContext = await getConversationContext(conversation.id);
@@ -662,7 +685,7 @@ export async function runRadhaAgent(
   });
 
   // 2. Build the System Prompt with token budget governance
-  console.log('[AI-TRACE] [STEP 9] Hotel context loaded:', hotel.name);
+  logger.info({ hotelName: hotel.name }, '[AI-TRACE] Hotel context loaded');
 
   // Sanitize RAG context to strip PII/secrets and trim to budget
   const safeRagContext = ragContext
@@ -780,11 +803,11 @@ export async function runRadhaAgent(
     );
     savedMessageId = savedMsg.id;
     savedMessage = savedMsg;
-    console.log('[AI-TRACE] [STEP 15] AI response saved:', savedMessageId);
+    logger.info({ savedMessageId }, '[AI-TRACE] AI response saved');
   }
 
   if (aiResult.toolCalls && aiResult.toolCalls.length > 0) {
-    console.log('[AI-TRACE] [STEP 14] Tool execution completed / requested. Count:', aiResult.toolCalls.length);
+    logger.info({ count: aiResult.toolCalls.length }, '[AI-TRACE] Tool execution completed');
   }
 
   // 7. Log Token Usage
@@ -806,7 +829,7 @@ export async function runRadhaAgent(
     null,
     fallbackCountResult
   );
-  console.log('[AI-TRACE] [STEP 16] Token logs saved. Cost:', cost);
+  logger.info({ cost }, '[AI-TRACE] Token logs saved');
 
   // Persist updated context memory
   if (aiResult.text.trim()) {
