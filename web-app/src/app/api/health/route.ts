@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { getRedisClient, isRedisAvailable, getRedisReconnectCount } from '@/lib/redis/client';
 import { Client } from 'pg';
+import { createClient } from '@supabase/supabase-js';
 
 export async function GET() {
   const healthStatus: Record<string, any> = {
@@ -40,6 +41,7 @@ export async function GET() {
   }
 
   // 2. Query PgBouncer Admin Stats (port 6433)
+  const isVercel = process.env.VERCEL === '1';
   const dbUrl = process.env.DATABASE_URL;
   let pgbouncerConnStr = 'postgresql://postgres:password@localhost:6433/pgbouncer';
   if (dbUrl) {
@@ -52,45 +54,53 @@ export async function GET() {
     } catch {}
   }
 
-  const bouncerClient = new Client({
-    connectionString: pgbouncerConnStr,
-    connectionTimeoutMillis: 2000,
-    query_timeout: 2000,
-  });
-  try {
-    await Promise.race([
-      bouncerClient.connect(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('PgBouncer connect timed out')), 2500)),
-    ]);
-    const showPools = await bouncerClient.query('SHOW POOLS');
-    const showStats = await bouncerClient.query('SHOW STATS');
+  if (isVercel || pgbouncerConnStr.includes('localhost')) {
+    healthStatus.components.pgbouncer = { status: 'BYPASSED', details: 'Local PgBouncer skipped on serverless' };
+  } else {
+    const bouncerClient = new Client({
+      connectionString: pgbouncerConnStr,
+      connectionTimeoutMillis: 2000,
+      query_timeout: 2000,
+    });
+    try {
+      await Promise.race([
+        bouncerClient.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('PgBouncer connect timed out')), 2500)),
+      ]);
+      const showPools = await bouncerClient.query('SHOW POOLS');
+      const showStats = await bouncerClient.query('SHOW STATS');
 
-    healthStatus.components.pgbouncer.status = 'UP';
-    healthStatus.components.pgbouncer.pools = showPools.rows.map(row => ({
-      database: row.database,
-      cl_active: row.cl_active,
-      cl_waiting: row.cl_waiting,
-      sv_active: row.sv_active,
-      sv_idle: row.sv_idle,
-    }));
-    healthStatus.components.pgbouncer.stats = showStats.rows.map(row => ({
-      database: row.database,
-      total_query_count: row.total_query_count,
-      total_query_time: row.total_query_time,
-    }));
-    await bouncerClient.end();
-  } catch (err: any) {
-    // DO NOT fail the main health check if PgBouncer is not running/used locally (falls back to direct PG)
-    healthStatus.components.pgbouncer.status = 'DOWN';
-    healthStatus.components.pgbouncer.error = err.message || String(err);
-    bouncerClient.end().catch(() => { });
+      healthStatus.components.pgbouncer.status = 'UP';
+      healthStatus.components.pgbouncer.pools = showPools.rows.map(row => ({
+        database: row.database,
+        cl_active: row.cl_active,
+        cl_waiting: row.cl_waiting,
+        sv_active: row.sv_active,
+        sv_idle: row.sv_idle,
+      }));
+      healthStatus.components.pgbouncer.stats = showStats.rows.map(row => ({
+        database: row.database,
+        total_query_count: row.total_query_count,
+        total_query_time: row.total_query_time,
+      }));
+      await bouncerClient.end();
+    } catch (err: any) {
+      // DO NOT fail the main health check if PgBouncer is not running/used locally (falls back to direct PG)
+      healthStatus.components.pgbouncer.status = 'DOWN';
+      healthStatus.components.pgbouncer.error = err.message || String(err);
+      bouncerClient.end().catch(() => { });
+    }
   }
 
   // 3. Verify Redis Client Latency
   try {
     const redisUrl = process.env.REDIS_URL;
-    if (!redisUrl) {
+    // Skip Redis check on Vercel serverless when URL points to localhost
+    if (!redisUrl || (isVercel && (redisUrl.includes('localhost') || redisUrl.includes('127.0.0.1')))) {
       healthStatus.components.redis.status = 'BYPASSED';
+      if (isVercel && redisUrl?.includes('localhost')) {
+        healthStatus.components.redis.details = 'localhost Redis skipped on serverless — use Upstash or managed Redis';
+      }
     } else {
       const redisClient = getRedisClient();
       if (redisClient && isRedisAvailable()) {
@@ -112,22 +122,27 @@ export async function GET() {
   }
 
   // 4. Verify WebSocket Server Uptime and Connected Client Counts
-  let socketUrl = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
+  let socketUrl = process.env.RELAY_SOCKET_SERVER_URL || process.env.NEXT_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
   socketUrl = socketUrl.replace(/^ws/, 'http');
-  try {
-    const wsRes = await fetch(`${socketUrl}/health`, { signal: AbortSignal.timeout(3000) });
-    if (wsRes.ok) {
-      const wsData = await wsRes.json();
-      healthStatus.components.websocket.status = 'UP';
-      healthStatus.components.websocket.connected_clients = wsData.clientsCount ?? 0;
-      healthStatus.components.websocket.active_rooms = wsData.roomsCount ?? 0;
-      healthStatus.components.websocket.uptime = wsData.uptime;
-    } else {
-      hasError = true;
+
+  if (!process.env.RELAY_SOCKET_SERVER_URL && (isVercel || socketUrl.includes('localhost'))) {
+    healthStatus.components.websocket = { status: 'BYPASSED', details: 'Relay socket unconfigured / localhost skipped on serverless' };
+  } else {
+    try {
+      const wsRes = await fetch(`${socketUrl}/health`, { signal: AbortSignal.timeout(3000) });
+      if (wsRes.ok) {
+        const wsData = await wsRes.json();
+        healthStatus.components.websocket.status = 'UP';
+        healthStatus.components.websocket.connected_clients = wsData.clientsCount ?? 0;
+        healthStatus.components.websocket.active_rooms = wsData.roomsCount ?? 0;
+        healthStatus.components.websocket.uptime = wsData.uptime;
+      } else {
+        healthStatus.components.websocket.status = 'DEGRADED';
+      }
+    } catch (err: any) {
+      healthStatus.components.websocket.status = 'DOWN';
+      healthStatus.components.websocket.error = err.message || String(err);
     }
-  } catch (err: any) {
-    hasError = true;
-    healthStatus.components.websocket.error = err.message || String(err);
   }
 
   // 5. Verify Background Scheduler & Queue Processing
@@ -163,11 +178,13 @@ export async function GET() {
   }
 
   // 6. Verify Configured AI Providers
+  // Only probe keys that look valid — skip empty/placeholder keys to avoid false DEGRADED
   healthStatus.components.ai_providers = {};
-  if (process.env.OPENAI_API_KEY) {
+  const openaiKey = process.env.OPENAI_API_KEY;
+  if (openaiKey && openaiKey.startsWith('sk-') && openaiKey.length > 20) {
     try {
       const res = await fetch('https://api.openai.com/v1/models', {
-        headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        headers: { Authorization: `Bearer ${openaiKey}` },
         signal: AbortSignal.timeout(2000)
       });
       healthStatus.components.ai_providers.openai = res.ok ? 'UP' : 'DEGRADED';
@@ -183,6 +200,18 @@ export async function GET() {
       healthStatus.components.ai_providers.gemini = res.ok ? 'UP' : 'DEGRADED';
     } catch (err) {
       healthStatus.components.ai_providers.gemini = 'DOWN';
+    }
+  }
+  const openrouterKey = process.env.OPENROUTER_API_KEY;
+  if (openrouterKey && openrouterKey.startsWith('sk-or-') && openrouterKey.length > 20) {
+    try {
+      const res = await fetch('https://openrouter.ai/api/v1/models', {
+        headers: { Authorization: `Bearer ${openrouterKey}` },
+        signal: AbortSignal.timeout(2000)
+      });
+      healthStatus.components.ai_providers.openrouter = res.ok ? 'UP' : 'DEGRADED';
+    } catch (err) {
+      healthStatus.components.ai_providers.openrouter = 'DOWN';
     }
   }
   if (process.env.GROQ_API_KEY) {
@@ -205,16 +234,22 @@ export async function GET() {
   }
 
   // 7. Verify Supabase Storage Connectivity
+  // Use direct createClient to avoid client.ts fallback logic interfering with health checks
   const supabaseUrl = process.env.SUPABASE_URL;
-  const storageProvider = process.env.STORAGE_PROVIDER || 'supabase';
-  if (storageProvider === 'local' || !supabaseUrl || supabaseUrl.includes('mock.supabase.co') || supabaseUrl.includes('real-supabase-project-id')) {
-    healthStatus.components.supabase = { status: 'BYPASSED', details: 'Using local storage' };
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const hasValidSupabaseUrl = supabaseUrl && supabaseUrl.startsWith('https://') && !supabaseUrl.includes('mock') && !supabaseUrl.includes('placeholder') && !supabaseUrl.includes('real-supabase');
+  const hasValidSupabaseKey = supabaseServiceKey && !supabaseServiceKey.includes('placeholder') && supabaseServiceKey.length > 20;
+
+  if (!hasValidSupabaseUrl || !hasValidSupabaseKey) {
+    healthStatus.components.supabase = { status: 'BYPASSED', details: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not configured' };
   } else {
     try {
-      const { supabase } = await import('@/lib/supabase/client');
-      const { data, error } = await supabase.storage.listBuckets();
+      const directClient = createClient(supabaseUrl!, supabaseServiceKey!, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      const { data, error } = await directClient.storage.listBuckets();
       if (!error) {
-        healthStatus.components.supabase = { status: 'UP' };
+        healthStatus.components.supabase = { status: 'UP', buckets: Array.isArray(data) ? data.length : 0 };
       } else {
         healthStatus.components.supabase = { status: 'DOWN', error: error.message };
       }

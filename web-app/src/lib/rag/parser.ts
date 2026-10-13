@@ -101,7 +101,7 @@ async function ocrViaGemini(buffer: Buffer, mimeType: string, contextLabel: stri
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
   const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 
   const result = await model.generateContent([
     { inlineData: { data: buffer.toString('base64'), mimeType } },

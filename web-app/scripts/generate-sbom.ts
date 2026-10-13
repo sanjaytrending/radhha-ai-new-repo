@@ -1,9 +1,3 @@
-#!/usr/bin/env tsx
-/**
- * Radha AI SBOM (Software Bill of Materials) Generator
- * Creates SPDX 2.3 compliant SBOM for dependency transparency
- * Usage: npx tsx scripts/generate-sbom.ts
- */
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { resolve } from 'path';

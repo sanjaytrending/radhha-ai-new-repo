@@ -43,6 +43,9 @@ export async function createPaymentLink(
   });
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  if (process.env.NODE_ENV === 'production' && appUrl.includes('localhost')) {
+    throw new Error('NEXT_PUBLIC_APP_URL must be set in production — payment links cannot use localhost');
+  }
   const paymentUrl = `${appUrl}/payment/${order.orderId}`;
 
   const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000).toISOString();

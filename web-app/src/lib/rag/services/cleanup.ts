@@ -15,6 +15,7 @@
 
 import { db } from '@/lib/db/client';
 import { recoverStuckDocuments } from './ingestion';
+import { logger } from '@/lib/logger';
 
 // ── Stuck Document Recovery ──────────────────────────────────────────────────
 
@@ -26,7 +27,7 @@ export async function runCleanup(): Promise<{
   stuckDocumentsRecovered: number;
   orphanedEmbeddingsRemoved: number;
 }> {
-  console.log('[KnowledgeCleanupService] Starting cleanup pass...');
+  logger.info('[KnowledgeCleanupService] Starting cleanup pass...');
 
   // 1. Recover stuck documents (>30 min in non-terminal state)
   const stuckDocumentsRecovered = await recoverStuckDocuments(30);
@@ -41,13 +42,13 @@ export async function runCleanup(): Promise<{
     );
     orphanedEmbeddingsRemoved = orphanRes.rowCount ?? 0;
     if (orphanedEmbeddingsRemoved > 0) {
-      console.log(`[KnowledgeCleanupService] Removed ${orphanedEmbeddingsRemoved} orphaned embedding(s)`);
+      logger.info({ count: orphanedEmbeddingsRemoved }, '[KnowledgeCleanupService] Removed orphaned embedding(s)');
     }
   } catch (err) {
-    console.warn('[KnowledgeCleanupService] Orphaned embedding cleanup failed:', err);
+    logger.warn({ err }, '[KnowledgeCleanupService] Orphaned embedding cleanup failed');
   }
 
-  console.log(`[KnowledgeCleanupService] Cleanup complete — recovered: ${stuckDocumentsRecovered}, orphans removed: ${orphanedEmbeddingsRemoved}`);
+  logger.info({ stuckDocumentsRecovered, orphanedEmbeddingsRemoved }, '[KnowledgeCleanupService] Cleanup complete');
 
   return { stuckDocumentsRecovered, orphanedEmbeddingsRemoved };
 }

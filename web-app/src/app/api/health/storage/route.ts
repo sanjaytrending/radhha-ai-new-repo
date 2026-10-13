@@ -53,5 +53,6 @@ export async function GET() {
       environment: process.env.NODE_ENV,
       isVercel: process.env.VERCEL === '1',
     }
-  });
+  }, { status: connectionStatus === 'connected' ? 200 : 503 });
 }
+

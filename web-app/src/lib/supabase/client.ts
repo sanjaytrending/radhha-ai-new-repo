@@ -18,8 +18,9 @@ const isPlaceholderKey = !supabaseKey ||
   supabaseKey.includes('placeholder') || 
   supabaseKey.includes('configured-for-production') || 
   supabaseKey === 'mock-key' ||
-  !supabaseKey.startsWith('ey') ||
-  supabaseKey.length < 50;
+  // Accept both legacy JWT keys (eyJ...) and new Supabase secret keys (sb_secret_...)
+  (!supabaseKey.startsWith('ey') && !supabaseKey.startsWith('sb_secret_')) ||
+  supabaseKey.length < 30;
 
 const isSupabaseConfigInvalid = isPlaceholderUrl || isPlaceholderKey;
 

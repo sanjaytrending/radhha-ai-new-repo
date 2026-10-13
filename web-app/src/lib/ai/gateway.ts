@@ -142,9 +142,18 @@ const MODEL_PRICING: Record<string, { input: number; output: number }> = {
     input: 0.00000125,
     output: 0.00000500,
   },
+  'gemini-3.6-flash': {
+    input: 0.000000150, // $0.15 per 1M tokens
+    output: 0.000000600, // $0.60 per 1M tokens
+  },
+  'gemini-2.5-flash': {
+    input: 0.000000150,
+    output: 0.000000600,
+  },
   'gemini-2.0-flash': {
-    input: 0.000000075, // $0.075 per 1M tokens
-    output: 0.000000300, // $0.30 per 1M tokens
+    // DEPRECATED — gemini-2.0-flash was removed by Google; kept for cost-log compatibility only
+    input: 0.000000075,
+    output: 0.000000300,
   },
   'gemini-1.5-flash': {
     input: 0.000000075, // $0.075 per 1M tokens
@@ -256,7 +265,7 @@ export async function executeAIAgent(
     } else if (cleanProv === 'gemini' && geminiApiKey && !isPlaceholderKey(geminiApiKey)) {
       queue.push({
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3.6-flash',
         apiKey: geminiApiKey
       });
     } else if (cleanProv === 'openai' && openaiApiKey && !isPlaceholderKey(openaiApiKey)) {

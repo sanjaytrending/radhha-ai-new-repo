@@ -103,7 +103,8 @@ export class WhiteLabelOrchestrator {
 
     const whiteLabel = {
       enabled: hotelData.white_label_config?.white_label_enabled ?? false,
-      hide_radha_branding: hotelData.white_label_config?.hide_radha_branding ?? true,
+      hide_jjnexus_branding: hotelData.white_label_config?.hide_jjnexus_branding ?? hotelData.white_label_config?.hide_radha_branding ?? true,
+      hide_radha_branding: hotelData.white_label_config?.hide_jjnexus_branding ?? hotelData.white_label_config?.hide_radha_branding ?? true,
     };
 
     return {

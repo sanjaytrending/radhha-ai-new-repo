@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-// Parse .env manually
+
 function loadEnv() {
   const envPath = path.join(process.cwd(), '.env');
   if (fs.existsSync(envPath)) {
@@ -43,7 +43,7 @@ const [, dbUser, dbPassword, dbHost, dbPort, dbName] = dbUrlMatch;
 const isLocal = dbHost.includes('localhost') || dbHost.includes('127.0.0.1');
 
 // Use real credentials parsed from DATABASE_URL
-const superuserConnectionString = isLocal 
+const superuserConnectionString = isLocal
   ? `postgresql://postgres:password@${dbHost}:${dbPort}/postgres`
   : `postgresql://${dbUser}:${dbPassword}@${dbHost}:${dbPort}/postgres`;
 
@@ -78,7 +78,7 @@ async function setup() {
         FROM pg_stat_activity
         WHERE pg_stat_activity.datname = $1
           AND pid <> pg_backend_pid()
-      `, [dbName]).catch(() => {});
+      `, [dbName]).catch(() => { });
 
       await sysClient.query(`DROP DATABASE IF EXISTS ${dbName}`);
       await sysClient.query(`CREATE DATABASE ${dbName}`);
@@ -90,11 +90,7 @@ async function setup() {
       await sysClient.end();
     }
   } else {
-    // PRODUCTION / REMOTE DATABASE.
-    // The legacy behaviour here was to DROP SCHEMA public CASCADE on every run,
-    // which destroys all production data on any container restart. That is now
-    // opt-in behind RADHA_ALLOW_DB_RESET=true. By default we delegate to the
-    // idempotent migrator, which never drops data.
+
     const allowReset = process.env.RADHA_ALLOW_DB_RESET === 'true';
     if (!allowReset) {
       console.log('[db:setup] Non-destructive mode (RADHA_ALLOW_DB_RESET is not "true").');
@@ -108,7 +104,7 @@ async function setup() {
       return;
     }
 
-    // Connect to target DB directly and clean schema (explicit reset only)
+
     const sysClient = new Client({ connectionString: targetDbConnectionString });
     try {
       console.log(`[db:setup] Connecting to remote database to reset public schema...`);
@@ -232,7 +228,7 @@ async function setup() {
       sql = sql.replace(/VECTOR\(1536\)/gi, 'vector');
       sql = sql.replace(/VECTOR\(768\)/gi, 'vector');
       sql = sql.replace(/DATABASE\s+"?radha_ai"?/gi, `DATABASE "${dbName}"`);
-      
+
       // Comment out any HNSW index creations as they are unsupported without real pgvector C extension loaded
       sql = sql.split('\n').map(line => {
         if (line.toLowerCase().includes('using hnsw')) {

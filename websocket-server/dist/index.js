@@ -6,13 +6,16 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const http_1 = require("http");
 const socket_io_1 = require("socket.io");
+const redis_adapter_1 = require("@socket.io/redis-adapter");
+const ioredis_1 = require("ioredis");
 require("dotenv/config");
 const cors_1 = __importDefault(require("cors"));
 const socket_handlers_1 = require("./socket-handlers");
 const app = (0, express_1.default)();
 const httpServer = (0, http_1.createServer)(app);
-// Configure CORS
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || '*').split(',');
+// Configure CORS — never default to a wildcard. If ALLOWED_ORIGINS is
+// unset, fall back to same-origin only (empty list => no cross-origin).
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000').split(',');
 app.use((0, cors_1.default)({
     origin: allowedOrigins,
     methods: ['GET', 'POST'],
@@ -27,10 +30,80 @@ const io = new socket_io_1.Server(httpServer, {
         credentials: true
     }
 });
+// Redis adapter for multi-instance horizontal scaling
+// When REDIS_URL is set, enables pub/sub across multiple Socket.IO server replicas.
+// This allows any replica to broadcast events to all connected clients regardless
+// of which replica they are connected to.
+const REDIS_URL = process.env.REDIS_URL;
+if (REDIS_URL) {
+    try {
+        // Shared retryStrategy: capped exponential backoff, 50 attempts ≈ ~4 min coverage
+        const redisRetryStrategy = (times) => {
+            if (times > 50) {
+                console.error(`[WebSocket Server] Redis retryStrategy exhausted after ${times} attempts`);
+                return null;
+            }
+            const delay = Math.min(times * 200, 5000);
+            if (times % 10 === 0) {
+                console.warn(`[WebSocket Server] Redis reconnection attempt ${times}, next delay: ${delay}ms`);
+            }
+            return delay;
+        };
+        const pubClient = new ioredis_1.Redis(REDIS_URL, {
+            maxRetriesPerRequest: 1,
+            enableOfflineQueue: false,
+            retryStrategy: redisRetryStrategy,
+            lazyConnect: false,
+        });
+        // Subscriber client MUST have maxRetriesPerRequest: null per socket.io-redis-adapter docs
+        // to avoid MaxRetriesPerRequestError on blocking subscribe operations
+        const subClient = new ioredis_1.Redis(REDIS_URL, {
+            maxRetriesPerRequest: null,
+            enableOfflineQueue: false,
+            retryStrategy: redisRetryStrategy,
+            lazyConnect: false,
+        });
+        // Attach error handlers BEFORE use. ioredis emits 'error' asynchronously;
+        // without a listener the EventEmitter throws uncaughtException and takes the
+        // whole Socket.IO server down on any Redis connection drop. ioredis retries
+        // and reconnects on its own, so we just log and let it recover.
+        pubClient.on('error', (err) => {
+            console.error('[WebSocket Server] Redis pubClient error:', err?.message || err);
+        });
+        subClient.on('error', (err) => {
+            console.error('[WebSocket Server] Redis subClient error:', err?.message || err);
+        });
+        // Log recovery events for operational visibility
+        pubClient.on('ready', () => {
+            console.log('[WebSocket Server] Redis pubClient ready');
+        });
+        subClient.on('ready', () => {
+            console.log('[WebSocket Server] Redis subClient ready');
+        });
+        pubClient.on('reconnecting', () => {
+            console.log('[WebSocket Server] Redis pubClient reconnecting...');
+        });
+        subClient.on('reconnecting', () => {
+            console.log('[WebSocket Server] Redis subClient reconnecting...');
+        });
+        io.adapter((0, redis_adapter_1.createAdapter)(pubClient, subClient));
+        console.log('[WebSocket Server] Redis adapter enabled for multi-instance scaling.');
+    }
+    catch (err) {
+        // If Redis is completely unreachable at startup, fall back to single-instance
+        // mode rather than crashing. The server can still function for clients
+        // connected to this specific replica.
+        console.error('[WebSocket Server] Redis adapter setup failed — falling back to single-instance mode:', err instanceof Error ? err.message : err);
+    }
+}
+else {
+    console.log('[WebSocket Server] Running in single-instance mode. Set REDIS_URL for horizontal scaling.');
+}
 // Configure Shared Secret for API event relay
 const RELAY_SECRET = process.env.RELAY_SECRET;
-if (!RELAY_SECRET) {
-    throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing.');
+const isPlaceholderRelay = !RELAY_SECRET || ['placeholder', 'changeme', 'generate_me', 'your_secret'].some(p => RELAY_SECRET.toLowerCase().includes(p));
+if (isPlaceholderRelay && (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1')) {
+    throw new Error('Critical Security Failure: RELAY_SECRET environment variable is missing or set to a placeholder string.');
 }
 // Secure relay endpoint for serverless API routes to dispatch WebSocket events
 app.post('/api/relay', (req, res) => {

@@ -32,5 +32,5 @@
     "**/*.mts",
     "trigger.config.ts"
   ],
-  "exclude": ["node_modules", "scratch", "tests"]
+  "exclude": ["node_modules", "scratch", "tests", "**/__test_fixtures__/**"]
 }

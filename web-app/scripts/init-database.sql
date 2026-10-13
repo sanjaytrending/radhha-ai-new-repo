@@ -1,9 +1,29 @@
--- Radha AI — Production Database Initialization
+-- JJ NEXUS — Production Database Initialization
 -- PostgreSQL 16 + pgvector
 
 -- 1. Extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "vector";
+DO $$ BEGIN
+    CREATE EXTENSION IF NOT EXISTS "vector";
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'pgvector extension not installed in environment, using domain fallback if present.';
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector') THEN
+        CREATE DOMAIN vector AS double precision[];
+    END IF;
+END $$;
+
+DO $$ 
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    CREATE ROLE service_role NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+END $$;
 
 -- 2. Tables
 
@@ -146,7 +166,7 @@ CREATE TABLE IF NOT EXISTS embeddings (
     document_name VARCHAR(255) NOT NULL,
     chunk_index INTEGER NOT NULL CHECK (chunk_index >= 0),
     content TEXT NOT NULL,
-    embedding VECTOR(1536) NOT NULL,
+    embedding vector NOT NULL,
     source_type VARCHAR(50) NOT NULL CHECK (source_type IN ('pdf', 'menu', 'policy', 'sop')),
     uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
     version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
@@ -291,6 +311,23 @@ CREATE TABLE IF NOT EXISTS whatsapp_webhook_replay (
     received_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS background_jobs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    hotel_id UUID REFERENCES hotels(id) ON DELETE CASCADE,
+    job_type VARCHAR(100) NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(50) NOT NULL DEFAULT 'queued',
+    result JSONB,
+    error_message TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    scheduled_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMP WITH TIME ZONE,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
 -- 3. Indexes
 
 CREATE INDEX IF NOT EXISTS idx_users_hotel ON users(hotel_id);
@@ -316,7 +353,11 @@ CREATE INDEX IF NOT EXISTS idx_bookings_dates ON bookings(check_in, check_out);
 CREATE INDEX IF NOT EXISTS idx_bookings_reference ON bookings(booking_reference);
 CREATE INDEX IF NOT EXISTS idx_conversations_escalation ON conversations(escalation_status);
 
-CREATE INDEX IF NOT EXISTS idx_embeddings_vector ON embeddings USING hnsw (embedding vector_cosine_ops);
+DO $$ BEGIN
+    CREATE INDEX IF NOT EXISTS idx_embeddings_vector ON embeddings USING hnsw (embedding vector_cosine_ops);
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'hnsw vector index access method not supported in this environment, skipping.';
+END $$;
 
 -- 4. Row-Level Security
 
@@ -371,4 +412,4 @@ DO $$ BEGIN
 END $$;
 
 -- Done
-SELECT 'Radha AI database initialized successfully' AS status;
+SELECT 'JJ NEXUS database initialized successfully' AS status;

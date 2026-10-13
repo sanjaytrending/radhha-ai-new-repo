@@ -19,7 +19,9 @@ function loadEnv() {
         } else if (value.startsWith("'") && value.endsWith("'")) {
           value = value.substring(1, value.length - 1);
         }
-        process.env[key] = value.trim();
+        if (!process.env[key]) {
+          process.env[key] = value.trim();
+        }
       }
     });
   }
@@ -29,10 +31,11 @@ loadEnv();
 
 
 const DATABASE_URL = process.env.DATABASE_URL || process.env.DIRECT_URL || process.env.SUPABASE_DB_URL;
+const isLocal = DATABASE_URL?.includes('127.0.0.1') || DATABASE_URL?.includes('localhost');
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: isLocal ? false : { rejectUnauthorized: false }
 });
 
 async function main() {

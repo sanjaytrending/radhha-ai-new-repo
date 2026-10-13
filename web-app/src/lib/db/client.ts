@@ -9,7 +9,7 @@ const SLOW_QUERY_THRESHOLD = parseInt(process.env.SLOW_QUERY_THRESHOLD_MS || '10
 if (!connectionString) {
   logger.warn('[DB WARNING]: DATABASE_URL environment variable is not defined.');
 } else {
-  console.log('[DB Client Init] Loaded connectionString of length:', connectionString.length, 'prefix:', connectionString.substring(0, 20));
+  logger.info({ prefix: connectionString.substring(0, 20) }, '[DB Client Init] Connection string initialized');
 }
 
 // 1. Singleton pool initialization with hot-reload caching in development

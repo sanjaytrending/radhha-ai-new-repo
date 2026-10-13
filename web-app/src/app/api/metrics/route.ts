@@ -184,56 +184,56 @@ export async function GET(req: Request) {
   } catch {}
 
   lines.push(fmtLabeled(
-    'radha_http_requests_total', {}, requestCount,
+    'jjnexus_http_requests_total', {}, requestCount,
     'Total HTTP requests handled',
     'counter'
   ));
 
   lines.push(fmtLabeled(
-    'radha_http_errors_total', {}, errorCount,
+    'jjnexus_http_errors_total', {}, errorCount,
     'Total HTTP 5xx errors',
     'counter'
   ));
 
   const avgResponseTime = requestCount > 0 ? (totalResponseTimeMs / requestCount) : 0;
   lines.push(fmtLabeled(
-    'radha_http_response_time_ms', {}, avgResponseTime.toFixed(0),
+    'jjnexus_http_response_time_ms', {}, avgResponseTime.toFixed(0),
     'Average HTTP response time in ms',
     'gauge'
   ));
 
   lines.push(fmtLabeled(
-    'radha_active_hotels', { status: 'active' }, activeHotels,
+    'jjnexus_active_hotels', { status: 'active' }, activeHotels,
     'Number of active hotels',
     'gauge'
   ));
 
   lines.push(fmtLabeled(
-    'radha_total_guests', { hotel_id: 'all' }, totalGuests,
+    'jjnexus_total_guests', { hotel_id: 'all' }, totalGuests,
     'Total number of guests',
     'gauge'
   ));
 
   lines.push(fmtLabeled(
-    'radha_active_bookings', { status: 'confirmed' }, activeBookings,
+    'jjnexus_active_bookings', { status: 'confirmed' }, activeBookings,
     'Number of active bookings',
     'gauge'
   ));
 
   lines.push(fmtLabeled(
-    'radha_queue_depth', { queue: 'retry', status: 'pending' }, retryPending,
+    'jjnexus_queue_depth', { queue: 'retry', status: 'pending' }, retryPending,
     'Current queue depth',
     'gauge'
   ));
   lines.push(fmtLabeled(
-    'radha_queue_depth', { queue: 'dead_letter', status: 'pending' }, dlqPending,
+    'jjnexus_queue_depth', { queue: 'dead_letter', status: 'pending' }, dlqPending,
     '',
     ''
   ));
 
   for (const [provider, tokens] of Object.entries(aiTokensByProvider)) {
     lines.push(fmtLabeled(
-      'radha_ai_tokens_total', { provider }, tokens,
+      'jjnexus_ai_tokens_total', { provider }, tokens,
       provider === Object.keys(aiTokensByProvider)[0] ? 'Total AI tokens used' : '',
       provider === Object.keys(aiTokensByProvider)[0] ? 'counter' : ''
     ));
@@ -242,7 +242,7 @@ export async function GET(req: Request) {
   for (const [provider, cost] of Object.entries(aiCostByProvider)) {
     const costStr = cost.toFixed(2);
     lines.push(fmtLabeled(
-      'radha_ai_cost_total', { provider }, costStr,
+      'jjnexus_ai_cost_total', { provider }, costStr,
       provider === Object.keys(aiCostByProvider)[0] ? 'Total AI cost in USD' : '',
       provider === Object.keys(aiCostByProvider)[0] ? 'counter' : ''
     ));
@@ -250,7 +250,7 @@ export async function GET(req: Request) {
 
   for (const [provider, latency] of Object.entries(aiAvgLatencyByProvider)) {
     lines.push(fmtLabeled(
-      'radha_ai_response_time_ms', { provider }, latency.toFixed(0),
+      'jjnexus_ai_response_time_ms', { provider }, latency.toFixed(0),
       provider === Object.keys(aiAvgLatencyByProvider)[0] ? 'Average AI response latency by provider (ms)' : '',
       provider === Object.keys(aiAvgLatencyByProvider)[0] ? 'gauge' : ''
     ));
@@ -258,7 +258,7 @@ export async function GET(req: Request) {
 
   for (const [provider, ttft] of Object.entries(aiAvgTtftByProvider)) {
     lines.push(fmtLabeled(
-      'radha_ai_ttft_ms', { provider }, ttft.toFixed(0),
+      'jjnexus_ai_ttft_ms', { provider }, ttft.toFixed(0),
       provider === Object.keys(aiAvgTtftByProvider)[0] ? 'Average AI time-to-first-token by provider (ms)' : '',
       provider === Object.keys(aiAvgTtftByProvider)[0] ? 'gauge' : ''
     ));
@@ -266,43 +266,43 @@ export async function GET(req: Request) {
 
   for (const [status, count] of Object.entries(whatsappCounts)) {
     lines.push(fmtLabeled(
-      'radha_whatsapp_messages_total', { status }, count,
+      'jjnexus_whatsapp_messages_total', { status }, count,
       status === Object.keys(whatsappCounts)[0] ? 'Total WhatsApp messages sent' : '',
       status === Object.keys(whatsappCounts)[0] ? 'counter' : ''
     ));
   }
 
   lines.push(fmtLabeled(
-    'radha_db_connection_pool', { state: 'idle' }, dbPoolIdle,
+    'jjnexus_db_connection_pool', { state: 'idle' }, dbPoolIdle,
     'Database connection pool usage',
     'gauge'
   ));
   lines.push(fmtLabeled(
-    'radha_db_connection_pool', { state: 'active' }, dbPoolActive,
+    'jjnexus_db_connection_pool', { state: 'active' }, dbPoolActive,
     '',
     ''
   ));
   lines.push(fmtLabeled(
-    'radha_db_connection_pool', { state: 'total' }, dbPoolTotal,
+    'jjnexus_db_connection_pool', { state: 'total' }, dbPoolTotal,
     '',
     ''
   ));
 
   lines.push(fmtLabeled(
-    'radha_redis_connected', {}, redisConnected,
+    'jjnexus_redis_connected', {}, redisConnected,
     'Redis connection status',
     'gauge'
   ));
 
   lines.push(fmtLabeled(
-    'radha_websocket_connections', {}, wsConnections,
+    'jjnexus_websocket_connections', {}, wsConnections,
     'Active WebSocket connections',
     'gauge'
   ));
 
   for (const [status, count] of Object.entries(campaignCounts)) {
     lines.push(fmtLabeled(
-      'radha_campaigns_total', { status }, count,
+      'jjnexus_campaigns_total', { status }, count,
       status === Object.keys(campaignCounts)[0] ? 'Total campaigns' : '',
       status === Object.keys(campaignCounts)[0] ? 'gauge' : ''
     ));
@@ -311,33 +311,33 @@ export async function GET(req: Request) {
   for (const [status, count] of Object.entries(workerCounts)) {
     const label = status === 'queued' ? 'running' : status;
     lines.push(fmtLabeled(
-      'radha_worker_tasks_total', { status: label }, count,
+      'jjnexus_worker_tasks_total', { status: label }, count,
       status === Object.keys(workerCounts)[0] ? 'Total trigger.dev tasks' : '',
       status === Object.keys(workerCounts)[0] ? 'gauge' : ''
     ));
   }
 
   lines.push(fmtLabeled(
-    'radha_tenant_queue_active', {}, tenantQueueActive,
+    'jjnexus_tenant_queue_active', {}, tenantQueueActive,
     'Number of tenants with active queue jobs',
     'gauge'
   ));
 
   if (tenantQueueFairness) {
     lines.push(fmtLabeled(
-      'radha_tenant_queue_fairness_active', {}, tenantQueueFairness.activeTenants,
+      'jjnexus_tenant_queue_fairness_active', {}, tenantQueueFairness.activeTenants,
       '',
       ''
     ));
     lines.push(fmtLabeled(
-      'radha_tenant_queue_fairness_backlog', {}, tenantQueueFairness.tenantsWithBacklog,
+      'jjnexus_tenant_queue_fairness_backlog', {}, tenantQueueFairness.tenantsWithBacklog,
       '',
       ''
     ));
   }
 
   lines.push(fmtLabeled(
-    'radha_uptime_seconds', {}, uptimeSeconds,
+    'jjnexus_uptime_seconds', {}, uptimeSeconds,
     'Application uptime',
     'gauge'
   ));

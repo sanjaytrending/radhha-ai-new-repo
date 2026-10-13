@@ -19,7 +19,9 @@ function loadEnv() {
         } else if (value.startsWith("'") && value.endsWith("'")) {
           value = value.substring(1, value.length - 1);
         }
-        process.env[key] = value.trim();
+        if (!process.env[key]) {
+          process.env[key] = value.trim();
+        }
       }
     });
   }
@@ -38,7 +40,7 @@ if (!connectionString) {
 // run on every container start and on every deploy.
 const targetDbConnectionString = connectionString;
 
-const DB_NAME = connectionString.match(/postgresql:\/\/[^@]+@[^:/]+:\d+\/([^?]+)/)?.[1] || 'radha_ai';
+const DB_NAME = connectionString.match(/postgresql:\/\/[^@]+@[^:/]+:\d+\/([^?]+)/)?.[1] || 'jjnexus';
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'src/lib/db/migrations');
 
@@ -73,13 +75,24 @@ function checksum(sql: string): string {
 
 async function migrate() {
   console.log('\n=============================================================');
-  console.log('          RADHA AI — IDEMPOTENT DATABASE MIGRATOR          ');
+  console.log('          JJ NEXUS — IDEMPOTENT DATABASE MIGRATOR          ');
   console.log('=============================================================\n');
 
   const client = new Client({ connectionString: targetDbConnectionString });
   await client.connect();
 
   try {
+    // Ensure vector extension or domain fallback exists
+    await client.query(`
+      DO $$ BEGIN
+        CREATE EXTENSION IF NOT EXISTS "vector";
+      EXCEPTION WHEN OTHERS THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector') THEN
+          CREATE DOMAIN vector AS double precision[];
+        END IF;
+      END $$;
+    `);
+
     // 1. Ensure the migration ledger exists.
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -97,31 +110,31 @@ async function migrate() {
     //    existing migrations so we only apply NEW ones going forward and never
     //    re-run destructive/repeating DDL against live data.
     if (applied.size === 0) {
+      const legacyRes = await client.query(`
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'role_definitions' LIMIT 1
+      `);
+      const legacyExists = (legacyRes.rowCount ?? 0) > 0;
+
       const baseRes = await client.query(`
         SELECT 1 FROM information_schema.tables
         WHERE table_schema = 'public' AND table_name = 'hotels' LIMIT 1
       `);
       const baseExists = (baseRes.rowCount ?? 0) > 0;
+
       const files = fs.existsSync(MIGRATIONS_DIR)
         ? fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
         : [];
 
-      if (baseExists) {
-        console.log('[db:migrate] Existing schema detected — pre-marking current migrations as applied (legacy bootstrap).');
+      if (legacyExists) {
+        console.log('[db:migrate] Legacy fully-migrated schema detected — pre-marking current migrations as applied.');
         for (const file of files) {
           if (file.includes('v2_verify')) continue;
           await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING', [file, 'legacy']);
+          applied.add(file);
         }
         console.log(`[db:migrate] Pre-marked ${files.length} migration(s).`);
-      } else {
-        // Fresh database with no recorded migrations AND no base tables. The
-        // migrations in src/lib/db/migrations are purely additive (they assume
-        // the core tables from scripts/init-database.sql already exist), so we
-        // must bootstrap that base schema first — otherwise every additive
-        // migration fails with "relation does not exist" and the deploy crashes.
-        // init-database.sql is fully idempotent (IF NOT EXISTS / guarded DO $$
-        // blocks), so running it here is safe and mirrors the manual
-        // `init-database.sql` → `db:migrate` flow production already uses.
+      } else if (!baseExists) {
         console.log('[db:migrate] No base schema detected — bootstrapping base schema (init-database.sql), then applying migrations.');
         await applyInitDatabase(client);
       }
@@ -167,7 +180,7 @@ async function migrate() {
 
     // 4. Seed admin — best-effort so a pre-existing admin does not crash deploys.
     try {
-      await executeScript('seed-admin.ts');
+      await executeScript('sync-admin-credentials.ts');
     } catch (err: any) {
       console.warn('[db:migrate] Seeding skipped/failed (non-fatal):', err.message);
     }

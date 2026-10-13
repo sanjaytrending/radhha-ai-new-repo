@@ -1,0 +1,508 @@
+{
+  "timestamp": "2026-08-25T03:26:13.229Z",
+  "base_url": "https://radhha-ai-new-repo.vercel.app",
+  "railway_url": "http://localhost:4000",
+  "hotel_id": null,
+  "counts": {
+    "PASS": 13,
+    "FAIL": 12,
+    "TIMEOUT": 1,
+    "UNAUTHORIZED": 1,
+    "SERVER_ERROR": 1,
+    "SKIP": 28,
+    "WARN": 5
+  },
+  "results": [
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "/api/health reachable",
+      "status": "FAIL",
+      "latency_ms": 5418,
+      "detail": "overall=DOWN",
+      "error": "HTTP 500",
+      "http_status": 500
+    },
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "Database: UP",
+      "status": "FAIL",
+      "latency_ms": 5418,
+      "detail": "latency=?ms",
+      "error": "read ECONNRESET"
+    },
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "Redis",
+      "status": "WARN",
+      "latency_ms": 5418,
+      "detail": "status=DOWN"
+    },
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "WebSocket server reachable from /api/health",
+      "status": "WARN",
+      "latency_ms": 5418,
+      "detail": "status=DOWN"
+    },
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "Supabase",
+      "status": "WARN",
+      "latency_ms": 5418,
+      "detail": "status=BYPASSED"
+    },
+    {
+      "phase": "A",
+      "area": "Vercel",
+      "test": "/api/health/storage",
+      "status": "PASS",
+      "latency_ms": 797,
+      "detail": "status=200"
+    },
+    {
+      "phase": "A",
+      "area": "Railway",
+      "test": "WS server /health [http://localhost:4000]",
+      "status": "FAIL",
+      "latency_ms": 3,
+      "error": "fetch failed"
+    },
+    {
+      "phase": "A",
+      "area": "Railway",
+      "test": "Relay endpoint reachable (expect 401)",
+      "status": "FAIL",
+      "latency_ms": 4
+    },
+    {
+      "phase": "A",
+      "area": "Supabase",
+      "test": "Storage bucket list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "SUPABASE_URL/KEY not configured or placeholder"
+    },
+    {
+      "phase": "A",
+      "area": "AI",
+      "test": "Gemini API key valid",
+      "status": "PASS",
+      "latency_ms": 386
+    },
+    {
+      "phase": "A",
+      "area": "AI",
+      "test": "OpenRouter API key valid",
+      "status": "PASS",
+      "latency_ms": 200
+    },
+    {
+      "phase": "A",
+      "area": "Env",
+      "test": "Critical env vars present",
+      "status": "WARN",
+      "latency_ms": 0,
+      "detail": "Missing/placeholder: NEXTAUTH_SECRET, JWT_SECRET, RELAY_SECRET"
+    },
+    {
+      "phase": "A",
+      "area": "Auth",
+      "test": "NEXTAUTH_URL is HTTPS (production)",
+      "status": "FAIL",
+      "latency_ms": 0,
+      "detail": "http://localhost:3000",
+      "error": "NEXTAUTH_URL=http://localhost:3000 must be https:// in production"
+    },
+    {
+      "phase": "B",
+      "area": "Auth",
+      "test": "GET /api/csrf → csrfToken present",
+      "status": "FAIL",
+      "latency_ms": 898,
+      "error": "Unauthorized"
+    },
+    {
+      "phase": "B",
+      "area": "Auth",
+      "test": "Login with credentials",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_EMAIL + AUDIT_PASSWORD"
+    },
+    {
+      "phase": "B",
+      "area": "Auth",
+      "test": "Session persistence after login",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_EMAIL + AUDIT_PASSWORD"
+    },
+    {
+      "phase": "B",
+      "area": "Auth",
+      "test": "CSRF token with session",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_EMAIL + AUDIT_PASSWORD"
+    },
+    {
+      "phase": "B",
+      "area": "Auth",
+      "test": "/api/auth/session user present",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_EMAIL + AUDIT_PASSWORD"
+    },
+    {
+      "phase": "C",
+      "area": "Health",
+      "test": "GET /api/health",
+      "status": "SERVER_ERROR",
+      "latency_ms": 2883,
+      "error": "{\"status\":\"DOWN\",\"timestamp\":\"2026-08-25T03:53:18.417Z\",\"components\":{\"db\":{\"status\":\"DOWN\",\"pool\":{",
+      "http_status": 500
+    },
+    {
+      "phase": "C",
+      "area": "Health",
+      "test": "GET /api/health/storage",
+      "status": "PASS",
+      "latency_ms": 529,
+      "detail": "success=false",
+      "http_status": 200
+    },
+    {
+      "phase": "C",
+      "area": "System",
+      "test": "GET /api/system/status",
+      "status": "PASS",
+      "latency_ms": 321,
+      "http_status": 401
+    },
+    {
+      "phase": "C",
+      "area": "Auth",
+      "test": "GET /api/csrf",
+      "status": "UNAUTHORIZED",
+      "latency_ms": 336,
+      "error": "Unauthorized",
+      "http_status": 401
+    },
+    {
+      "phase": "C",
+      "area": "Auth",
+      "test": "GET /api/auth/session",
+      "status": "PASS",
+      "latency_ms": 1099,
+      "http_status": 200
+    },
+    {
+      "phase": "C",
+      "area": "Auth",
+      "test": "GET /api/session-verify",
+      "status": "FAIL",
+      "latency_ms": 683,
+      "error": "",
+      "http_status": 405
+    },
+    {
+      "phase": "C",
+      "area": "Dashboard",
+      "test": "Dashboard stats",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Dashboard",
+      "test": "Dashboard AI health",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Dashboard",
+      "test": "Dashboard AI usage",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Settings",
+      "test": "Hotel settings",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Rooms",
+      "test": "Room list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Rooms",
+      "test": "Room types",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Rooms",
+      "test": "Room gallery",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Bookings",
+      "test": "Bookings list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Guests",
+      "test": "Guests list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Conversations",
+      "test": "Conversations list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Conversations",
+      "test": "Chat conversations",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Knowledge",
+      "test": "Knowledge list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Knowledge",
+      "test": "Knowledge stats",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Knowledge",
+      "test": "Knowledge search",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Analytics",
+      "test": "Analytics",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Operations",
+      "test": "Operations",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Loyalty",
+      "test": "Loyalty",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "C",
+      "area": "Search",
+      "test": "Search",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "D",
+      "area": "All",
+      "test": "Core hospitality tests",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "E",
+      "area": "RAG",
+      "test": "Knowledge document list",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID and login"
+    },
+    {
+      "phase": "E",
+      "area": "RAG",
+      "test": "Vector search",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID and login"
+    },
+    {
+      "phase": "E",
+      "area": "RAG",
+      "test": "Gemini embedding (1536-dim)",
+      "status": "PASS",
+      "latency_ms": 1042,
+      "detail": "dim=1536"
+    },
+    {
+      "phase": "F",
+      "area": "AI-Direct",
+      "test": "Gemini 2.0-flash direct API call",
+      "status": "FAIL",
+      "latency_ms": 276,
+      "error": "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.6-flash for the latest features and improvements."
+    },
+    {
+      "phase": "F",
+      "area": "AI-Direct",
+      "test": "OpenRouter (gpt-4o-mini) direct call",
+      "status": "PASS",
+      "latency_ms": 1488,
+      "detail": "\"AUDIT_OK\" model=openai/gpt-4o-mini"
+    },
+    {
+      "phase": "F",
+      "area": "AI",
+      "test": "Full pipeline trace",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "Set AUDIT_HOTEL_ID"
+    },
+    {
+      "phase": "G",
+      "area": "WebSocket",
+      "test": "Relay dispatch (authenticated)",
+      "status": "SKIP",
+      "latency_ms": 0,
+      "detail": "RELAY_SECRET not set"
+    },
+    {
+      "phase": "G",
+      "area": "WebSocket",
+      "test": "Relay endpoint rejects unauthenticated",
+      "status": "WARN",
+      "latency_ms": 2
+    },
+    {
+      "phase": "G",
+      "area": "WebSocket",
+      "test": "CORS: Railway allows Vercel origin",
+      "status": "TIMEOUT",
+      "latency_ms": 2
+    },
+    {
+      "phase": "G",
+      "area": "WebSocket",
+      "test": "Relay URL not localhost in production",
+      "status": "FAIL",
+      "latency_ms": 0,
+      "error": "RELAY_SOCKET_SERVER_URL=\"http://localhost:4000\" points to localhost — WebSocket events will silently fail"
+    },
+    {
+      "phase": "H",
+      "area": "Rendering",
+      "test": "Landing page",
+      "status": "PASS",
+      "latency_ms": 584,
+      "detail": "83 KB"
+    },
+    {
+      "phase": "H",
+      "area": "Rendering",
+      "test": "Login page",
+      "status": "PASS",
+      "latency_ms": 602,
+      "detail": "13 KB"
+    },
+    {
+      "phase": "H",
+      "area": "Rendering",
+      "test": "Pricing page",
+      "status": "PASS",
+      "latency_ms": 581,
+      "detail": "52 KB"
+    },
+    {
+      "phase": "H",
+      "area": "Rendering",
+      "test": "Dashboard (auth required)",
+      "status": "PASS",
+      "latency_ms": 88,
+      "detail": "HTTP 307 → /login"
+    },
+    {
+      "phase": "I",
+      "area": "Performance",
+      "test": "/api/health cold call",
+      "status": "FAIL",
+      "latency_ms": 3656,
+      "detail": "Slow"
+    },
+    {
+      "phase": "I",
+      "area": "Performance",
+      "test": "/api/health warm call",
+      "status": "FAIL",
+      "latency_ms": 2625,
+      "detail": "Still slow"
+    },
+    {
+      "phase": "I",
+      "area": "Performance",
+      "test": "Landing page HTML size",
+      "status": "PASS",
+      "latency_ms": 83,
+      "detail": "83 KB"
+    },
+    {
+      "phase": "I",
+      "area": "Performance",
+      "test": "TTFB estimate",
+      "status": "FAIL",
+      "latency_ms": 3656,
+      "detail": "3656ms (cold starts add 1–3s on Vercel serverless)"
+    }
+  ]
+}

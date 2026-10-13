@@ -92,10 +92,10 @@ describe('AI Gateway', () => {
       const result = await executeAIAgent('groq', 'llama-3.3-70b-versatile', 'some-key', []);
 
       expect(callGroq).toHaveBeenCalled();
-      expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-2.0-flash', [], undefined, expect.anything());
+      expect(callGemini).toHaveBeenCalledWith('mock-gemini-key', 'gemini-3.6-flash', [], undefined, expect.anything());
       expect(callOpenAI).not.toHaveBeenCalled();
       expect(result.provider).toBe('gemini');
-      expect(result.model).toBe('gemini-2.0-flash');
+      expect(result.model).toBe('gemini-3.6-flash');
     });
 
     it('should fall back to OpenAI if Groq and Gemini fail', async () => {

@@ -10,7 +10,7 @@
     "dev": "next dev",
     "db:setup": "npx tsx scripts/db-setup.ts",
     "db:migrate": "npx tsx scripts/db-migrate.ts",
-    "build": "next build",
+    "build": "next build && node scripts/copy-standalone-assets.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
@@ -24,6 +24,8 @@
     "security:sbom": "npx tsx scripts/generate-sbom.ts",
     "security:gitleaks": "gitleaks detect --source . --report-path security-reports/gitleaks-report.json",
     "security:all": "npm run security:audit && npm run security:test && npm run security:test:phase10 && npm run security:sbom",
+    "env:validate": "npx tsx scripts/validate-env.ts",
+    "env:validate:prod": "npx tsx scripts/validate-env.ts --production",
     "trigger:deploy": "npx trigger.dev@latest deploy"
   },
   "dependencies": {

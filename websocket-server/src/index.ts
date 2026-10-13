@@ -13,7 +13,10 @@ const httpServer = createServer(app);
 
 // Configure CORS — never default to a wildcard. If ALLOWED_ORIGINS is
 // unset, fall back to same-origin only (empty list => no cross-origin).
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000').split(',');
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean);
 app.use(cors({
   origin: allowedOrigins,
   methods: ['GET', 'POST'],
