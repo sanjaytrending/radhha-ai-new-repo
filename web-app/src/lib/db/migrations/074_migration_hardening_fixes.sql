@@ -1,41 +1,46 @@
--- ══════════════════════════════════════════════════════════════════════════════
+-- ==============================================================================
 -- Migration 074: Comprehensive Migration Hardening & Idempotency Fixes
 -- Safe to run on both fresh databases and pre-existing production databases
--- ══════════════════════════════════════════════════════════════════════════════
+-- ==============================================================================
 
 BEGIN;
 
--- ── 1. Roles & Permissions Initialization ─────────────────────────────────────
+-- -- 1. Roles & Permissions Initialization -------------------------------------
 DO $$ 
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'service_role') = 0 THEN
     CREATE ROLE service_role NOLOGIN;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'authenticated') = 0 THEN
     CREATE ROLE authenticated NOLOGIN;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'anon') = 0 THEN
     CREATE ROLE anon NOLOGIN;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'radha_app') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'radha_app') = 0 THEN
     CREATE ROLE radha_app NOLOGIN;
   END IF;
 END $$;
 
--- ── 2. Missing Core Tables & Columns ──────────────────────────────────────────
+-- 2. Missing Core Tables & Columns --------------------------------------------
 CREATE TABLE IF NOT EXISTS background_jobs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    hotel_id UUID REFERENCES hotels(id) ON DELETE CASCADE,
     queue_name VARCHAR(100) NOT NULL DEFAULT 'default',
     job_type VARCHAR(100) NOT NULL,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'cancelled')),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
     attempts INTEGER NOT NULL DEFAULT 0,
     max_attempts INTEGER NOT NULL DEFAULT 3,
+    error TEXT,
     last_error TEXT,
     run_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+
+ALTER TABLE background_jobs ADD COLUMN IF NOT EXISTS error TEXT;
+ALTER TABLE background_jobs ADD COLUMN IF NOT EXISTS hotel_id UUID REFERENCES hotels(id) ON DELETE CASCADE;
 
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS razorpay_order_id VARCHAR(255);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS razorpay_payment_id VARCHAR(255);
@@ -51,7 +56,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ── 3. Seed Role Permissions (Idempotent) ────────────────────────────────────
+-- 3. Seed Role Permissions (Idempotent) ---------------------------------------
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'role_permissions') THEN
     INSERT INTO role_permissions (role_slug, resource, action, effect) VALUES
@@ -79,7 +84,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ── 4. RLS & Security Policies Hardening ─────────────────────────────────────
+-- 4. RLS & Security Policies Hardening ----------------------------------------
 DO $$
 DECLARE
   t text;
@@ -151,12 +156,17 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ── 5. Vector Index Guard ────────────────────────────────────────────────────
+-- 5. Vector Index Guard -------------------------------------------------------
 DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_am WHERE amname = 'ivfflat') THEN
-        CREATE INDEX IF NOT EXISTS idx_embeddings_vector
-          ON embeddings USING ivfflat (embedding vector_cosine_ops)
-          WITH (lists = 50);
+        BEGIN
+            ALTER TABLE embeddings ALTER COLUMN embedding TYPE vector(1536);
+            CREATE INDEX IF NOT EXISTS idx_embeddings_vector
+              ON embeddings USING ivfflat (embedding vector_cosine_ops)
+              WITH (lists = 50);
+        EXCEPTION WHEN OTHERS THEN
+            RAISE NOTICE 'ivfflat index creation skipped: %', SQLERRM;
+        END;
     END IF;
 END $$;
 

@@ -26,7 +26,7 @@ async function sleep(ms: number) {
 
 async function launch() {
   console.log('\n=============================================================');
-  console.log('             RADHA AI — LOCAL DEVELOPMENT ORCHESTRATOR        ');
+  console.log('             JJ NEXUS — LOCAL DEVELOPMENT ORCHESTRATOR        ');
   console.log('=============================================================\n');
 
   // 1. Check Docker status
@@ -51,8 +51,8 @@ async function launch() {
   let healthy = false;
   while (retries > 0) {
     console.log(`[local:launch] Health checking pg_isready... (${retries} attempts remaining)`);
-    const pgRes = spawnSync('docker', ['exec', 'radha-postgres-local', 'pg_isready', '-U', 'postgres', '-d', 'radha_ai'], { stdio: 'ignore' });
-    const redisRes = spawnSync('docker', ['exec', 'radha-redis-local', 'redis-cli', 'ping'], { stdio: 'ignore' });
+    const pgRes = spawnSync('docker', ['exec', 'jjnexus-postgres-local', 'pg_isready', '-U', 'postgres', '-d', 'jjnexus'], { stdio: 'ignore' });
+    const redisRes = spawnSync('docker', ['exec', 'jjnexus-redis-local', 'redis-cli', 'ping'], { stdio: 'ignore' });
     
     if (pgRes.status === 0 && redisRes.status === 0) {
       healthy = true;

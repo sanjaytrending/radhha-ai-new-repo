@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-# Radha AI — Production Docker Compose
+# JJ NEXUS — Production Docker Compose
 # ═══════════════════════════════════════════════════════════════════════════════
 # Usage:
 #   1. Copy .env.production to .env and fill in real values
@@ -11,17 +11,17 @@ services:
   # ── PostgreSQL + pgvector ────────────────────────────────────────────────────
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: radha-postgres
+    container_name: jjnexus-postgres
     expose:
       - "5432"  # Internal only — no host port binding
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-radha_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-radha_ai}
+      POSTGRES_DB: ${POSTGRES_DB:-jjnexus}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radha_app} -d ${POSTGRES_DB:-radha_ai}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radha_app} -d ${POSTGRES_DB:-jjnexus}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -40,7 +40,7 @@ services:
   # ── Redis ────────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: radha-redis
+    container_name: jjnexus-redis
     expose:
       - "6379"  # Internal only
     volumes:
@@ -66,7 +66,7 @@ services:
   # ── ClamAV (Virus Scanner) ──────────────────────────────────────────────────
   clamav:
     image: clamav/clamav:stable
-    container_name: radha-clamav
+    container_name: jjnexus-clamav
     expose:
       - "3310"  # Internal only
     healthcheck:
@@ -90,13 +90,13 @@ services:
   # ── WebSocket Server — Replica 1 ─────────────────────────────────────────
   websocket-server-1:
     build: ./websocket-server
-    container_name: radha-websocket-1
+    container_name: jjnexus-websocket-1
     expose:
       - "4000"  # Internal only — nginx handles external traffic
     environment:
       PORT: 4000
       REDIS_URL: redis://redis:6379
-      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-jjnexus}?schema=public
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       RELAY_SECRET: ${RELAY_SECRET:?Set RELAY_SECRET in .env}
     depends_on:
@@ -125,13 +125,13 @@ services:
   # ── WebSocket Server — Replica 2 ─────────────────────────────────────────
   websocket-server-2:
     build: ./websocket-server
-    container_name: radha-websocket-2
+    container_name: jjnexus-websocket-2
     expose:
       - "4000"
     environment:
       PORT: 4000
       REDIS_URL: redis://redis:6379
-      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-jjnexus}?schema=public
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       RELAY_SECRET: ${RELAY_SECRET:?Set RELAY_SECRET in .env}
     depends_on:
@@ -160,7 +160,7 @@ services:
   # ── Web Application (Next.js) ───────────────────────────────────────────────
   web-app:
     build: ./web-app
-    container_name: radha-webapp
+    container_name: jjnexus-webapp
     expose:
       - "3000"  # Internal only — nginx handles external traffic
     env_file:
@@ -168,7 +168,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radha_ai}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radha_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-jjnexus}?schema=public
       REDIS_URL: redis://redis:6379
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310

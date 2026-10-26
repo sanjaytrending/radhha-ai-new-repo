@@ -42,21 +42,24 @@ export function validateEnvironment(): void {
 
   const errors: string[] = [];
 
+  const isLocalProdTest = process.env.ALLOW_LOCAL_PRODUCTION_TEST === 'true';
+
   const requiredProductionKeys = [
     { key: 'DATABASE_URL', name: 'Database Connection URL' },
     { key: 'NEXTAUTH_SECRET', name: 'NextAuth Secret' },
+    { key: 'NEXTAUTH_URL', name: 'NextAuth Base URL' },
     { key: 'JWT_SECRET', name: 'JWT Verification Secret' },
+    { key: 'INTERNAL_API_SECRET', name: 'Internal API Verification Secret' },
     { key: 'REDIS_URL', name: 'Redis Cache Connection URL' },
     { key: 'RELAY_SECRET', name: 'WebSocket Relay Shared Secret' },
-    { key: 'ENCRYPTION_KEY', name: 'Data Encryption Key' },
+    { key: 'ENCRYPTION_KEY', name: 'Data Encryption Key (64-char hex)' },
+    { key: 'CRON_SECRET', name: 'Cron Endpoint Authorization Secret' },
+    ...(!isLocalProdTest ? [
+      { key: 'SUPABASE_URL', name: 'Supabase Storage Project URL' },
+      { key: 'SUPABASE_SERVICE_ROLE_KEY', name: 'Supabase Service Role Secret Key' },
+    ] : []),
+    { key: 'NEXT_PUBLIC_SOCKET_SERVER_URL', name: 'Public Socket Server URL' },
   ];
-
-  if (process.env.STORAGE_PROVIDER === 'supabase') {
-    requiredProductionKeys.push(
-      { key: 'SUPABASE_URL', name: 'Supabase Project URL' },
-      { key: 'SUPABASE_SERVICE_ROLE_KEY', name: 'Supabase Service Role Secret Key' }
-    );
-  }
 
   for (const item of requiredProductionKeys) {
     const val = process.env[item.key];
@@ -65,7 +68,48 @@ export function validateEnvironment(): void {
     }
   }
 
-  // Validate at least one valid AI provider API key is present
+  // Validate Encryption Key length requirement (64 hex characters)
+  const encryptionKey = process.env.ENCRYPTION_KEY;
+  if (encryptionKey && encryptionKey.length !== 64) {
+    errors.push(`ENCRYPTION_KEY must be exactly 64 hexadecimal characters (got length ${encryptionKey.length})`);
+  }
+
+  // Enforce rejection of http:// and localhost URLs in production unless ALLOW_LOCAL_PRODUCTION_TEST=true
+  if (isProduction && !isLocalProdTest) {
+    const urlChecks = [
+      { key: 'NEXTAUTH_URL', name: 'NEXTAUTH_URL' },
+      { key: 'NEXT_PUBLIC_SOCKET_SERVER_URL', name: 'NEXT_PUBLIC_SOCKET_SERVER_URL' },
+    ];
+    for (const item of urlChecks) {
+      const val = process.env[item.key];
+      if (val) {
+        if (val.startsWith('http://') || val.includes('localhost') || val.includes('127.0.0.1')) {
+          errors.push(`${item.name} cannot use http:// or localhost in production (${val}). Must use https:// / wss:// or set ALLOW_LOCAL_PRODUCTION_TEST=true.`);
+        }
+      }
+    }
+
+    const allowedOrigins = process.env.ALLOWED_ORIGINS;
+    if (allowedOrigins) {
+      const origins = allowedOrigins.split(',').map(o => o.trim());
+      for (const origin of origins) {
+        if (origin.startsWith('http://') || origin.includes('localhost') || origin.includes('127.0.0.1')) {
+          errors.push(`ALLOWED_ORIGINS contains non-secure or localhost origin in production (${origin}). Must use https:// or set ALLOW_LOCAL_PRODUCTION_TEST=true.`);
+        }
+      }
+    }
+  }
+
+  // Ensure production storage is not set to local fallback
+  if (!isLocalProdTest && process.env.STORAGE_PROVIDER === 'local') {
+    errors.push('STORAGE_PROVIDER cannot be set to "local" in production environments. Set STORAGE_PROVIDER=supabase alongside valid SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
+  }
+
+  // Validate AI Provider API keys in production
+  if (process.env.AI_ALLOW_MOCK_FALLBACK === 'true') {
+    logger.warn('[Env Validation Warning] AI_ALLOW_MOCK_FALLBACK is enabled in production. Real AI calls may fall back to mock responses if API keys fail.');
+  }
+
   const aiKeys = [
     process.env.OPENAI_API_KEY,
     process.env.GEMINI_API_KEY,
@@ -75,8 +119,40 @@ export function validateEnvironment(): void {
   ];
 
   const hasValidAiKey = aiKeys.some((k) => !isInvalidSecret(k));
-  if (!hasValidAiKey) {
+  if (!hasValidAiKey && !isLocalProdTest) {
     errors.push('No valid AI Provider API Key configured. At least one of OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, XAI_API_KEY, or OPENROUTER_API_KEY must be provided.');
+  }
+
+  // Validate WhatsApp production credentials when dev mode is disabled
+  if (process.env.WHATSAPP_DEV_MODE === 'false') {
+    const whatsappKeys = [
+      { key: 'WHATSAPP_ACCESS_TOKEN', name: 'WhatsApp Access Token' },
+      { key: 'WHATSAPP_PHONE_NUMBER_ID', name: 'WhatsApp Phone Number ID' },
+      { key: 'WHATSAPP_VERIFY_TOKEN', name: 'WhatsApp Webhook Verify Token' },
+      { key: 'WHATSAPP_APP_SECRET', name: 'WhatsApp App Secret' },
+    ];
+    for (const item of whatsappKeys) {
+      if (isInvalidSecret(process.env[item.key])) {
+        errors.push(`WHATSAPP_DEV_MODE is disabled but ${item.name} (${item.key}) is missing or invalid`);
+      }
+    }
+  }
+
+  // Validate Email production credentials when dev mode is disabled
+  if (process.env.EMAIL_DEV_MODE === 'false') {
+    const provider = process.env.EMAIL_PROVIDER || 'resend';
+    if (provider === 'resend') {
+      if (isInvalidSecret(process.env.RESEND_API_KEY)) {
+        errors.push('EMAIL_DEV_MODE is disabled with EMAIL_PROVIDER=resend, but RESEND_API_KEY is missing or invalid');
+      }
+    } else if (provider === 'smtp') {
+      const smtpKeys = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD'];
+      for (const k of smtpKeys) {
+        if (isInvalidSecret(process.env[k])) {
+          errors.push(`EMAIL_DEV_MODE is disabled with EMAIL_PROVIDER=smtp, but ${k} is missing or invalid`);
+        }
+      }
+    }
   }
 
   if (errors.length > 0) {

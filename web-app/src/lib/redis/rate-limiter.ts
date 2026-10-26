@@ -1,5 +1,5 @@
 /**
- * Radha AI — Redis Rate Limiter
+ * JJ NEXUS — Redis Rate Limiter
  * Sliding window rate limiting using an atomic Redis Lua script + Sorted Sets (ZSET).
  * Compatible with Redis Cluster and single-node setups.
  */

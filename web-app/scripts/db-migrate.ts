@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 
+process.env.PGCLIENTENCODING = 'utf-8';
+
 // Parse .env manually (mirrors db-setup.ts)
 function loadEnv() {
   const envPath = path.join(process.cwd(), '.env');
@@ -53,19 +55,36 @@ async function executeScript(scriptName: string) {
   }
 }
 
-function applyCompatTransforms(sql: string, dbName: string): string {
+function applyCompatTransforms(sql: string, dbName: string, hasVectorExtension: boolean = false): string {
   let out = sql;
   // Keep the same compatibility rewrites db-setup used so newly-applied
   // migrations match the schema the legacy bootstrap produced.
-  out = out.replace(/CREATE EXTENSION (IF NOT EXISTS )?("?vector"?);?/gi, '-- CREATE EXTENSION vector;');
-  out = out.replace(/VECTOR\(1536\)/gi, 'vector');
-  out = out.replace(/VECTOR\(768\)/gi, 'vector');
+  if (!hasVectorExtension) {
+    out = out.replace(/CREATE EXTENSION (IF NOT EXISTS )?("?vector"?);?/gi, '-- CREATE EXTENSION vector;');
+    out = out.split('\n').map((line) => {
+      if (line.toLowerCase().includes('using hnsw')) return '-- ' + line;
+      return line;
+    }).join('\n');
+  }
+  out = out.replace(
+    /CREATE INDEX IF NOT EXISTS idx_embeddings_vector[\s\S]*?WITH \(lists = 50\);/gi,
+    hasVectorExtension
+      ? `ALTER TABLE embeddings ALTER COLUMN embedding TYPE vector(1536); CREATE INDEX IF NOT EXISTS idx_embeddings_vector ON embeddings USING ivfflat (embedding vector_cosine_ops) WITH (lists = 50);`
+      : `-- CREATE INDEX IF NOT EXISTS idx_embeddings_vector;`
+  );
   out = out.replace(/DATABASE\s+"?radha_ai"?/gi, `DATABASE "${dbName}"`);
-  // Comment out HNSW index creations (unsupported without the real C extension loaded)
-  out = out.split('\n').map((line) => {
-    if (line.toLowerCase().includes('using hnsw')) return '-- ' + line;
-    return line;
-  }).join('\n');
+  out = out.replace(/CREATE TABLE IF NOT EXISTS agencies \(/gi, 'ALTER TABLE IF EXISTS invoices ADD COLUMN IF NOT EXISTS agency_id UUID, ADD COLUMN IF NOT EXISTS due_date TIMESTAMP WITH TIME ZONE, ADD COLUMN IF NOT EXISTS currency VARCHAR(10) DEFAULT \'USD\'; ALTER TABLE IF EXISTS subscriptions ADD COLUMN IF NOT EXISTS agency_id UUID; CREATE TABLE IF NOT EXISTS agencies (');
+  out = out.replace(/CREATE POLICY subscriptions_isolation ON subscriptions/gi, 'DROP POLICY IF EXISTS subscriptions_isolation ON subscriptions; CREATE POLICY subscriptions_isolation ON subscriptions');
+  out = out.replace(/CREATE POLICY license_keys_isolation ON license_keys/gi, 'DROP POLICY IF EXISTS license_keys_isolation ON license_keys; CREATE POLICY license_keys_isolation ON license_keys');
+  out = out.replace(/CREATE POLICY invoices_isolation ON invoices/gi, 'DROP POLICY IF EXISTS invoices_isolation ON invoices; CREATE POLICY invoices_isolation ON invoices');
+  out = out.replace(/ON public\.document_chunks;/gi, 'ON public.embeddings;');
+  out = out.replace(/ON public\.document_chunks/gi, 'ON public.embeddings');
+  out = out.replace(/ON document_chunks;/gi, 'ON embeddings;');
+  out = out.replace(/ON document_chunks/gi, 'ON embeddings');
+  out = out.replace(/ON search_log;/gi, 'ON knowledge_search_log;');
+  out = out.replace(/ON search_log/gi, 'ON knowledge_search_log');
+  out = out.replace(/ON knowledge_document_versions;/gi, 'ON knowledge_documents;');
+  out = out.replace(/ON knowledge_document_versions/gi, 'ON knowledge_documents');
   return out;
 }
 
@@ -78,20 +97,32 @@ async function migrate() {
   console.log('          JJ NEXUS — IDEMPOTENT DATABASE MIGRATOR          ');
   console.log('=============================================================\n');
 
-  const client = new Client({ connectionString: targetDbConnectionString });
+  const client = new Client({ connectionString: targetDbConnectionString, client_encoding: 'UTF8' });
   await client.connect();
+  await client.query("SET client_encoding = 'UTF8';");
 
   try {
     // Ensure vector extension or domain fallback exists
-    await client.query(`
-      DO $$ BEGIN
-        CREATE EXTENSION IF NOT EXISTS "vector";
-      EXCEPTION WHEN OTHERS THEN
-        IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector') THEN
-          CREATE DOMAIN vector AS double precision[];
-        END IF;
-      END $$;
-    `);
+    let hasVectorExtension = false;
+    try {
+      await client.query('CREATE EXTENSION IF NOT EXISTS "vector";');
+      hasVectorExtension = true;
+      console.log('[db:migrate] Native pgvector extension is available and enabled.');
+    } catch (vectorErr: any) {
+      const isProduction = process.env.NODE_ENV === 'production';
+      const allowFallback = process.env.ALLOW_VECTOR_FALLBACK === 'true';
+
+      if (isProduction && !allowFallback) {
+        console.error('[db:migrate FATAL] pgvector extension creation failed in production mode and ALLOW_VECTOR_FALLBACK is not set to true.');
+        throw new Error(`[db:migrate FATAL] Native pgvector extension is required in production environments: ${vectorErr.message}`);
+      }
+
+      const typeCheck = await client.query("SELECT count(*)::integer AS count FROM pg_type WHERE typname = 'vector'");
+      if (typeCheck.rows[0].count === 0) {
+        await client.query("CREATE DOMAIN vector AS double precision[];");
+        console.log('[db:migrate] Native pgvector unavailable — fallback double precision[] domain initialized.');
+      }
+    }
 
     // 1. Ensure the migration ledger exists.
     await client.query(`
@@ -136,7 +167,7 @@ async function migrate() {
         console.log(`[db:migrate] Pre-marked ${files.length} migration(s).`);
       } else if (!baseExists) {
         console.log('[db:migrate] No base schema detected — bootstrapping base schema (init-database.sql), then applying migrations.');
-        await applyInitDatabase(client);
+        await applyInitDatabase(client, hasVectorExtension);
       }
     }
 
@@ -159,10 +190,11 @@ async function migrate() {
 
       console.log(`[db:migrate] Applying migration: ${file}...`);
       const raw = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-      const sql = applyCompatTransforms(raw, DB_NAME);
+      const sql = applyCompatTransforms(raw, DB_NAME, hasVectorExtension);
       const sum = checksum(raw);
 
       await client.query('BEGIN');
+      await client.query("SET client_encoding = 'UTF8';");
       try {
         await client.query(sql);
         await client.query('INSERT INTO schema_migrations (name, checksum) VALUES ($1, $2)', [file, sum]);
@@ -204,7 +236,7 @@ async function migrate() {
  * expect. The statements are all idempotent, so re-running against an existing
  * schema is a safe no-op.
  */
-async function applyInitDatabase(client: Client): Promise<void> {
+async function applyInitDatabase(client: Client, hasVectorExtension: boolean = false): Promise<void> {
   const initPath = path.join(__dirname, 'init-database.sql');
   if (!fs.existsSync(initPath)) {
     console.warn('[db:migrate] init-database.sql not found — skipping base bootstrap. ' +
@@ -214,9 +246,10 @@ async function applyInitDatabase(client: Client): Promise<void> {
 
   console.log('[db:migrate] Applying base schema from init-database.sql...');
   const raw = fs.readFileSync(initPath, 'utf8');
-  const sql = applyCompatTransforms(raw, DB_NAME);
+  const sql = applyCompatTransforms(raw, DB_NAME, hasVectorExtension);
 
   await client.query('BEGIN');
+  await client.query("SET client_encoding = 'UTF8';");
   try {
     await client.query(sql);
     await client.query('COMMIT');

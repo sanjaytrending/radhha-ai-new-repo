@@ -6,7 +6,6 @@ import { scrubPIIAndSecrets, sanitizePromptInjection } from '../rag/sanitizer';
 import { getConversationContext, setConversationContext } from '../redis/context';
 import { getOrCreateGuestPreferences, persistExtractedPreferences } from '@/lib/crm';
 import { classifyIntent, IntentType } from './intent';
-import { StageTimer } from '../observability/trace';
 
 const logger = getChildLogger('ai-agent');
 
@@ -567,12 +566,9 @@ export async function runRadhaAgent(
 ): Promise<{ text: string; toolCalls?: any[]; savedMessage?: Message }> {
   const { hotel, conversation, guestName } = config;
 
-  // Check if we are in dev mock mode and the message asks for room photos/images
   const lowerMsg = guestMessage.toLowerCase();
 
-  // Defense-in-depth: strip prompt-injection patterns from the guest's own
-  // inbound text before it is forwarded to the model. The RAG knowledge block
-  // already carries a guard; this closes the remaining untreated vector.
+  // Defense-in-depth: strip prompt-injection patterns from the guest's inbound text.
   const safeGuestMessage = sanitizePromptInjection(guestMessage);
 
   // Resolve the best available AI provider (auto-fallback if configured provider has no key)

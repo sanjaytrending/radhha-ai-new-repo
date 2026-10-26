@@ -1,5 +1,5 @@
 /**
- * Radha AI — Centralized Notification System
+ * JJ NEXUS — Centralized Notification System
  * Creates DB-backed notifications for dashboard display.
  * All callers use createNotification() — hotel_id is always supplied server-side.
  */

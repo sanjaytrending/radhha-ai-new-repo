@@ -1,7 +1,7 @@
 import type { ParsedDocument, ParsedPage } from './parser';
 
 /**
- * Chunker service for Radha AI RAG Document Ingestion.
+ * Chunker service for JJ NEXUS RAG Document Ingestion.
  * Recursively splits text at logical boundaries (paragraphs, newlines, sentences, words)
  * with a sliding window overlap.
  *

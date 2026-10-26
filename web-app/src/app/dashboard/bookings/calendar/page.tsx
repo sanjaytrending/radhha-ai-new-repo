@@ -1145,7 +1145,7 @@ export default function BookingCalendar() {
               </div>
             ) : (
               (() => {
-                const viewportHeight = containerRef.current?.clientHeight || 600;
+                const viewportHeight = 600;
                 const visibleStartIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - 3);
                 const visibleEndIdx = Math.min(filteredRooms.length, Math.ceil((scrollTop + viewportHeight) / rowHeight) + 3);
                 return filteredRooms.slice(visibleStartIdx, visibleEndIdx).map((room, sliceIdx) => {

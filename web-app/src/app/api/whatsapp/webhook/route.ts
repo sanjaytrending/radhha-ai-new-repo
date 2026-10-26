@@ -32,15 +32,20 @@ export async function GET(req: Request) {
     const token = searchParams.get('hub.verify_token');
     const challenge = searchParams.get('hub.challenge');
 
-    if (mode && token) {
-      if (mode === 'subscribe' && token === process.env.WHATSAPP_VERIFY_TOKEN) {
-        logger.info('[WhatsApp Webhook Verified] Successfully validated verify_token.');
-        return new Response(challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } });
-      }
-      logger.warn('[WhatsApp Webhook Verification Failed] Verify token mismatch.');
+    const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
+    if (!verifyToken || verifyToken.trim().length === 0 || mode !== 'subscribe' || !token) {
+      logger.warn('[WhatsApp Webhook Verification Failed] Verify token missing or invalid mode.');
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
-    return NextResponse.json({ error: 'Bad Request' }, { status: 400 });
+
+    const bufExpected = Buffer.from(verifyToken, 'utf8');
+    const bufReceived = Buffer.from(token, 'utf8');
+    if (bufExpected.length === bufReceived.length && crypto.timingSafeEqual(bufExpected, bufReceived)) {
+      logger.info('[WhatsApp Webhook Verified] Successfully validated verify_token.');
+      return new Response(challenge || '', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    }
+    logger.warn('[WhatsApp Webhook Verification Failed] Verify token mismatch.');
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   } catch (err) {
     logger.error({ err }, '[GET Webhook verification exception]');
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -88,7 +93,7 @@ async function processWhatsAppAIResponse(
       const savedMsg = await saveMessage(
         conversation.id,
         'ai',
-        'Radha AI',
+        'JJ Nexus AI',
         structuredResponse,
         null,
         { intent_classified: intent, source: 'postgres_direct' }
@@ -181,7 +186,7 @@ async function processWhatsAppAIResponse(
       const savedMsg = agentResult.savedMessage || await saveMessage(
         conversation.id,
         'ai',
-        'Radha AI',
+        'JJ Nexus AI',
         agentResult.text
       );
 
@@ -238,7 +243,7 @@ async function processWhatsAppAIResponse(
         if (toolResult.success && toolResult.result) {
           if (tc.name === 'create_reservation') {
             const replyText = `✅ Booking Confirmed! Reference: ${toolResult.result.booking_reference}. Room: ${toolResult.result.room_number}. Total: ₹${toolResult.result.total_amount}.`;
-            const savedMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', replyText, null, { tool_executed: 'create_reservation' });
+            const savedMsg = await saveMessage(conversation.id, 'ai', 'JJ Nexus AI', replyText, null, { tool_executed: 'create_reservation' });
             try {
               await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
                 type: 'text',
@@ -262,7 +267,7 @@ async function processWhatsAppAIResponse(
             }
           } else if (tc.name === 'cancel_booking') {
             const replyText = `❌ Booking cancelled successfully. Reference: ${toolResult.result.booking_reference}.`;
-            const savedMsg = await saveMessage(conversation.id, 'ai', 'Radha AI', replyText, null, { tool_executed: 'cancel_booking' });
+            const savedMsg = await saveMessage(conversation.id, 'ai', 'JJ Nexus AI', replyText, null, { tool_executed: 'cancel_booking' });
             try {
               await sendWhatsAppMessage(hotelId, conversation.id, guestPhone, {
                 type: 'text',
@@ -304,7 +309,7 @@ async function processWhatsAppAIResponse(
           const savedMsg = synthesis.savedMessage || await saveMessage(
             conversation.id,
             'ai',
-            'Radha AI',
+            'JJ Nexus AI',
             synthesis.text
           );
           try {
@@ -352,7 +357,7 @@ async function processWhatsAppAIResponse(
       const savedMsg = await saveMessage(
         conversation.id,
         'ai',
-        'Radha AI',
+        'JJ Nexus AI',
         fallbackMsg,
         null,
         { fallback: true, error: true, source: 'ai_failure_fallback' }
@@ -418,7 +423,7 @@ export async function POST(req: Request) {
     const isDevMode = process.env.WHATSAPP_DEV_MODE === 'true' && process.env.NODE_ENV !== 'production';
 
     if (!isDevMode || signature) {
-      if (!signature || !appSecret) {
+      if (!signature || !appSecret || appSecret.trim().length === 0) {
         logSecurityEvent(null, null, 'invalid_webhook_signature', 'high', clientIp, {
           reason: 'Missing signature header or app secret key configuration.'
         });
@@ -427,6 +432,13 @@ export async function POST(req: Request) {
 
       const hmac = crypto.createHmac('sha256', appSecret);
       const digest = 'sha256=' + hmac.update(rawBody).digest('hex');
+
+      if (signature.length !== digest.length) {
+        logSecurityEvent(null, null, 'invalid_webhook_signature', 'critical', clientIp, {
+          reason: 'HMAC signature length mismatch.'
+        });
+        return NextResponse.json({ error: 'Forbidden. Invalid signature.' }, { status: 403 });
+      }
 
       try {
         const signatureMatch = crypto.timingSafeEqual(
@@ -482,13 +494,16 @@ export async function POST(req: Request) {
         const hotelId = findMsgRes.rows[0].hotel_id;
 
         if (hotelId) {
-          // Replay Protection Check for Status Callback
-          const replayCheck = await db.tenantQuery(hotelId, 'SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
-          if (replayCheck.rows.length > 0) {
-            logger.info({ messageId }, '[WhatsApp Replay Protection] Status callback duplicate bypassed');
+          // Replay Protection Check for Status Callback (Atomic INSERT ON CONFLICT DO NOTHING)
+          const replayRes = await db.tenantQuery(
+            hotelId,
+            'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2) ON CONFLICT (webhook_message_id) DO NOTHING RETURNING webhook_message_id',
+            [messageId, hotelId]
+          );
+          if (replayRes.rowCount === 0) {
+            logger.info({ messageId }, '[WhatsApp Replay Protection] Status callback duplicate bypassed atomically');
             return NextResponse.json({ success: true, message: 'Status callback duplicate bypassed.' });
           }
-          await db.tenantQuery(hotelId, 'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
 
           // Update Status in database
           await updateMessageDeliveryStatus(msgId, deliveryStatus);
@@ -539,13 +554,16 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Forbidden: unknown or inactive phone_number_id' }, { status: 403 });
       }
 
-      // Replay Protection Check for Inbound Guest Message
-      const replayCheck = await db.tenantQuery(hotelId, 'SELECT 1 FROM whatsapp_webhook_replay WHERE webhook_message_id = $1', [messageId]);
-      if (replayCheck.rows.length > 0) {
-        logger.info({ messageId }, '[WhatsApp Replay Protection] Inbound message duplicate bypassed');
+      // Replay Protection Check for Inbound Guest Message (Atomic INSERT ON CONFLICT DO NOTHING)
+      const replayRes = await db.tenantQuery(
+        hotelId,
+        'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2) ON CONFLICT (webhook_message_id) DO NOTHING RETURNING webhook_message_id',
+        [messageId, hotelId]
+      );
+      if (replayRes.rowCount === 0) {
+        logger.info({ messageId }, '[WhatsApp Replay Protection] Inbound message duplicate bypassed atomically');
         return NextResponse.json({ success: true, message: 'Duplicate message bypassed.' });
       }
-      await db.tenantQuery(hotelId, 'INSERT INTO whatsapp_webhook_replay (webhook_message_id, hotel_id) VALUES ($1, $2)', [messageId, hotelId]);
 
 
       // 3. Resolve Guest and Conversation

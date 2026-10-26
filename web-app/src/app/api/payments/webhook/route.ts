@@ -17,9 +17,14 @@ export async function POST(req: Request) {
     const rawBody = await req.clone().text();
     const signature = req.headers.get('x-razorpay-signature');
     const eventId = req.headers.get('x-razorpay-event-id') || '';
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!webhookSecret || webhookSecret.trim().length === 0) {
+      return NextResponse.json({ error: 'Razorpay webhook secret is not configured on server.' }, { status: 500 });
+    }
 
     if (!signature) {
-      return NextResponse.json({ error: 'Missing webhook signature.' }, { status: 400 });
+      return NextResponse.json({ error: 'Missing x-razorpay-signature header.' }, { status: 400 });
     }
 
     // 1. Verify webhook HMAC signature

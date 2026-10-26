@@ -7,21 +7,24 @@ DO $$ BEGIN
     CREATE EXTENSION IF NOT EXISTS "vector";
 EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE 'pgvector extension not installed in environment, using domain fallback if present.';
-    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector') THEN
-        CREATE DOMAIN vector AS double precision[];
+    IF (SELECT count(*) FROM pg_type WHERE typname = 'vector') = 0 THEN
+        EXECUTE 'CREATE DOMAIN vector AS double precision[]';
     END IF;
 END $$;
 
 DO $$ 
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'service_role') = 0 THEN
     CREATE ROLE service_role NOLOGIN;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'authenticated') = 0 THEN
     CREATE ROLE authenticated NOLOGIN;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'anon') = 0 THEN
     CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF (SELECT count(*) FROM pg_roles WHERE rolname = 'radha_app') = 0 THEN
+    CREATE ROLE radha_app NOLOGIN;
   END IF;
 END $$;
 
@@ -139,9 +142,13 @@ CREATE TABLE IF NOT EXISTS payments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     hotel_id UUID NOT NULL REFERENCES hotels(id) ON DELETE CASCADE,
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+    guest_id UUID REFERENCES guests(id) ON DELETE SET NULL,
+    razorpay_order_id TEXT UNIQUE,
+    razorpay_payment_id TEXT UNIQUE,
+    razorpay_signature TEXT,
     amount DECIMAL(10, 2) NOT NULL CHECK (amount >= 0.00),
-    status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'refunded', 'failed')),
-    payment_method VARCHAR(50) NOT NULL CHECK (payment_method IN ('Stripe', 'UPI', 'Cash')),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    payment_method VARCHAR(50),
     transaction_id VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
@@ -354,6 +361,7 @@ CREATE INDEX IF NOT EXISTS idx_bookings_reference ON bookings(booking_reference)
 CREATE INDEX IF NOT EXISTS idx_conversations_escalation ON conversations(escalation_status);
 
 DO $$ BEGIN
+    NULL;
     CREATE INDEX IF NOT EXISTS idx_embeddings_vector ON embeddings USING hnsw (embedding vector_cosine_ops);
 EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE 'hnsw vector index access method not supported in this environment, skipping.';
@@ -376,38 +384,38 @@ ALTER TABLE whatsapp_webhook_replay ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'hotel_isolation_policy' AND tablename = 'users') THEN
-    CREATE POLICY hotel_isolation_policy ON users FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'hotel_isolation_policy' AND tablename = 'users') = 0 THEN
+    EXECUTE 'CREATE POLICY hotel_isolation_policy ON users FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'booking_isolation_policy' AND tablename = 'bookings') THEN
-    CREATE POLICY booking_isolation_policy ON bookings FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'booking_isolation_policy' AND tablename = 'bookings') = 0 THEN
+    EXECUTE 'CREATE POLICY booking_isolation_policy ON bookings FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'conversation_isolation_policy' AND tablename = 'conversations') THEN
-    CREATE POLICY conversation_isolation_policy ON conversations FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'conversation_isolation_policy' AND tablename = 'conversations') = 0 THEN
+    EXECUTE 'CREATE POLICY conversation_isolation_policy ON conversations FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'embeddings_isolation_policy' AND tablename = 'embeddings') THEN
-    CREATE POLICY embeddings_isolation_policy ON embeddings FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'embeddings_isolation_policy' AND tablename = 'embeddings') = 0 THEN
+    EXECUTE 'CREATE POLICY embeddings_isolation_policy ON embeddings FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'whatsapp_templates_isolation_policy' AND tablename = 'whatsapp_templates') THEN
-    CREATE POLICY whatsapp_templates_isolation_policy ON whatsapp_templates FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'whatsapp_templates_isolation_policy' AND tablename = 'whatsapp_templates') = 0 THEN
+    EXECUTE 'CREATE POLICY whatsapp_templates_isolation_policy ON whatsapp_templates FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'whatsapp_accounts_isolation_policy' AND tablename = 'whatsapp_accounts') THEN
-    CREATE POLICY whatsapp_accounts_isolation_policy ON whatsapp_accounts FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'whatsapp_accounts_isolation_policy' AND tablename = 'whatsapp_accounts') = 0 THEN
+    EXECUTE 'CREATE POLICY whatsapp_accounts_isolation_policy ON whatsapp_accounts FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'whatsapp_message_costs_isolation_policy' AND tablename = 'whatsapp_message_costs') THEN
-    CREATE POLICY whatsapp_message_costs_isolation_policy ON whatsapp_message_costs FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'whatsapp_message_costs_isolation_policy' AND tablename = 'whatsapp_message_costs') = 0 THEN
+    EXECUTE 'CREATE POLICY whatsapp_message_costs_isolation_policy ON whatsapp_message_costs FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'room_blocks_isolation_policy' AND tablename = 'room_blocks') THEN
-    CREATE POLICY room_blocks_isolation_policy ON room_blocks FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'room_blocks_isolation_policy' AND tablename = 'room_blocks') = 0 THEN
+    EXECUTE 'CREATE POLICY room_blocks_isolation_policy ON room_blocks FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'booking_history_isolation_policy' AND tablename = 'booking_history') THEN
-    CREATE POLICY booking_history_isolation_policy ON booking_history FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'booking_history_isolation_policy' AND tablename = 'booking_history') = 0 THEN
+    EXECUTE 'CREATE POLICY booking_history_isolation_policy ON booking_history FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'analytics_events_isolation_policy' AND tablename = 'analytics_events') THEN
-    CREATE POLICY analytics_events_isolation_policy ON analytics_events FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'analytics_events_isolation_policy' AND tablename = 'analytics_events') = 0 THEN
+    EXECUTE 'CREATE POLICY analytics_events_isolation_policy ON analytics_events FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'webhook_replay_isolation_policy' AND tablename = 'whatsapp_webhook_replay') THEN
-    CREATE POLICY webhook_replay_isolation_policy ON whatsapp_webhook_replay FOR ALL USING (hotel_id = NULLIF(current_setting('app.current_hotel_id', true), '')::UUID);
+  IF (SELECT count(*) FROM pg_policies WHERE policyname = 'webhook_replay_isolation_policy' AND tablename = 'whatsapp_webhook_replay') = 0 THEN
+    EXECUTE 'CREATE POLICY webhook_replay_isolation_policy ON whatsapp_webhook_replay FOR ALL USING (hotel_id = NULLIF(current_setting(''app.current_hotel_id'', true), '''')::UUID)';
   END IF;
 END $$;
 

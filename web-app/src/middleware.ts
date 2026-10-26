@@ -232,6 +232,9 @@ export async function middleware(req: NextRequest) {
     pathname === '/api/session-verify' ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/whatsapp/webhook') ||
+    pathname.startsWith('/api/payments/webhook') ||
+    pathname === '/api/cron' ||
+    pathname.startsWith('/api/cron/') ||
     pathname.startsWith('/api/onboarding') ||
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico';
@@ -434,12 +437,7 @@ export async function middleware(req: NextRequest) {
 
   if (!isRsc && !isApi && isHtml) {
     const isDev = process.env.NODE_ENV === 'development' || isLocal;
-    
-    // Check if the current page path is public.
-    // Static public pages (like /login or /pricing) can have 'unsafe-inline' for compatibility,
-    // while authenticated routes (like /dashboard/*) are protected with the cryptographically secure nonce.
-    const isPublicPage = pathname === '/' || pathname === '/login' || pathname === '/pricing' || pathname === '/onboarding' || pathname === '/widget';
-    
+
     const scriptSrc = isDev
       ? `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com`
       : `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com`;

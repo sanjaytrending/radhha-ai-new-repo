@@ -1,5 +1,5 @@
 /**
- * Radha AI — Redis Client Singleton
+ * JJ NEXUS — Redis Client Singleton
  * Connects when REDIS_URL is set. Falls back gracefully when absent.
  * Safely bypassed in Edge Runtime environments (Next.js Middleware).
  *

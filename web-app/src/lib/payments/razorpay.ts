@@ -1,5 +1,5 @@
 /**
- * Radha AI — Razorpay Payment Gateway Integration
+ * JJ NEXUS — Razorpay Payment Gateway Integration
  */
 
 import Razorpay from 'razorpay';

@@ -156,8 +156,19 @@ export async function GET() {
       FROM background_jobs
     `);
     
+    const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
+    const isStale = tasksRes.rows.some((task: any) => {
+      if (!task.last_run_at) return true;
+      return new Date(task.last_run_at).getTime() < fiveMinutesAgo;
+    });
+
+    const schedulerStatus = (tasksRes.rows.length > 0 && isStale) ? 'DEGRADED' : 'UP';
+    if (schedulerStatus === 'DEGRADED') {
+      hasError = true;
+    }
+
     healthStatus.components.background_scheduler = {
-      status: 'UP',
+      status: schedulerStatus,
       tasks: tasksRes.rows.map(row => ({
         task_id: row.task_id,
         last_run_at: row.last_run_at,

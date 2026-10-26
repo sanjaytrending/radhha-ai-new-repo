@@ -1,5 +1,6 @@
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { verifyConversationOwnership } from './db';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -87,7 +88,7 @@ export function registerSocketHandlers(io: Server) {
     try {
       // Verify the token with audience claim to prevent token reuse across services.
       // Tokens issued by the socket-token endpoint include aud: 'websocket'.
-      const decoded = jwt.verify(token, JWT_SECRET!, { audience: 'websocket' }) as {
+      const decoded = jwt.verify(token, JWT_SECRET!, { audience: 'websocket', algorithms: ['HS256'] }) as {
         sub?: string;
         email?: string;
         role?: string;
@@ -117,7 +118,7 @@ export function registerSocketHandlers(io: Server) {
     }
   });
 
-  io.on('connection', (socket: CustomSocket) => {
+  io.on('connection', async (socket: CustomSocket) => {
     const hotelId = socket.hotelId!;
     const userRole = socket.userRole || 'staff';
     const conversationId = socket.conversationId;
@@ -125,8 +126,39 @@ export function registerSocketHandlers(io: Server) {
     // Initialize rate limit bucket
     socketBuckets.set(socket.id, { tokens: MAX_TOKENS, lastRefilled: Date.now() });
 
-    // Room routing based on role credentials
+    // Synchronously register all socket event handlers before any async execution
+    // 1. Explicit room join handler with cross-tenant check
+    socket.on('join_conversation', async (payload: { conversation_id: string }) => {
+      if (!payload || !payload.conversation_id) return;
+
+      // For role guest, allow ONLY socket.conversationId bound during authentication
+      if (userRole === 'guest') {
+        if (payload.conversation_id !== conversationId) {
+          console.warn(`[WS Guest Access Denied] Guest ${socket.userId} attempted to join unassigned conversation ${payload.conversation_id}`);
+          socket.emit('error', { message: 'Forbidden: Guest cannot join arbitrary conversation room' });
+          return;
+        }
+      }
+
+      const isOwner = await verifyConversationOwnership(payload.conversation_id, hotelId);
+      if (!isOwner) {
+        console.warn(`[WS Cross-Tenant Block] User ${socket.userId} (hotel: ${hotelId}) attempted to join conversation ${payload.conversation_id}`);
+        socket.emit('error', { message: 'Forbidden: Cross-tenant conversation access denied' });
+        return;
+      }
+      socket.join(`conversation_${payload.conversation_id}`);
+      console.log(`[WS Room Joined] Socket ${socket.id} joined conversation_${payload.conversation_id}`);
+    });
+
+    // 2. Room routing & initial connection verification
     if (userRole === 'guest') {
+      const isOwner = await verifyConversationOwnership(conversationId!, hotelId);
+      if (!isOwner) {
+        console.warn(`[WS Cross-Tenant Block] Guest ${socket.userId} attempted to access unauthorized conversation ${conversationId} for hotel ${hotelId}`);
+        socket.emit('error', { message: 'Forbidden: Cross-tenant conversation access denied' });
+        socket.disconnect(true);
+        return;
+      }
       const roomName = `conversation_${conversationId}`;
       socket.join(roomName);
       console.log(`[WS Connected] Guest ${socket.userId} joined conversation room: ${roomName}. Socket ID: ${socket.id}`);

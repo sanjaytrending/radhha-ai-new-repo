@@ -1,5 +1,5 @@
 /**
- * Sanitizer service for Radha AI RAG Document Ingestion.
+ * Sanitizer service for JJ NEXUS RAG Document Ingestion.
  * Implements security checks, virus/mime validations, and credit card/PII scrubbers.
  */
 

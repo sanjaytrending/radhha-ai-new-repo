@@ -13,14 +13,25 @@ export const dynamic = 'force-dynamic';
  * attaches `Authorization: Bearer <CRON_SECRET>` to cron requests when
  * CRON_SECRET is configured, so we require it.
  */
+import crypto from 'crypto';
+
 function isAuthorized(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret) return false; // misconfigured -> never run unauthenticated
+  if (!cronSecret || cronSecret.length < 32) return false;
   const auth = req.headers.get('authorization');
-  return auth === `Bearer ${cronSecret}`;
+  if (!auth) return false;
+  const expected = `Bearer ${cronSecret}`;
+  const authBuf = Buffer.from(auth);
+  const expectedBuf = Buffer.from(expected);
+  if (authBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(authBuf, expectedBuf);
 }
 
 export async function GET(req: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || cronSecret.length < 32) {
+    return NextResponse.json({ error: 'Cron service unconfigured or insecure secret key' }, { status: 503 });
+  }
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -39,7 +50,8 @@ export async function GET(req: NextRequest) {
     let drained = 0;
     for (let i = 0; i < 30; i++) {
       try {
-        await processPendingJobs();
+        const processed = await processPendingJobs();
+        if (!processed) break;
         drained++;
       } catch (e: any) {
         results.pendingJobs = `error: ${e.message}`;

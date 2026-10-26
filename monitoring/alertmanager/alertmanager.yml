@@ -1,4 +1,4 @@
-# Radha AI — Alertmanager Configuration
+# JJ NEXUS — Alertmanager Configuration
 global:
   resolve_timeout: 5m
   slack_api_url: '${SLACK_WEBHOOK_URL}'
@@ -22,20 +22,20 @@ route:
 receivers:
   - name: 'default'
     slack_configs:
-      - channel: '#radha-alerts'
+      - channel: '#jjnexus-alerts'
         title: '{{ .GroupLabels.alertname }}'
         text: '{{ .CommonAnnotations.description }}'
         send_resolved: true
 
   - name: 'critical'
     slack_configs:
-      - channel: '#radha-critical'
+      - channel: '#jjnexus-critical'
         title: '[CRITICAL] {{ .GroupLabels.alertname }}'
         text: '{{ .CommonAnnotations.description }}'
         send_resolved: true
     email_configs:
       - to: '${ALERT_EMAIL}'
-        from: 'alerts@radha-ai.com'
+        from: 'alerts@jjnexus.com'
         smarthost: '${SMTP_HOST}:${SMTP_PORT}'
         auth_username: '${SMTP_USER}'
         auth_password: '${SMTP_PASSWORD}'

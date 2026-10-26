@@ -1,4 +1,4 @@
-# Railway Configuration for Radha AI WebSocket Broker Service
+# Railway Configuration for JJ NEXUS WebSocket Broker Service
 [build]
 builder = "dockerfile"
 dockerfilePath = "Dockerfile"

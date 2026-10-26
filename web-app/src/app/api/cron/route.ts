@@ -27,37 +27,29 @@ const logger = getChildLogger('cron');
  * Constant-time string comparison to prevent timing side-channels on
  * secret validation.  Returns false when either operand is empty/null.
  */
-function timingSafeCompare(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b || a.length === 0 || b.length === 0) return false;
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function isAuthorized(req: Request): boolean {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || cronSecret.length < 32) return false;
+  const auth = req.headers.get('authorization');
+  if (!auth) return false;
+  const expected = `Bearer ${cronSecret}`;
+  const authBuf = Buffer.from(auth);
+  const expectedBuf = Buffer.from(expected);
+  if (authBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(authBuf, expectedBuf);
 }
 
 export async function GET(req: Request) {
-  // ── FAIL-CLOSED: At least one authentication secret MUST be configured ──
-  // If neither INTERNAL_API_SECRET nor CRON_SECRET is set (non-empty),
-  // refuse to execute — never silently allow unauthenticated invocation.
-  const expected = process.env.INTERNAL_API_SECRET || '';
-  const cronSecret = process.env.CRON_SECRET || '';
-
-  if (expected.length === 0 && cronSecret.length === 0) {
-    logger.error('[Cron] CRITICAL: Neither INTERNAL_API_SECRET nor CRON_SECRET is configured. Refusing to execute.');
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || cronSecret.length < 32) {
+    logger.error('[Cron] CRITICAL: CRON_SECRET is unconfigured or under 32 characters.');
     return NextResponse.json(
-      { error: 'Server misconfiguration: cron authentication secrets missing' },
-      { status: 500 }
+      { error: 'Cron service unconfigured or insecure secret key' },
+      { status: 503 }
     );
   }
 
-  // 1. Verify credentials using constant-time comparison
-  const internalHeader = req.headers.get('x-internal-secret') || '';
-  const authHeader = req.headers.get('authorization') || '';
-
-  const isCronAuth = cronSecret.length > 0 && timingSafeCompare(authHeader, `Bearer ${cronSecret}`);
-  const isInternalAuth = expected.length > 0 && timingSafeCompare(internalHeader, expected);
-
-  if (!isCronAuth && !isInternalAuth) {
+  if (!isAuthorized(req)) {
     logger.warn('[Cron] Unauthorized cron trigger attempt blocked');
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

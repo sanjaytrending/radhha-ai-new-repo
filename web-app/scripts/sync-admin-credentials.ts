@@ -39,9 +39,22 @@ const pool = new Pool({
 });
 
 async function main() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const shouldSeed = process.env.SEED_DEV_ADMIN === 'true';
+
+  if (isProduction || !shouldSeed) {
+    console.log('[db:migrate] Seeding dev admin accounts bypassed (NODE_ENV=production or SEED_DEV_ADMIN!=true).');
+    return;
+  }
+
+  const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD || process.env.SUPER_ADMIN_PASSWORD;
+  if (!defaultPassword) {
+    console.error('[db:migrate] Skipping dev admin seeding: ADMIN_DEFAULT_PASSWORD environment variable is not configured.');
+    return;
+  }
+
   const client = await pool.connect();
   try {
-    const defaultPassword = 'TestP@ss164!';
     const passwordHash = bcrypt.hashSync(defaultPassword, 10);
 
     // 1. Ensure Super Admin exists & set password
@@ -60,8 +73,19 @@ async function main() {
 
     // 2. Ensure Hotel Admin exists & set password
     const hotelAdminEmail = 'admin@hotel.com';
-    const hotelRes = await client.query('SELECT id FROM hotels ORDER BY created_at ASC LIMIT 1');
-    const hotelId = hotelRes.rows[0]?.id || '11111111-1111-1111-1111-111111111111';
+    let hotelRes = await client.query('SELECT id FROM hotels ORDER BY created_at ASC LIMIT 1');
+    let hotelId = hotelRes.rows[0]?.id;
+
+    if (!hotelId) {
+      const defaultHotelId = '11111111-1111-1111-1111-111111111111';
+      await client.query(`
+        INSERT INTO hotels (id, name)
+        VALUES ($1, 'Grand JJ Nexus Hotel')
+        ON CONFLICT (id) DO NOTHING
+      `, [defaultHotelId]);
+      hotelId = defaultHotelId;
+      console.log(`Created default hotel: Grand JJ Nexus Hotel (${hotelId})`);
+    }
 
     const haCheck = await client.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [hotelAdminEmail]);
     if (haCheck.rowCount === 0) {

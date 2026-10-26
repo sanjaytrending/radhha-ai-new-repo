@@ -1,5 +1,5 @@
 /**
- * Radha AI — Redis Cache Layer
+ * JJ NEXUS — Redis Cache Layer
  * Typed get/set/invalidate with TTL. Falls back to no-op when Redis unavailable.
  */
 

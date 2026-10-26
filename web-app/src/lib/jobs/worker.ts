@@ -87,7 +87,7 @@ export async function triggerJobsProcessor(): Promise<void> {
 /**
  * Fetches pending jobs and processes them sequentially with retry backoffs.
  */
-export async function processPendingJobs(): Promise<void> {
+export async function processPendingJobs(): Promise<boolean> {
   const pgClient = await db.getClient();
   try {
     // 1. Fetch next queued job and lock it using SECURITY DEFINER bypass RLS function
@@ -97,7 +97,7 @@ export async function processPendingJobs(): Promise<void> {
 
     if (fetchRes.rowCount === 0) {
       await pgClient.query('COMMIT');
-      return; // No pending jobs
+      return false; // No pending jobs
     }
 
     const job = fetchRes.rows[0] as BackgroundJob;
@@ -158,12 +158,14 @@ export async function processPendingJobs(): Promise<void> {
 
     // Recursively process any remaining jobs
     triggerJobsProcessor().catch(() => { });
+    return true;
 
   } catch (dbErr) {
     try {
       await pgClient.query('ROLLBACK');
     } catch {}
     logger.error({ err: dbErr }, 'Worker DB Transaction Fail');
+    return false;
   } finally {
     pgClient.release();
   }

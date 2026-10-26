@@ -41,14 +41,15 @@ export async function POST(req: Request) {
     let text = '';
 
     // Generate payload based on email type
+    const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
     switch (type) {
       case 'welcome':
-        subject = 'Radha AI Onboarding Test';
+        subject = 'JJ NEXUS Onboarding Test';
         html = `<h1>Onboarding Welcome Test</h1><p>Hello ${recipientName}, this is a test of the admin onboarding welcome template via Super Admin console.</p>`;
         break;
       case 'invitation':
         subject = 'Staff Invitation Setup Test';
-        html = `<h1>Staff Invitation Test</h1><p>Hello ${recipientName}, you have been invited. Click the link to set up your password: <a href="http://localhost:3000/reset-password?token=test_token">Set Up Password</a></p>`;
+        html = `<h1>Staff Invitation Test</h1><p>Hello ${recipientName}, you have been invited. Click the link to set up your password: <a href="${baseUrl}/reset-password?token=test_token">Set Up Password</a></p>`;
         break;
       case 'booking':
         subject = 'Booking Confirmation Test';
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
         html = `<h1>Payment Receipt Test</h1><p>Hello ${recipientName}, we received your payment of INR 2500.</p>`;
         break;
       default:
-        subject = 'Radha AI Super Admin Service Test';
+        subject = 'JJ NEXUS Super Admin Service Test';
         html = `
           <div style="font-family:sans-serif; background:#0f0f11; padding:40px; color:#e4e4ef; text-align:center;">
             <h1 style="color:#6366f1;">Email Integration Test</h1>
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
             <p style="color:#6b6b80; font-size:12px;">Timestamp: ${new Date().toISOString()}</p>
           </div>
         `;
-        text = 'Radha AI Email Service Test. If you received this, the Resend integration is active and online.';
+        text = 'JJ NEXUS Email Service Test. If you received this, the Resend integration is active and online.';
     }
 
     loggerInfo(`Super Admin initiated email test to ${to} of type ${type}`);

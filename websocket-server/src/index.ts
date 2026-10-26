@@ -11,8 +11,21 @@ import { registerSocketHandlers } from './socket-handlers';
 const app = express();
 const httpServer = createServer(app);
 
-// Configure CORS — never default to a wildcard. If ALLOWED_ORIGINS is
-// unset, fall back to same-origin only (empty list => no cross-origin).
+const isProd = process.env.NODE_ENV === 'production';
+
+if (isProd) {
+  if (!process.env.ALLOWED_ORIGINS || process.env.ALLOWED_ORIGINS.includes('localhost')) {
+    throw new Error('[CRITICAL CONFIG ERROR] ALLOWED_ORIGINS must be explicitly configured without localhost in production.');
+  }
+  if (!process.env.REDIS_URL) {
+    throw new Error('[CRITICAL CONFIG ERROR] REDIS_URL is required for WebSocket server in production.');
+  }
+  if (!process.env.DATABASE_URL) {
+    throw new Error('[CRITICAL CONFIG ERROR] DATABASE_URL is required for WebSocket server in production.');
+  }
+}
+
+// Configure CORS — fallback to localhost only in development mode.
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
   .split(',')
   .map(o => o.trim())
@@ -56,7 +69,6 @@ if (REDIS_URL) {
 
     const pubClient = new Redis(REDIS_URL, {
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
       retryStrategy: redisRetryStrategy,
       lazyConnect: false,
     });
@@ -64,7 +76,6 @@ if (REDIS_URL) {
     // to avoid MaxRetriesPerRequestError on blocking subscribe operations
     const subClient = new Redis(REDIS_URL, {
       maxRetriesPerRequest: null,
-      enableOfflineQueue: false,
       retryStrategy: redisRetryStrategy,
       lazyConnect: false,
     });

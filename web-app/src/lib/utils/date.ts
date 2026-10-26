@@ -1,5 +1,5 @@
 /**
- * Radha AI — Shared Date Formatting Utilities
+ * JJ NEXUS — Shared Date Formatting Utilities
  *
  * Consolidates duplicate date-formatting logic from:
  *   - lib/analytics/index.ts (formatDateISO, parseLocalDate)

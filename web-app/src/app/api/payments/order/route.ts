@@ -19,7 +19,8 @@ export async function POST(req: Request) {
 
     const { hotel_id: sessionHotelId, id: staffId, role: userRole } = session.user as any;
     const body = await req.json();
-    const { booking_id, currency = 'INR' } = body;
+    const { booking_id } = body;
+    const currency = 'INR';
 
     if (!booking_id) {
       return NextResponse.json({ error: 'booking_id is required.' }, { status: 400 });
@@ -92,6 +93,6 @@ export async function POST(req: Request) {
 
   } catch (error: any) {
     console.error('[POST /payments/order Error]:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

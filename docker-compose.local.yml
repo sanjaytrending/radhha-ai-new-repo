@@ -3,17 +3,17 @@ version: '3.8'
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: jii-nexus-postgres-local
+    container_name: jjnexus-postgres-local
     ports:
       - "5432:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: radha_ai
+      POSTGRES_DB: jjnexus
     volumes:
       - postgres_local_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d radha_ai"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d jjnexus"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -21,7 +21,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: radha-redis-local
+    container_name: jjnexus-redis-local
     ports:
       - "6379:6379"
     volumes:
@@ -35,7 +35,7 @@ services:
 
   mailhog:
     image: mailhog/mailhog
-    container_name: radha-mailhog-local
+    container_name: jjnexus-mailhog-local
     ports:
       - "1025:1025" # SMTP port
       - "8025:8025" # Web UI port

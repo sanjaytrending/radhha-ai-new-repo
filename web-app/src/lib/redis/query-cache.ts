@@ -1,5 +1,5 @@
 /**
- * Radha AI — Redis Query Cache Layer
+ * JJ NEXUS — Redis Query Cache Layer
  * Implements cache wrappers with TTL and invalidation for conversations, room types, hotel configurations, and static metadata.
  */
 

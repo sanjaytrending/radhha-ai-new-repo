@@ -150,11 +150,6 @@ const MODEL_PRICING: Record<string, { input: number; output: number }> = {
     input: 0.000000150,
     output: 0.000000600,
   },
-  'gemini-2.0-flash': {
-    // DEPRECATED — gemini-2.0-flash was removed by Google; kept for cost-log compatibility only
-    input: 0.000000075,
-    output: 0.000000300,
-  },
   'gemini-1.5-flash': {
     input: 0.000000075, // $0.075 per 1M tokens
     output: 0.0000003, // $0.30 per 1M tokens
